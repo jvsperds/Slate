@@ -95,4 +95,4 @@ addEventListener('hashchange', () => {
 boot();
 
 // Dev-only handle for debugging and screenshot tooling; stripped from production builds.
-if (import.meta.env.DEV) window.__docket = { S, D, A, go, render };
+if (import.meta.env.DEV) window.__slate = { S, D, A, go, render };

@@ -122,12 +122,12 @@ async function read(get, only) {
 }
 
 /* Ids are made from Kaneo's, which is what makes a second run skip what is already here.
-   shortcut: something deleted in Docket over a day ago is gone for good, so a later run brings it back. */
+   shortcut: something deleted in Slate over a day ago is gone for good, so a later run brings it back. */
 const kid = i => 'k_' + i;
 
 export async function importKaneo({ db, url, key, apply = false, workspace, map = {}, tz }) {
   const owner = db.get("SELECT id FROM members WHERE role = 'Owner'");
-  if (!owner) throw new Error('Set up Docket first: start it once and create the owner account');
+  if (!owner) throw new Error('Set up Slate first: start it once and create the owner account');
   for (const s of Object.values(map))
     if (!STATUSES.some(x => x.id === s)) throw new Error(`Unknown status ${s}. Use one of: ${STATUSES.map(x => x.id).join(', ')}`);
   const mapped = Object.fromEntries(Object.entries(map).map(([k, v]) => [norm(k), v]));
@@ -183,7 +183,7 @@ export async function importKaneo({ db, url, key, apply = false, workspace, map 
       for (const m of w.members) {
         const mine = db.get("SELECT id FROM members WHERE email = ? AND status IN ('active', 'invited')", m.email);
         if (mine) people.set(m.id, mine.id);
-        else note('People without a Docket account; their tasks are unassigned. Invite them first to keep assignments', `${m.name} <${m.email}>`);
+        else note('People without a Slate account; their tasks are unassigned. Invite them first to keep assignments', `${m.name} <${m.email}>`);
       }
       // Kaneo lists one row per tagged task; the ones without a task are the definitions.
       const names = new Map();
@@ -195,7 +195,7 @@ export async function importKaneo({ db, url, key, apply = false, workspace, map 
         const pid = kid(p.id);
         if (live('projects', pid)) kept.projects++;
         else if (has('projects', pid)) {
-          note('Projects deleted in Docket were skipped', p.name);
+          note('Projects deleted in Slate were skipped', p.name);
           continue;
         } else {
           db.insert('projects', {
@@ -254,7 +254,7 @@ export async function importKaneo({ db, url, key, apply = false, workspace, map 
             }
             const rule = t.recurrence;
             const recur = (rule && !rule.weekdays && REPEAT[`${rule.frequency} ${rule.interval}`]) || null;
-            if (rule && !recur) note('Repeat rules Docket does not have were left out', label);
+            if (rule && !recur) note('Repeat rules Slate does not have were left out', label);
             if (/!\[[^\]]*\]\(|<img/i.test(t.description || '')) note('Images in descriptions stay in Kaneo', label);
             const number =
               t.number > 0 && !db.get('SELECT 1 FROM tasks WHERE key = ?', `${row.key}-${t.number}`)
@@ -298,7 +298,7 @@ export async function importKaneo({ db, url, key, apply = false, workspace, map 
             }
             if (!c.content?.trim()) continue;
             const by = people.get(c.userId);
-            if (!by) note('Comments by people without a Docket account are under your name, starting with theirs', label);
+            if (!by) note('Comments by people without a Slate account are under your name, starting with theirs', label);
             db.insert('comments', {
               id: kid(c.id),
               ...DEFAULTS.comments,
@@ -351,8 +351,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
     });
     const { KANEO_URL, KANEO_API_KEY, DATA_DIR = 'data' } = process.env;
     if (!KANEO_URL || !KANEO_API_KEY) throw new Error('Set KANEO_URL and KANEO_API_KEY');
-    if (!fs.existsSync(path.join(DATA_DIR, 'docket.db')))
-      throw new Error(`No Docket database in ${path.resolve(DATA_DIR)}. Start Docket once, or set DATA_DIR`);
+    if (!fs.existsSync(path.join(DATA_DIR, 'slate.db'))) throw new Error(`No Slate database in ${path.resolve(DATA_DIR)}. Start Slate once, or set DATA_DIR`);
     const map = Object.fromEntries((o.map || []).map(m => [m.slice(0, m.lastIndexOf('=')), m.slice(m.lastIndexOf('=') + 1)]));
     const db = openDb(path.resolve(DATA_DIR));
     const { made, kept, notes } = await importKaneo({ db, url: KANEO_URL, key: KANEO_API_KEY, apply: o.apply, workspace: o.workspace, map, tz: o.tz });

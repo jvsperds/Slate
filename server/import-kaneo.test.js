@@ -72,7 +72,7 @@ const ROUTES = {
     { id: 'm2', userId: 'u2', content: 'hello', createdAt: '2026-01-04T00:00:00.000Z', user: { name: 'Pat' } },
   ],
 };
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'docket-kaneo-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slate-kaneo-'));
 const methods = new Set();
 let kaneo, db, domain, run, busy;
 before(async () => {

@@ -1,4 +1,4 @@
-# Docket
+# Slate
 
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
 board / list / table / calendar / timeline / files views, members, teams, activity and settings.
@@ -6,7 +6,7 @@ board / list / table / calendar / timeline / files views, members, teams, activi
 The app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev). The server is
 Node.js with its built-in SQLite database. Neither has a runtime dependency.
 
-![Docket home dashboard](docs/preview.png)
+![Slate home dashboard](docs/preview.png)
 
 ## Run it
 
@@ -39,19 +39,19 @@ Requires Docker with Compose v2. Node.js is not needed. From a clone of this rep
 
 ```bash
 docker compose up -d --build
-docker compose logs docket      # shows the one-time setup link
+docker compose logs slate      # shows the one-time setup link
 ```
 
-Open the link to create the owner account. Docket is then at http://localhost:3000 and starts again with Docker.
+Open the link to create the owner account. Slate is then at http://localhost:3000 and starts again with Docker.
 
-Data is in the `docket-data` volume and survives rebuilds and `docker compose down`.
+Data is in the `slate-data` volume and survives rebuilds and `docker compose down`.
 **`docker compose down -v` deletes it.**
 
-| To do this                 | Run                                                                          |
-| -------------------------- | ---------------------------------------------------------------------------- |
-| Update                     | Back up, then `git pull` and `docker compose up -d --build`                  |
-| Stop, start                | `docker compose stop`, `docker compose start`                                |
-| Reset the owner's password | `docker compose exec docket node server/index.js reset-link you@example.com` |
+| To do this                 | Run                                                                         |
+| -------------------------- | --------------------------------------------------------------------------- |
+| Update                     | Back up, then `git pull` and `docker compose up -d --build`                 |
+| Stop, start                | `docker compose stop`, `docker compose start`                               |
+| Reset the owner's password | `docker compose exec slate node server/index.js reset-link you@example.com` |
 
 Settings are in `compose.yaml`; run `docker compose up -d` after a change:
 
@@ -62,29 +62,29 @@ Settings are in `compose.yaml`; run `docker compose up -d` after a change:
 Back up while it runs:
 
 ```bash
-docker compose exec docket node -e "new (require('node:sqlite').DatabaseSync)('/data/docket.db').exec('VACUUM INTO \'/data/backup.db\'')"
-docker compose cp docket:/data/backup.db backup.db
-docker compose exec docket rm /data/backup.db
+docker compose exec slate node -e "new (require('node:sqlite').DatabaseSync)('/data/slate.db').exec('VACUUM INTO \'/data/backup.db\'')"
+docker compose cp slate:/data/backup.db backup.db
+docker compose exec slate rm /data/backup.db
 ```
 
 Restore `backup.db`, replacing the current data:
 
 ```bash
 docker compose stop
-docker compose cp backup.db docket:/data/docket.db
-docker compose run --rm -u root docket sh -c "rm -f /data/docket.db-wal /data/docket.db-shm && chown node:node /data/docket.db"
+docker compose cp backup.db slate:/data/slate.db
+docker compose run --rm -u root slate sh -c "rm -f /data/slate.db-wal /data/slate.db-shm && chown node:node /data/slate.db"
 docker compose start
 ```
 
 ### Back up and restore
 
-Everything is in `DATA_DIR/docket.db`. This makes a consistent copy while the server runs:
+Everything is in `DATA_DIR/slate.db`. This makes a consistent copy while the server runs:
 
 ```bash
-node -e "new (require('node:sqlite').DatabaseSync)('data/docket.db').exec(\"VACUUM INTO 'backup.db'\")"
+node -e "new (require('node:sqlite').DatabaseSync)('data/slate.db').exec(\"VACUUM INTO 'backup.db'\")"
 ```
 
-To restore, stop the server, delete `docket.db-wal` and `docket.db-shm`, and put the copy back as `docket.db`.
+To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put the copy back as `slate.db`.
 
 ### Accounts
 
@@ -96,7 +96,7 @@ To restore, stop the server, delete `docket.db-wal` and `docket.db-shm`, and put
 
 ### Import from Kaneo
 
-Create an API key in Kaneo, start Docket once so the owner account exists, then on the server:
+Create an API key in Kaneo, start Slate once so the owner account exists, then on the server:
 
 ```bash
 export KANEO_URL=https://kaneo.example.com KANEO_API_KEY=…
@@ -107,11 +107,11 @@ node server/import-kaneo.js --apply    # import
 With Docker Compose, run it in the container:
 
 ```bash
-docker compose exec -e KANEO_URL=https://kaneo.example.com -e KANEO_API_KEY=… docket node server/import-kaneo.js
+docker compose exec -e KANEO_URL=https://kaneo.example.com -e KANEO_API_KEY=… slate node server/import-kaneo.js
 ```
 
-It only reads from Kaneo, and Docket can keep running. Running it again adds what is new and skips what is already
-here, so edits made in Docket stay. Task numbers, dates, priorities, labels and comments are kept.
+It only reads from Kaneo, and Slate can keep running. Running it again adds what is new and skips what is already
+here, so edits made in Slate stay. Task numbers, dates, priorities, labels and comments are kept.
 
 | Option             | Meaning                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------- |
@@ -125,7 +125,7 @@ here, so edits made in Docket stay. Task numbers, dates, priorities, labels and 
 
 ## REST API
 
-Create a key in Settings → API keys & MCP and send it as `Authorization: Bearer docket_…`. A key can do
+Create a key in Settings → API keys & MCP and send it as `Authorization: Bearer slate_…`. A key can do
 what its owner can do with projects and tasks; it cannot manage accounts or keys. Tasks and projects
 are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
 
@@ -155,7 +155,7 @@ Paths start with `/api/v1`. `GET` options go in the query string, everything els
 describes every field and its allowed values.
 
 ```bash
-curl -H "Authorization: Bearer $DOCKET_KEY" -H "Content-Type: application/json" \
+curl -H "Authorization: Bearer $SLATE_KEY" -H "Content-Type: application/json" \
   -d '{"project":"WEB","title":"Write release notes","assignee":"me","due":"2026-12-01"}' \
   http://localhost:3000/api/v1/tasks
 ```
@@ -165,7 +165,7 @@ curl -H "Authorization: Bearer $DOCKET_KEY" -H "Content-Type: application/json" 
 The same operations are MCP tools at `/mcp` (Streamable HTTP, bearer key). For Claude Code:
 
 ```bash
-claude mcp add --transport http docket http://localhost:3000/mcp --header "Authorization: Bearer $DOCKET_KEY"
+claude mcp add --transport http slate http://localhost:3000/mcp --header "Authorization: Bearer $SLATE_KEY"
 ```
 
 Clients that accept only OAuth, such as claude.ai connectors, are not supported.
@@ -245,4 +245,4 @@ every five seconds. The server validates every write and decides who may make it
 
 ## License
 
-[MIT](LICENSE). Docket is based on [Gr8r Studio](https://github.com/gr8rstudio/gr8r-studio), © 2026 Gr8r Studio.
+[MIT](LICENSE). Slate is based on [Gr8r Studio](https://github.com/gr8rstudio/gr8r-studio), © 2026 Gr8r Studio.
