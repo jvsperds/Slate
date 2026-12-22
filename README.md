@@ -20,7 +20,7 @@ npm start         # http://localhost:3000
 
 The first start prints a one-time setup link. Open it to create the owner account.
 
-With Docker, `docker compose up -d --build`, then read the link with `docker compose logs`.
+To run it in a container instead, see [Docker Compose](#docker-compose).
 
 | Variable      | Default     | Meaning                                                                                                  |
 | ------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
@@ -32,6 +32,49 @@ With Docker, `docker compose up -d --build`, then read the link with `docker com
 
 Put a reverse proxy with HTTPS in front of the server before you expose it beyond your own machine:
 passwords and API keys travel in the requests.
+
+### Docker Compose
+
+Requires Docker with Compose v2. Node.js is not needed. From a clone of this repository:
+
+```bash
+docker compose up -d --build
+docker compose logs docket      # shows the one-time setup link
+```
+
+Open the link to create the owner account. Docket is then at http://localhost:3000 and starts again with Docker.
+
+Data is in the `docket-data` volume and survives rebuilds and `docker compose down`.
+**`docker compose down -v` deletes it.**
+
+| To do this                 | Run                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------- |
+| Update                     | Back up, then `git pull` and `docker compose up -d --build`                  |
+| Stop, start                | `docker compose stop`, `docker compose start`                                |
+| Reset the owner's password | `docker compose exec docket node server/index.js reset-link you@example.com` |
+
+Settings are in `compose.yaml`; run `docker compose up -d` after a change:
+
+- **Another port:** change the first `3000` in `ports`, as in `'127.0.0.1:8080:3000'`, and `APP_URL` to match.
+- **Reverse proxy on the same machine:** set `APP_URL` to the public `https` address and add `TRUST_PROXY: '1'`.
+- **Other machines:** remove `127.0.0.1:` from `ports`, only behind HTTPS.
+
+Back up while it runs:
+
+```bash
+docker compose exec docket node -e "new (require('node:sqlite').DatabaseSync)('/data/docket.db').exec('VACUUM INTO \'/data/backup.db\'')"
+docker compose cp docket:/data/backup.db backup.db
+docker compose exec docket rm /data/backup.db
+```
+
+Restore `backup.db`, replacing the current data:
+
+```bash
+docker compose stop
+docker compose cp backup.db docket:/data/docket.db
+docker compose run --rm -u root docket sh -c "rm -f /data/docket.db-wal /data/docket.db-shm && chown node:node /data/docket.db"
+docker compose start
+```
 
 ### Back up and restore
 
@@ -50,6 +93,35 @@ To restore, stop the server, delete `docket.db-wal` and `docket.db-shm`, and put
 - Forgotten password: an admin creates a reset link from the member's menu. If the owner is locked
   out, run `node server/index.js reset-link you@example.com` on the server.
 - Passwords are hashed with scrypt. Session tokens, API keys and links are stored only as hashes.
+
+### Import from Kaneo
+
+Create an API key in Kaneo, start Docket once so the owner account exists, then on the server:
+
+```bash
+export KANEO_URL=https://kaneo.example.com KANEO_API_KEY=…
+node server/import-kaneo.js            # dry run: lists what would be created and what has no match
+node server/import-kaneo.js --apply    # import
+```
+
+With Docker Compose, run it in the container:
+
+```bash
+docker compose exec -e KANEO_URL=https://kaneo.example.com -e KANEO_API_KEY=… docket node server/import-kaneo.js
+```
+
+It only reads from Kaneo, and Docket can keep running. Running it again adds what is new and skips what is already
+here, so edits made in Docket stay. Task numbers, dates, priorities, labels and comments are kept.
+
+| Option             | Meaning                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| `--workspace NAME` | One Kaneo workspace instead of all the key can open                                               |
+| `--map "NAME=ID"`  | Send a Kaneo column to `backlog`, `todo`, `progress`, `review` or `done`. Repeatable              |
+| `--tz ZONE`        | Time zone for turning Kaneo's times into dates, such as `America/New_York`. Default: the server's |
+
+- Invite people first. Tasks are assigned by matching email addresses.
+- Each project starts private to you and the people of its Kaneo workspace. Change that under Share.
+- Files, images, custom fields, time entries and “related” links are not imported. Descriptions are kept as plain text.
 
 ## REST API
 
@@ -117,6 +189,7 @@ eslint.config.js        lint rules (ESLint flat config); formatting by Prettier 
 docs/preview.png        README screenshot
 server/
   index.js              production entry: settings, start, reset-link command
+  import-kaneo.js       copies projects, tasks, labels and comments from Kaneo
   app.js                HTTP: routes, sessions, limits, security headers, static files
   domain.js             validation, permissions and every write; what each person may see
   api.js                one operation table for both the REST API and the MCP tools
