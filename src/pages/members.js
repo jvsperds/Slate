@@ -59,8 +59,9 @@ export function permsTable() {
     ['Comment on tasks', 1, 1, 'All but private ones', 'Only when added'],
     ['Create and edit tasks', 1, 1, 'In projects they belong to', 'If given edit access'],
     ['Create projects', 1, 1, 1, 0],
+    ['Create labels', 1, 1, 1, 0],
     ['Invite members', 1, 1, 0, 0],
-    ['Manage teams and roles', 1, 1, 0, 0],
+    ['Manage teams, roles and labels', 1, 1, 0, 0],
     ['Workspace settings', 1, 1, 0, 0],
   ];
   return `<div class="panel" style="overflow-x:auto"><table class="perm-t" style="min-width:560px"><thead><tr><th style="padding-left:14px">Permission</th>${ROLES.map(r => `<th>${r}</th>`).join('')}</tr></thead><tbody>${rows

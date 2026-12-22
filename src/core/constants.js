@@ -15,17 +15,8 @@ export const PRIOS = [
   { id: 'none', name: 'No priority', w: 0 },
 ];
 export const PR = Object.fromEntries(PRIOS.map(p => [p.id, p]));
-export const LABELS = [
-  { id: 'design', name: 'Design', c: 'var(--violet)' },
-  { id: 'frontend', name: 'Frontend', c: 'var(--blue)' },
-  { id: 'backend', name: 'Backend', c: 'var(--teal)' },
-  { id: 'research', name: 'Research', c: 'var(--amber)' },
-  { id: 'content', name: 'Content', c: 'var(--rose)' },
-  { id: 'bug', name: 'Bug', c: 'var(--red)' },
-  { id: 'qa', name: 'QA', c: 'var(--green)' },
-  { id: 'growth', name: 'Growth', c: 'var(--orange)' },
-];
-export const LB = Object.fromEntries(LABELS.map(l => [l.id, l]));
+/* Names of colour tokens, so labels follow the theme. */
+export const LABEL_COLORS = ['gray', 'blue', 'violet', 'teal', 'green', 'amber', 'orange', 'red', 'rose'];
 export const PSTAT = {
   planning: { name: 'Planning', c: 'var(--gray)' },
   active: { name: 'In Progress', c: 'var(--blue)' },

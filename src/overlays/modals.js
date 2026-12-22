@@ -5,6 +5,7 @@ import { PCOLORS, PERMS, PICONS } from '../core/constants.js';
 import { D, S, mem, pColor, proj, task, teamsList } from '../core/store.js';
 import { FT, av, filePrev, lbl, prPill, stPill } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
+import { labelModal } from '../features/labels.js';
 import { teamModal } from '../features/teams.js';
 
 export function openModal(m) {
@@ -49,6 +50,8 @@ export function modalHtml(m) {
       return wrap('lg', shortcutsModal(H));
     case 'team':
       return wrap('', teamModal(m, H));
+    case 'label':
+      return wrap('sm', labelModal(m, H));
     case 'filePreview':
       return wrap('lg', filePreviewModal(m, H));
     case 'links':

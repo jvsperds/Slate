@@ -1,9 +1,9 @@
 /* ---------------- POPOVERS ---------------- */
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { EMOJIS, LABELS, PRIOS, PSTAT, STATUSES } from '../core/constants.js';
+import { EMOJIS, PRIOS, PSTAT, STATUSES } from '../core/constants.js';
 import { D, S, allTasks, canSee, me, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
-import { av, avStack, prIcon, stIcon } from '../ui/helpers.js';
+import { av, avStack, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { FIELDS, viewOf } from '../shell/view-engine.js';
 import { TCOLS } from '../views/table.js';
@@ -132,18 +132,17 @@ export function popHtml(p) {
         { search: 'Assign to…' },
       );
       break;
-    case 'labels':
+    case 'labels': {
+      const name = p.q.trim();
+      const isNew = name && !D().labels.some(l => l.name.toLowerCase() === name.toLowerCase());
       inner = popList(
-        LABELS.map(l => ({
-          id: l.id,
-          name: l.name,
-          html: `<span class="pdot" style="--c:${l.c}"></span>`,
-          on: t?.labels.includes(l.id),
-          act: 'popToggleLabel',
-        })),
-        { search: 'Filter labels…' },
+        D().labels.map(l => ({ id: l.id, name: l.name, html: labelDot(l), on: t?.labels.includes(l.id), act: 'popToggleLabel' })),
+        { search: 'Find a label…' },
       );
+      if (me().role !== 'Guest')
+        inner += `<div class="msep"></div>${isNew ? `<button class="mi" data-a="popCreateLabel">${ic('plus', 14)}<span class="trunc">Create “${esc(name)}”</span></button>` : ''}${p.id === '__form' ? '' : `<button class="mi" data-a="go" data-r="settings" data-sec="labels">${ic('settings', 14)}<span>Manage labels</span></button>`}`;
       break;
+    }
     case 'project':
       inner = popList(
         visibleProjects()

@@ -61,6 +61,10 @@ are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
 | ---------------------------- | ---------------- | -------------------------------------------------------------------------- |
 | `GET /me`                    | `whoami`         | The account this key belongs to, and the workspace.                        |
 | `GET /members`               | `list_members`   | People in the workspace.                                                   |
+| `GET /labels`                | `list_labels`    | Labels in the workspace.                                                   |
+| `POST /labels`               | `create_label`   | Create a label.                                                            |
+| `PATCH /labels/:label`       | `update_label`   | Rename or recolour a label. Admins only.                                   |
+| `DELETE /labels/:label`      | `delete_label`   | Delete a label and take it off every task. Admins only.                    |
 | `GET /projects`              | `list_projects`  | Projects you can open.                                                     |
 | `GET /projects/:project`     | `get_project`    | One project.                                                               |
 | `POST /projects`             | `create_project` | Create a project. You become its lead.                                     |
@@ -133,7 +137,7 @@ src/
   pages/                one module per route
   views/                project views: board, table, calendar, timeline, files, overview
   overlays/             task drawer, modals, popovers, context menu, command palette
-  features/             teams, subtasks, archive (rendering)
+  features/             teams, labels, subtasks, archive (rendering)
   actions/              user actions, event wiring, keyboard shortcuts, drag and drop
 ```
 
