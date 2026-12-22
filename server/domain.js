@@ -1,6 +1,6 @@
 /* The only write path. The app, the REST API and MCP all call apply(), so validation, permissions,
    activity and notifications are decided here once. */
-import { EMOJIS, FILE_TYPES, LABELS, PCOLORS, PERMS, PRIOS, PR, PSTAT, RECURS, STATUSES, ST, TEAMS_SEED, nextDue } from '../src/core/constants.js';
+import { EMOJIS, FILE_TYPES, LABEL_COLORS, PCOLORS, PERMS, PRIOS, PR, PSTAT, RECURS, STATUSES, ST, TEAMS_SEED, nextDue } from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
 
 const VIEW = 0,
@@ -45,6 +45,7 @@ const FIELDS = {
     team: v => v === '' || id(v),
   },
   teams: { name: str(80, 1), icon, c: color, desc: str(500) },
+  labels: { name: str(40, 1), color: oneOf(LABEL_COLORS) },
   projects: {
     key: re(/^[A-Z][A-Z0-9]{0,9}$/),
     name: str(120, 1),
@@ -71,7 +72,7 @@ const FIELDS = {
     priority: oneOf(PRIOS.map(p => p.id)),
     start: nil(date),
     due: nil(date),
-    labels: list(oneOf(LABELS.map(l => l.id))),
+    labels: list(id),
     subtasks: list(shape({ id, title: str(500, 1), done: bool, assignee: nil(id), due: nil(date), note: str(10000) }, ['id', 'title', 'done'])),
     deps: list(id),
     desc: str(200000),
@@ -113,6 +114,7 @@ const SETTINGS = ['prefs', 'views', 'projOrder', 'recentSearches', 'notifPrefs',
 
 const DEFAULTS = {
   teams: { icon: 'users', c: '#6B7280', desc: '' },
+  labels: { color: 'gray' },
   projects: {
     icon: 'folder',
     color: 'indigo',
@@ -149,6 +151,7 @@ const DEFAULTS = {
 };
 const REQUIRED = {
   teams: ['name'],
+  labels: ['name'],
   projects: ['name'],
   tasks: ['project', 'title'],
   comments: ['task', 'text'],
@@ -156,7 +159,7 @@ const REQUIRED = {
   savedViews: ['project', 'name', 'type'],
 };
 /* Parents before children, so one batch can add a project and its tasks. */
-const ORDER = ['ws', 'user', 'teams', 'members', 'projects', 'tasks', 'comments', 'files', 'savedViews', 'notifs'];
+const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'files', 'savedViews', 'notifs'];
 const PHASE = { add: 0, set: 1, del: 2 };
 
 function clean(c, set) {
@@ -298,6 +301,16 @@ export function createDomain(db) {
     if (t.deps.includes(t.id)) throw new HttpError(400, "A task can't block itself");
   }
 
+  /* A label deleted a moment ago is dropped quietly: the sender may not know yet. */
+  function useLabels(set) {
+    if (!set?.labels) return;
+    set.labels = [...new Set(set.labels)].filter(i => {
+      const l = db.row('labels', i);
+      if (!l) throw new HttpError(400, 'Label not found');
+      return !l.deleted;
+    });
+  }
+
   function setTask(cx, old, set) {
     const ch = changes(old, set);
     if (ch.project) {
@@ -412,6 +425,35 @@ export function createDomain(db) {
         cx.touch('teams', o.id);
       }
     },
+    labels(cx, o) {
+      const touchTasks = () => {
+        for (const t of db.all('SELECT id, labels FROM tasks WHERE deleted IS NULL')) if (t.labels.includes(o.id)) cx.touch('tasks', t.id);
+      };
+      const check = name => {
+        const same = db.all('SELECT id, name FROM labels WHERE deleted IS NULL').find(l => l.id !== o.id && l.name.toLowerCase() === name.toLowerCase());
+        if (same) throw new HttpError(400, `A label called “${same.name}” already exists`);
+      };
+      const manage = () => isAdmin(cx.u) || deny('Only admins can rename, recolour or delete labels');
+      if (o.set && typeof o.set.name === 'string') o = { ...o, set: { ...o.set, name: o.set.name.trim() } };
+      if (o.t === 'del') {
+        manage();
+        softDelete(cx, 'labels', 'id = ?', o.id);
+        return touchTasks();
+      }
+      const r = upsert(cx, o, 'labels', (old, set) => {
+        if (old) manage();
+        if (cx.u.role === 'Guest') deny("Guests can't create labels");
+        check(set.name ?? old.name);
+      });
+      if (r.kind === 'restored') touchTasks();
+      if (r.kind !== 'set') return;
+      const ch = changes(r.old, r.set);
+      if (!Object.keys(ch).length) return;
+      manage();
+      if (ch.name) check(ch.name);
+      db.update('labels', o.id, ch);
+      cx.touch('labels', o.id);
+    },
     projects(cx, o) {
       const { u } = cx;
       if (o.t === 'del') {
@@ -485,6 +527,7 @@ export function createDomain(db) {
         (prev, set) => {
           if (prev) need(u, prev.project, EDIT);
           if (set.project) need(u, set.project, EDIT);
+          useLabels(set);
           if (!prev) checkTask(set);
         },
         set => ({
@@ -503,6 +546,7 @@ export function createDomain(db) {
       }
       if (r.kind === 'set') {
         need(u, r.old.project, EDIT);
+        useLabels(r.set);
         setTask(cx, r.old, r.set);
       }
       if (r.kind !== 'gone') setFav(cx, o, 'tasks');
@@ -686,6 +730,8 @@ export function createDomain(db) {
       f => f.task,
     );
     const order = me.settings.projOrder || [];
+    const labels = db.all('SELECT * FROM labels WHERE deleted IS NULL ORDER BY rowid').map(drop);
+    const liveLabels = new Set(labels.map(l => l.id));
     return {
       v: version(),
       me: u.id,
@@ -695,8 +741,11 @@ export function createDomain(db) {
         .map(({ seen: s, ...m }) => ({ ...m, last: minutes(s) })),
       former: db.all("SELECT id, name, c FROM members WHERE status = 'removed'"), // so old comments keep a name
       teams: db.all('SELECT * FROM teams WHERE deleted IS NULL ORDER BY rowid').map(drop),
+      labels,
       projects,
-      tasks: allTasks.filter(t => taskIds.has(t.id)).map(t => ({ ...drop(t), fav: favs.has(t.id), attachments: filesOf[t.id] || [] })),
+      tasks: allTasks
+        .filter(t => taskIds.has(t.id))
+        .map(t => ({ ...drop(t), labels: t.labels.filter(l => liveLabels.has(l)), fav: favs.has(t.id), attachments: filesOf[t.id] || [] })),
       comments: db
         .all('SELECT * FROM comments WHERE deleted IS NULL ORDER BY at')
         .filter(c => taskIds.has(c.task))

@@ -53,6 +53,13 @@ const MIGRATIONS = [
   CREATE INDEX notifs_user ON notifs(user, at);
   CREATE TABLE favs (user TEXT NOT NULL REFERENCES members(id), item TEXT NOT NULL, PRIMARY KEY (user, item));
   `,
+  // The labels that used to be fixed, with the ids tasks already store.
+  `
+  CREATE TABLE labels (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, deleted INTEGER);
+  INSERT INTO labels (id, name, color) VALUES
+    ('design', 'Design', 'violet'), ('frontend', 'Frontend', 'blue'), ('backend', 'Backend', 'teal'), ('research', 'Research', 'amber'),
+    ('content', 'Content', 'rose'), ('bug', 'Bug', 'red'), ('qa', 'QA', 'green'), ('growth', 'Growth', 'orange');
+  `,
 ];
 
 const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings']);
@@ -111,6 +118,13 @@ export function openDb(dataDir) {
         db.run(`DELETE FROM savedViews WHERE ${old}`, before);
         db.run(`DELETE FROM projects WHERE ${old}`, before);
         db.run(`DELETE FROM teams WHERE ${old}`, before);
+        db.run(
+          `UPDATE tasks SET labels = (SELECT json_group_array(value) FROM json_each(tasks.labels) WHERE value NOT IN (SELECT id FROM labels WHERE ${old}))
+           WHERE EXISTS (SELECT 1 FROM json_each(tasks.labels) WHERE value IN (SELECT id FROM labels WHERE ${old}))`,
+          before,
+          before,
+        );
+        db.run(`DELETE FROM labels WHERE ${old}`, before);
         db.run('DELETE FROM blobs WHERE id NOT IN (SELECT blob FROM files)');
         db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
         db.run('DELETE FROM tokens WHERE expires < ?', Date.now());

@@ -73,6 +73,7 @@ export const me = () => D().members.find(m => m.id === D().me);
 export const mem = id => D().members.find(m => m.id === id) || D().former.find(m => m.id === id);
 export const proj = id => D().projects.find(p => p.id === id);
 export const task = id => D().tasks.find(t => t.id === id);
+export const label = id => D().labels.find(l => l.id === id);
 export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
 export const visibleProjects = () =>
   D()

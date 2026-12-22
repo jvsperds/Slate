@@ -7,6 +7,7 @@ import { D, S, me } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
 import { toast } from '../ui/toast.js';
 import { reloadAccount } from '../actions/actions.js';
+import { labelsPane } from '../features/labels.js';
 import { permsTable, teamsGrid } from './members.js';
 import { page404 } from './errors.js';
 import { SHORTCUTS } from '../overlays/modals.js';
@@ -25,6 +26,7 @@ export const SET_NAV = [
     [
       ['members', 'Members', 'users'],
       ['teams', 'Teams', 'users-round'],
+      ['labels', 'Labels', 'tag'],
       ['projects', 'Projects', 'folder-kanban'],
       ['permissions', 'Permissions', 'shield'],
     ],
@@ -172,6 +174,8 @@ export function settingsBody(sec, title) {
       );
     case 'teams':
       return H('Teams group people and projects.') + teamsGrid();
+    case 'labels':
+      return H('Labels sort tasks by kind or topic. Everyone in the workspace shares them.') + labelsPane();
     case 'projects': {
       const arch = d.projects.filter(p => p.archived);
       return (

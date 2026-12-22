@@ -1,9 +1,9 @@
 /* ---------- filter engine ---------- */
 import { DAY, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { LABELS, PR, PRIOS, STATUSES } from '../core/constants.js';
+import { PR, PRIOS, STATUSES } from '../core/constants.js';
 import { D, S, canSee, isOver, mem, pColor, proj, visibleProjects } from '../core/store.js';
-import { av, prIcon, stIcon } from '../ui/helpers.js';
+import { av, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 
 export const FIELDS = {
   status: { name: 'Status', icon: 'circle-dot', opts: () => STATUSES.map(s => ({ id: s.id, name: s.name, html: stIcon(s.id) })) },
@@ -35,7 +35,7 @@ export const FIELDS = {
         .filter(canSee)
         .map(p => ({ id: p.id, name: p.name, html: `<span class="pdot" style="--c:${pColor(p)}"></span>` })),
   },
-  labels: { name: 'Labels', icon: 'tag', opts: () => LABELS.map(l => ({ id: l.id, name: l.name, html: `<span class="pdot" style="--c:${l.c}"></span>` })) },
+  labels: { name: 'Labels', icon: 'tag', opts: () => D().labels.map(l => ({ id: l.id, name: l.name, html: labelDot(l) })) },
   created: {
     name: 'Created date',
     icon: 'calendar-plus',

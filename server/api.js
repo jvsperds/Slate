@@ -1,5 +1,5 @@
 /* Public operations. One table serves both the REST API (/api/v1) and the MCP tools (/mcp). */
-import { LABELS, PCOLORS, PRIOS, PSTAT, RECURS, STATUSES } from '../src/core/constants.js';
+import { LABEL_COLORS, PCOLORS, PRIOS, PSTAT, RECURS, STATUSES } from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
 
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
@@ -38,7 +38,7 @@ const TASK_FIELDS = {
   assignee: nullable(S('Member id, email, or "me"; null to unassign')),
   due: nullable(D('Due date')),
   start: nullable(D('Start date')),
-  labels: { type: 'array', items: E(LABELS.map(l => l.id)), description: 'Replaces all labels' },
+  labels: { type: 'array', items: S('Label name or id'), description: 'Replaces all labels; they must exist, see list_labels' },
   estimate: nullable(S('Estimate such as 2h or 3d')),
   recur: nullable(E(RECURS, 'Repeat; completing the task creates the next one')),
   blocked_by: { type: 'array', items: S('Task id or key'), description: 'Tasks that block this one; replaces the list' },
@@ -57,6 +57,8 @@ const PROJECT_FIELDS = {
   due: nullable(D('Target date')),
   access: E(['workspace', 'private'], 'private limits the project to its members'),
 };
+const LABEL_ID = { label: S('Label name or id') };
+const LABEL_FIELDS = { name: S('Label name, unique in the workspace'), color: E(LABEL_COLORS, 'Colour') };
 const TASK_ID = { task: S('Task id or key, for example WEB-12') };
 const PROJECT_ID = { project: S('Project id or key, for example WEB') };
 
@@ -73,6 +75,12 @@ export function createApi(domain, urlOf) {
       s,
       project: v => find(s.projects, v, 'Project'),
       task: v => find(s.tasks, v, 'Task'),
+      // Names win over ids: they are what this API returns.
+      label(v) {
+        const l = s.labels.find(i => i.name.toLowerCase() === v.trim().toLowerCase()) || s.labels.find(i => i.id === v);
+        if (!l) throw new HttpError(404, `Label not found: ${v}`);
+        return l.id;
+      },
       member(v) {
         if (v === null) return null;
         if (v === 'me') return user.id;
@@ -100,7 +108,7 @@ export function createApi(domain, urlOf) {
       project: { id: p.id, key: p.key, name: p.name },
       due: t.due,
       start: t.start,
-      labels: t.labels,
+      labels: t.labels.map(i => cx.s.labels.find(l => l.id === i).name),
       archived: t.archived,
       updated: new Date(t.updated).toISOString(),
       url: urlOf('task', t.key),
@@ -127,6 +135,7 @@ export function createApi(domain, urlOf) {
       if (!(k in a)) continue;
       if (k === 'description') set.desc = toHtml(a[k]);
       else if (k === 'assignee') set.assignee = cx.member(a[k]);
+      else if (k === 'labels') set.labels = a[k].map(cx.label);
       else if (k === 'blocked_by') set.deps = a[k].map(d => cx.task(d).id);
       else if (k === 'subtasks') set.subtasks = a[k].map(({ id, ...s }) => ({ id: id || newId('s'), done: false, ...s }));
       else set[k] = a[k];
@@ -159,6 +168,51 @@ export function createApi(domain, urlOf) {
       read: true,
       props: {},
       run: u => ctx(u).s.members.map(({ id, name, email, role, title, status }) => ({ id, name, email, role, title, status })),
+    },
+    {
+      name: 'list_labels',
+      http: 'GET /labels',
+      desc: 'Labels in the workspace.',
+      read: true,
+      props: {},
+      run: u => ctx(u).s.labels,
+    },
+    {
+      name: 'create_label',
+      http: 'POST /labels',
+      desc: 'Create a label.',
+      props: LABEL_FIELDS,
+      required: ['name'],
+      run(u, a) {
+        const id = newId('lb');
+        save(u, 'labels', 'add', id, a);
+        return ctx(u).s.labels.find(l => l.id === id);
+      },
+    },
+    {
+      name: 'update_label',
+      http: 'PATCH /labels/:label',
+      desc: 'Rename or recolour a label. Admins only.',
+      props: { ...LABEL_ID, ...LABEL_FIELDS },
+      required: ['label'],
+      run(u, { label, ...set }) {
+        const id = ctx(u).label(label);
+        save(u, 'labels', 'set', id, set);
+        return ctx(u).s.labels.find(l => l.id === id);
+      },
+    },
+    {
+      name: 'delete_label',
+      http: 'DELETE /labels/:label',
+      desc: 'Delete a label and take it off every task. Admins only.',
+      destroys: true,
+      props: LABEL_ID,
+      required: ['label'],
+      run(u, a) {
+        const id = ctx(u).label(a.label);
+        save(u, 'labels', 'del', id);
+        return { deleted: a.label };
+      },
     },
     {
       name: 'list_projects',
@@ -229,10 +283,7 @@ export function createApi(domain, urlOf) {
         status: E([...STATUSES.map(s => s.id), 'open'], 'Status; open means everything except done'),
         assignee: S('Member id, email, "me", or "none"'),
         priority: TASK_FIELDS.priority,
-        label: E(
-          LABELS.map(l => l.id),
-          'Label',
-        ),
+        ...LABEL_ID,
         due_before: D('Due on or before'),
         q: S('Text in the key, title or description'),
         archived: { type: 'boolean', description: 'Archived tasks instead of current ones' },
@@ -243,6 +294,7 @@ export function createApi(domain, urlOf) {
         const cx = ctx(u);
         const pid = a.project && cx.project(a.project).id;
         const who = a.assignee && (a.assignee === 'none' ? null : cx.member(a.assignee));
+        const lb = a.label && cx.label(a.label);
         const q = a.q?.toLowerCase();
         const hit = cx.s.tasks
           .filter(
@@ -253,7 +305,7 @@ export function createApi(domain, urlOf) {
               (!a.assignee || t.assignee === who) &&
               (!a.status || (a.status === 'open' ? t.status !== 'done' : t.status === a.status)) &&
               (!a.priority || t.priority === a.priority) &&
-              (!a.label || t.labels.includes(a.label)) &&
+              (!lb || t.labels.includes(lb)) &&
               (!a.due_before || (t.due && t.due <= a.due_before)) &&
               (!q || `${t.key} ${t.title} ${toText(t.desc)}`.toLowerCase().includes(q)),
           )

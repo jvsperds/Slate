@@ -201,6 +201,45 @@ test('files: upload, download as attachment, access check, survive undo of a pro
   assert.equal(back.tasks.find(t => t.id === 't1').attachments.length, 1);
 });
 
+test('labels: old ones keep working, people add their own, admins manage them', async () => {
+  assert.equal((await owner.state()).labels.length, 8);
+  await owner.sync(op('tasks', 'set', 't1', { labels: ['bug'] }));
+  assert.equal((await gus.sync(op('labels', 'add', 'lg', { name: 'Guest' }))).status, 403);
+  assert.equal((await bea.sync(op('labels', 'add', 'lx', { name: ' BUG ' }))).status, 400, 'names are unique');
+  assert.equal((await bea.sync(op('labels', 'add', 'lx', { name: 'X', color: 'red;x' }))).status, 400);
+  const add = op('labels', 'add', 'lx', { name: ' Printing ', color: 'teal' });
+  assert.equal((await bea.sync(add, op('tasks', 'set', 't1', { labels: ['bug', 'lx', 'lx'] }))).status, 200);
+  assert.equal((await bea.sync(add)).status, 200, 'a retried request is not an edit');
+  assert.equal((await bea.sync(op('labels', 'set', 'lx', { name: 'Mine' }))).status, 403);
+  assert.equal((await bea.sync(op('labels', 'del', 'lx'))).status, 403);
+  const t1 = async () => (await owner.state()).tasks.find(t => t.id === 't1').labels;
+  assert.deepEqual(await t1(), ['bug', 'lx']);
+
+  const del = await owner.sync(op('labels', 'del', 'lx'));
+  assert.deepEqual(del.body.rows.find(r => r.id === 't1').row.labels, ['bug'], 'the reply already shows the task without it');
+  assert.equal((await owner.sync(op('labels', 'add', 'lx', { name: 'Printing', color: 'teal' }))).status, 200);
+  assert.deepEqual(await t1(), ['bug', 'lx'], 'undo puts it back on its tasks');
+  await owner.sync(op('labels', 'del', 'lx'));
+  assert.equal((await bea.sync(op('tasks', 'set', 't1', { labels: ['bug', 'lx', 'qa'] }))).status, 200, 'someone who has not heard yet');
+  assert.deepEqual(await t1(), ['bug', 'qa']);
+
+  await owner.sync(op('labels', 'add', 'ly', { name: 'Old' }), op('tasks', 'set', 't1', { labels: ['bug', 'ly'] }));
+  await owner.sync(op('labels', 'del', 'ly'));
+  app.db.purge(Date.now() + 1000);
+  assert.equal(app.db.row('tasks', 't1').labels.join(), 'bug', 'purging a label clears it from stored tasks');
+
+  const made = await v1(beaKey, 'POST', '/labels', { name: 'Front desk' });
+  assert.deepEqual([made.status, made.body.color], [201, 'gray']);
+  const t = await v1(ownerKey, 'PATCH', '/tasks/WS-1', { labels: ['front DESK', 'bug'] });
+  assert.deepEqual(t.body.labels, ['Front desk', 'Bug']);
+  assert.equal((await v1(ownerKey, 'GET', '/tasks?label=front%20desk')).body.total, 1);
+  assert.equal((await v1(ownerKey, 'PATCH', '/tasks/WS-1', { labels: ['nope'] })).status, 404);
+  assert.equal((await v1(beaKey, 'PATCH', '/labels/Front%20desk', { name: 'Lobby' })).status, 403);
+  assert.equal((await v1(ownerKey, 'PATCH', '/labels/Front%20desk', { name: 'Lobby', color: 'rose' })).body.name, 'Lobby');
+  assert.equal((await v1(ownerKey, 'DELETE', '/labels/lobby')).status, 200);
+  assert.deepEqual((await v1(ownerKey, 'GET', '/tasks/WS-1')).body.labels, ['Bug']);
+});
+
 test('completing a repeating task schedules the next one', async () => {
   await owner.sync(op('tasks', 'add', 'tr', { project: 'p1', title: 'Report', due: '2027-01-31', start: '2027-01-29', recur: 'Monthly' }));
   await owner.sync(op('tasks', 'set', 'tr', { status: 'done' }));
