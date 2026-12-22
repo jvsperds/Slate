@@ -8,7 +8,7 @@ const D = description => S(description + ' (YYYY-MM-DD)');
 const nullable = s => ({ ...s, type: [s.type, 'null'], ...(s.enum && { enum: [...s.enum, null] }) });
 
 const escHtml = s => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const toHtml = text =>
+export const toHtml = text =>
   text
     .split(/\n{2,}/)
     .filter(p => p.trim())

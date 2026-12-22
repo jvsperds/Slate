@@ -51,6 +51,29 @@ To restore, stop the server, delete `docket.db-wal` and `docket.db-shm`, and put
   out, run `node server/index.js reset-link you@example.com` on the server.
 - Passwords are hashed with scrypt. Session tokens, API keys and links are stored only as hashes.
 
+### Import from Kaneo
+
+Create an API key in Kaneo, start Docket once so the owner account exists, then on the server:
+
+```bash
+export KANEO_URL=https://kaneo.example.com KANEO_API_KEY=…
+node server/import-kaneo.js            # dry run: lists what would be created and what has no match
+node server/import-kaneo.js --apply    # import
+```
+
+It only reads from Kaneo, and Docket can keep running. Running it again adds what is new and skips what is already
+here, so edits made in Docket stay. Task numbers, dates, priorities, labels and comments are kept.
+
+| Option             | Meaning                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------- |
+| `--workspace NAME` | One Kaneo workspace instead of all the key can open                                               |
+| `--map "NAME=ID"`  | Send a Kaneo column to `backlog`, `todo`, `progress`, `review` or `done`. Repeatable              |
+| `--tz ZONE`        | Time zone for turning Kaneo's times into dates, such as `America/New_York`. Default: the server's |
+
+- Invite people first. Tasks are assigned by matching email addresses.
+- Each project starts private to you and the people of its Kaneo workspace. Change that under Share.
+- Files, images, custom fields, time entries and “related” links are not imported. Descriptions are kept as plain text.
+
 ## REST API
 
 Create a key in Settings → API keys & MCP and send it as `Authorization: Bearer docket_…`. A key can do
@@ -117,6 +140,7 @@ eslint.config.js        lint rules (ESLint flat config); formatting by Prettier 
 docs/preview.png        README screenshot
 server/
   index.js              production entry: settings, start, reset-link command
+  import-kaneo.js       copies projects, tasks, labels and comments from Kaneo
   app.js                HTTP: routes, sessions, limits, security headers, static files
   domain.js             validation, permissions and every write; what each person may see
   api.js                one operation table for both the REST API and the MCP tools

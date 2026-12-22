@@ -112,7 +112,7 @@ const IGNORED = new Set([
 ]);
 const SETTINGS = ['prefs', 'views', 'projOrder', 'recentSearches', 'notifPrefs', 'collapsed'];
 
-const DEFAULTS = {
+export const DEFAULTS = {
   teams: { icon: 'users', c: '#6B7280', desc: '' },
   labels: { color: 'gray' },
   projects: {
@@ -162,7 +162,7 @@ const REQUIRED = {
 const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'files', 'savedViews', 'notifs'];
 const PHASE = { add: 0, set: 1, del: 2 };
 
-function clean(c, set) {
+export function clean(c, set) {
   const out = {};
   for (const [k, v] of Object.entries(set || {})) {
     if (Object.hasOwn(FIELDS[c], k)) {
