@@ -110,7 +110,6 @@ index.html              HTML entry; loads src/main.js
 public/favicon.svg      brand mark
 vite.config.js          Vite config, including the Lucide icon-subset plugin
 eslint.config.js        lint rules (ESLint flat config); formatting by Prettier (.prettierrc.json)
-.github/workflows/      CI: lint, format check, tests, build
 docs/preview.png        README screenshot
 server/
   index.js              production entry: settings, start, reset-link command
@@ -166,11 +165,6 @@ every five seconds. The server validates every write and decides who may make it
   design-system menu and keeps the native element as the source of truth.
 - **Icons:** call `ic('name')` with any [Lucide](https://lucide.dev) icon name. The
   `virtual:icons` plugin bundles only the icons the source uses.
-
-## Continuous integration
-
-Every push and pull request runs lint, the format check, the tests and a production build
-(`.github/workflows/ci.yml`).
 
 ## License
 
