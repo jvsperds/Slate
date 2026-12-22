@@ -40,7 +40,7 @@ async function readJson(req) {
     throw e instanceof HttpError ? e : new HttpError(400, 'Invalid JSON');
   }
 }
-const cookieOf = req => /(?:^|;\s*)gr8r_session=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+const cookieOf = req => /(?:^|;\s*)docket_session=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
 const email = v => {
   if (typeof v !== 'string' || v.length > 254 || !EMAIL.test(v.trim())) throw new HttpError(400, 'Enter a valid email address');
   return v.trim().toLowerCase();
@@ -64,7 +64,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   const setCookie = (req, res, token, maxAge) =>
     res.setHeader(
       'Set-Cookie',
-      `gr8r_session=${token}; Path=/; HttpOnly; SameSite=Strict${secure(req) ? '; Secure' : ''}${maxAge == null ? '' : `; Max-Age=${maxAge}`}`,
+      `docket_session=${token}; Path=/; HttpOnly; SameSite=Strict${secure(req) ? '; Secure' : ''}${maxAge == null ? '' : `; Max-Age=${maxAge}`}`,
     );
   const signIn = (req, res, user, remember) => {
     const s = auth.startSession(user.id, { ua: req.headers['user-agent'], ip: ipOf(req), remember });
@@ -210,7 +210,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       res.setHeader('WWW-Authenticate', 'Bearer');
       throw new HttpError(
         401,
-        pathname === '/mcp' || pathname.startsWith('/api/v1/') ? 'Send an API key: Authorization: Bearer gr8r_…' : 'Sign in to continue',
+        pathname === '/mcp' || pathname.startsWith('/api/v1/') ? 'Send an API key: Authorization: Bearer docket_…' : 'Sign in to continue',
       );
     }
     if (pathname === '/mcp') {

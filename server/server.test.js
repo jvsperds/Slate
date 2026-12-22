@@ -7,7 +7,7 @@ import path from 'node:path';
 import { createApp } from './app.js';
 import { nextDue } from '../src/core/constants.js';
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gr8r-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docket-'));
 const PW = 'correct-horse-1';
 let app, server, base, owner, bea, gus, ownerKey, beaKey;
 
@@ -84,7 +84,7 @@ test('nothing is readable without signing in', async () => {
     401,
     'MCP needs a key, not a cookie',
   );
-  assert.equal((await v1('gr8r_nope', 'GET', '/me')).status, 401);
+  assert.equal((await v1('docket_nope', 'GET', '/me')).status, 401);
 });
 
 test('login: wrong password, unknown email and throttling', async () => {
@@ -109,7 +109,7 @@ test('data, sessions and keys survive a restart', async () => {
   assert.equal(app.setupPath, null);
   assert.ok((await owner.state()).tasks.some(t => t.id === 't1'));
   assert.equal((await v1(ownerKey, 'GET', '/me')).body.email, 'olive@example.com');
-  const raw = fs.readFileSync(path.join(dataDir, 'gr8r.db'), 'latin1') + fs.readFileSync(path.join(dataDir, 'gr8r.db-wal'), 'latin1');
+  const raw = fs.readFileSync(path.join(dataDir, 'docket.db'), 'latin1') + fs.readFileSync(path.join(dataDir, 'docket.db-wal'), 'latin1');
   for (const s of [PW, ownerKey, owner.cookie.split('=')[1]]) assert.ok(!raw.includes(s), 'secrets are stored only as hashes');
 });
 

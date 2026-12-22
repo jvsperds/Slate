@@ -1,4 +1,4 @@
-# Gr8r Studio
+# Docket
 
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
 board / list / table / calendar / timeline / files views, members, teams, activity and settings.
@@ -6,7 +6,7 @@ board / list / table / calendar / timeline / files views, members, teams, activi
 The app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev). The server is
 Node.js with its built-in SQLite database. Neither has a runtime dependency.
 
-![Gr8r Studio home dashboard](docs/preview.png)
+![Docket home dashboard](docs/preview.png)
 
 ## Run it
 
@@ -35,13 +35,13 @@ passwords and API keys travel in the requests.
 
 ### Back up and restore
 
-Everything is in `DATA_DIR/gr8r.db`. This makes a consistent copy while the server runs:
+Everything is in `DATA_DIR/docket.db`. This makes a consistent copy while the server runs:
 
 ```bash
-node -e "new (require('node:sqlite').DatabaseSync)('data/gr8r.db').exec(\"VACUUM INTO 'backup.db'\")"
+node -e "new (require('node:sqlite').DatabaseSync)('data/docket.db').exec(\"VACUUM INTO 'backup.db'\")"
 ```
 
-To restore, stop the server, delete `gr8r.db-wal` and `gr8r.db-shm`, and put the copy back as `gr8r.db`.
+To restore, stop the server, delete `docket.db-wal` and `docket.db-shm`, and put the copy back as `docket.db`.
 
 ### Accounts
 
@@ -53,7 +53,7 @@ To restore, stop the server, delete `gr8r.db-wal` and `gr8r.db-shm`, and put the
 
 ## REST API
 
-Create a key in Settings → API keys & MCP and send it as `Authorization: Bearer gr8r_…`. A key can do
+Create a key in Settings → API keys & MCP and send it as `Authorization: Bearer docket_…`. A key can do
 what its owner can do with projects and tasks; it cannot manage accounts or keys. Tasks and projects
 are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
 
@@ -79,7 +79,7 @@ Paths start with `/api/v1`. `GET` options go in the query string, everything els
 describes every field and its allowed values.
 
 ```bash
-curl -H "Authorization: Bearer $GR8R_KEY" -H "Content-Type: application/json" \
+curl -H "Authorization: Bearer $DOCKET_KEY" -H "Content-Type: application/json" \
   -d '{"project":"WEB","title":"Write release notes","assignee":"me","due":"2026-12-01"}' \
   http://localhost:3000/api/v1/tasks
 ```
@@ -89,7 +89,7 @@ curl -H "Authorization: Bearer $GR8R_KEY" -H "Content-Type: application/json" \
 The same operations are MCP tools at `/mcp` (Streamable HTTP, bearer key). For Claude Code:
 
 ```bash
-claude mcp add --transport http gr8r http://localhost:3000/mcp --header "Authorization: Bearer $GR8R_KEY"
+claude mcp add --transport http docket http://localhost:3000/mcp --header "Authorization: Bearer $DOCKET_KEY"
 ```
 
 Clients that accept only OAuth, such as claude.ai connectors, are not supported.
@@ -110,7 +110,6 @@ index.html              HTML entry; loads src/main.js
 public/favicon.svg      brand mark
 vite.config.js          Vite config, including the Lucide icon-subset plugin
 eslint.config.js        lint rules (ESLint flat config); formatting by Prettier (.prettierrc.json)
-.github/workflows/      CI: lint, format check, tests, build
 docs/preview.png        README screenshot
 server/
   index.js              production entry: settings, start, reset-link command
@@ -167,11 +166,6 @@ every five seconds. The server validates every write and decides who may make it
 - **Icons:** call `ic('name')` with any [Lucide](https://lucide.dev) icon name. The
   `virtual:icons` plugin bundles only the icons the source uses.
 
-## Continuous integration
-
-Every push and pull request runs lint, the format check, the tests and a production build
-(`.github/workflows/ci.yml`).
-
 ## License
 
-[MIT](LICENSE) © 2026 Gr8r Studio
+[MIT](LICENSE). Docket is based on [Gr8r Studio](https://github.com/gr8rstudio/gr8r-studio), © 2026 Gr8r Studio.

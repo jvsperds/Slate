@@ -52,23 +52,13 @@
   background: var(--c, #3a3934);
   flex-shrink: 0;
 }
-.ws-logo.brand {
-  background: #000;
-  overflow: hidden;
-  border-radius: 28%;
-}
-.ws-logo.brand svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.brand .logo,
-.auth-card .logo {
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--text);
-}
-svg.logo {
-  display: block;
-  flex-shrink: 0;
 }
 .ws-name {
   font-weight: 600;

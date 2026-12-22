@@ -18,7 +18,7 @@ if (process.argv[2] === 'reset-link') {
 
 const server = http.createServer(app.handler);
 server.listen(PORT, HOST, () => {
-  console.log(`Gr8r Studio is running at ${base}`);
+  console.log(`Docket is running at ${base}`);
   if (app.setupPath) console.log(`First run. Create the owner account here:\n  ${base}${app.setupPath}`);
 });
 for (const s of ['SIGINT', 'SIGTERM'])
