@@ -1,8 +1,8 @@
 {
-  "name": "gr8r-studio",
+  "name": "docket",
   "version": "1.1.0",
   "private": true,
-  "description": "Gr8r Studio: a calm, structured project management workspace with its own server.",
+  "description": "Docket: a calm, structured project management workspace with its own server.",
   "license": "MIT",
   "type": "module",
   "scripts": {

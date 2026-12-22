@@ -94,7 +94,7 @@ export function createAuth(db) {
       return { user: db.row('members', k.user) };
     },
     createKey(user, name) {
-      const key = 'gr8r_' + secret();
+      const key = 'docket_' + secret();
       db.insert('api_keys', { id: newId('k'), hash: sha(key), user, name, created: Date.now() });
       return key;
     },

@@ -84,7 +84,7 @@ export function settingsBody(sec, title) {
       );
     case 'appearance':
       return (
-        H('Customize how Gr8r looks on this device.') +
+        H('Customize how Docket looks on this device.') +
         `
       <div class="sblock" style="margin-top:0"><h2>Theme</h2><div class="themecards" style="margin-top:12px" role="radiogroup" aria-label="Theme">${[
         ['light', 'Light'],
@@ -221,7 +221,7 @@ export function settingsBody(sec, title) {
         H('Personal defaults for how you work.') +
         srow(
           'Open on launch',
-          'The page you see when Gr8r opens.',
+          'The page you see when Docket opens.',
           sel(
             'home',
             [
@@ -287,7 +287,7 @@ export function settingsBody(sec, title) {
     case 'api': {
       const keys = account()?.keys;
       const key = S.ui.newKey;
-      const cmd = `claude mcp add --transport http gr8r ${location.origin}/mcp --header "Authorization: Bearer ${key || 'YOUR_KEY'}"`;
+      const cmd = `claude mcp add --transport http docket ${location.origin}/mcp --header "Authorization: Bearer ${key || 'YOUR_KEY'}"`;
       const code = (text, label) =>
         `<div class="row" style="gap:8px;align-items:flex-start"><code class="mono grow" style="font-size:12px;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);overflow-wrap:anywhere;user-select:all">${esc(text)}</code><button class="btn btn-secondary btn-sm" data-a="copyText" data-text="${esc(text)}" aria-label="${label}">${ic('copy', 13)}Copy</button></div>`;
       return (

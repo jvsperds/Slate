@@ -67,7 +67,7 @@ const encode = (k, v) => (JSON_COLS.has(k) ? JSON.stringify(v) : typeof v === 'b
 
 export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const sql = new DatabaseSync(path.join(dataDir, 'gr8r.db'));
+  const sql = new DatabaseSync(path.join(dataDir, 'docket.db'));
   sql.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;');
   const cache = new Map();
   const prep = q => cache.get(q) || cache.set(q, sql.prepare(q)).get(q);
