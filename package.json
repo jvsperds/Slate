@@ -1,20 +1,21 @@
 {
   "name": "gr8r-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Gr8r Studio: a calm, structured project management workspace.",
+  "description": "Gr8r Studio: a calm, structured project management workspace with its own server.",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview",
+    "start": "node server/index.js",
+    "test": "node --test --test-force-exit server/server.test.js src/core/diff.test.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22.13"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

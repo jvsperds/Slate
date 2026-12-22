@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { icons as lucide } from 'lucide';
+import { createApp } from './server/app.js';
 
 /* `virtual:icons` exports only the Lucide icons the source actually names, as inline SVG markup,
    so the bundle carries ~170 icons instead of the full set. Any quoted kebab-case token in src/
@@ -47,7 +48,25 @@ function lucideSubset() {
   };
 }
 
+/* `npm run dev` serves the API from the same process, with the same data folder as `npm start`. */
+function apiServer() {
+  return {
+    name: 'api-server',
+    apply: 'serve',
+    configureServer(server) {
+      const app = createApp({ dataDir: path.resolve(process.env.DATA_DIR || 'data') });
+      server.middlewares.use(app.handler);
+      server.httpServer?.once('close', () => app.close());
+      if (app.setupPath)
+        server.httpServer?.once('listening', () =>
+          console.log(`\n  First run. Create the owner account: http://localhost:${server.config.server.port}${app.setupPath}\n`),
+        );
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [lucideSubset()],
-  server: { port: 5173 },
+  plugins: [lucideSubset(), apiServer()],
+  // The database lives in the project folder by default; the last pattern keeps the dev server from handing it out.
+  server: { port: 5173, fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.db*'] } },
 });

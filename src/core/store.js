@@ -1,9 +1,9 @@
 /* ---------- store ---------- */
-import { TODAY, diffD, iso, parse, uid } from './utils.js';
-import { PCOLORS, TEAMS_SEED } from './constants.js';
-import { seed } from '../data/seed.js';
+import { TODAY, diffD, iso, parse } from './utils.js';
+import { PCOLORS } from './constants.js';
 
-export const STORE_KEY = 'gr8r.v2';
+export { save } from './sync.js';
+
 export const DEFAULT_PREFS = {
   theme: 'system',
   accent: 'indigo',
@@ -16,38 +16,23 @@ export const DEFAULT_PREFS = {
   motion: 'system',
   home: 'home',
   openTasks: 'drawer',
-  name: 'Tanjim Islam',
-  title: 'Head of Product',
 };
-export function load() {
-  try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw) {
-      const j = JSON.parse(raw);
-      if (j && j.data && j.data.tasks) return j;
-    }
-  } catch {
-    /* storage blocked or corrupt: start from seed data */
-  }
-  return null;
-}
-export const saved = load();
 export const S = {
-  data: saved?.data || seed(),
-  prefs: Object.assign({}, DEFAULT_PREFS, saved?.prefs || {}),
-  views: saved?.views || {},
+  data: null, // filled by sync.load() after sign-in
+  prefs: { ...DEFAULT_PREFS },
+  views: {},
   ui: {
     fx: {},
     auth: null,
     authStep: 'login',
     onb: 0,
-    onbData: { use: 'product', team: 'kanban', size: '2-10', ws: '', proj: 'Website Launch', tmpl: 'web', invites: '' },
+    onbData: { use: 'product', team: 'kanban', size: '2-10', ws: '', proj: 'Website Launch', tmpl: 'web', invites: [] },
     route: 'home',
     params: {},
     history: [],
-    collapsed: !!saved?.collapsed,
+    collapsed: false,
     mnav: false,
-    expanded: { p1: true },
+    expanded: {},
     drawer: null,
     drawerFull: false,
     drawerTab: 'comments',
@@ -82,22 +67,10 @@ export const S = {
     drafts: {},
   },
 };
-export let _saveT;
-export function save() {
-  clearTimeout(_saveT);
-  _saveT = setTimeout(() => {
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ data: S.data, prefs: S.prefs, views: S.views, collapsed: S.ui.collapsed }));
-    } catch {
-      /* storage full or blocked: keep working in memory */
-    }
-  }, 150);
-}
-
 /* ---------- lookups ---------- */
 export const D = () => S.data;
 export const me = () => D().members.find(m => m.id === D().me);
-export const mem = id => D().members.find(m => m.id === id);
+export const mem = id => D().members.find(m => m.id === id) || D().former.find(m => m.id === id);
 export const proj = id => D().projects.find(p => p.id === id);
 export const task = id => D().tasks.find(t => t.id === id);
 export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
@@ -106,7 +79,8 @@ export const visibleProjects = () =>
     .projOrder.map(proj)
     .filter(Boolean)
     .filter(p => !p.archived);
-export const canSee = p => !p.private || p.members.includes(D().me);
+/* The server only sends projects this person may open. */
+export const canSee = p => !!p;
 export const tasksOf = pid => D().tasks.filter(t => t.project === pid && !t.archived);
 export const allTasks = () => D().tasks.filter(t => !t.archived && canSee(proj(t.project)));
 export const isOver = t => t.due && t.status !== 'done' && diffD(parse(t.due), TODAY) < 0;
@@ -122,19 +96,9 @@ export function taskProg(t) {
   return { backlog: 0, todo: 5, progress: 45, review: 80 }[t.status] || 0;
 }
 
-/* ---------- activity + notification helpers ---------- */
-export function logAct(verb, t, extra = '') {
-  D().activity.unshift({ id: uid('a'), by: D().me, verb, task: t?.id || null, project: t?.project || null, at: Date.now(), extra });
-  if (t) t.updated = Date.now();
-}
-
-/* ---------- teams (workspace data, seeded on first use) ---------- */
+/* ---------- teams ---------- */
 export const NO_TEAM = { id: '', name: 'No team', icon: 'users', c: '#8A867E', desc: '' };
-export function teamsList() {
-  const d = D();
-  if (!d.teams) d.teams = TEAMS_SEED.map(t => ({ ...t }));
-  return d.teams;
-}
+export const teamsList = () => D().teams;
 export function team(id) {
   return teamsList().find(t => t.id === id) || null;
 }

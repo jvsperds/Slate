@@ -68,3 +68,16 @@ export const TEAMS_SEED = [
   { id: 'mkt', name: 'Marketing', icon: 'megaphone', c: '#C54B78', desc: 'Campaigns, content, and growth' },
   { id: 'product', name: 'Product', icon: 'target', c: '#C48A1E', desc: 'Roadmap, planning, and QA' },
 ];
+
+/* ---------- shared with the server ---------- */
+export const PERMS = ['Can view', 'Can comment', 'Can edit', 'Full access'];
+export const RECURS = ['Daily', 'Weekly', 'Every 2 weeks', 'Monthly'];
+export const EMOJIS = ['👍', '🎉', '❤️', '👀', '🚀', '✅'];
+export const FILE_TYPES = ['fig', 'pdf', 'zip', 'img', 'sheet', 'doc', 'code', 'other'];
+/* Next due date (yyyy-mm-dd) of a repeating task. Monthly keeps the day, clamped to shorter months. */
+export function nextDue(due, recur) {
+  const [y, m, d] = due.split('-').map(Number);
+  const days = { Daily: 1, Weekly: 7, 'Every 2 weeks': 14 }[recur];
+  const next = days ? new Date(Date.UTC(y, m - 1, d + days)) : new Date(Date.UTC(y, m, Math.min(d, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())));
+  return next.toISOString().slice(0, 10);
+}

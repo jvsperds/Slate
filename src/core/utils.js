@@ -8,7 +8,50 @@ document.querySelectorAll('link[data-font]').forEach(l => {
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export const uid = (p = 'x') => p + Math.random().toString(36).slice(2, 8);
+export const uid = (p = 'x') => p + [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
+/* Rich text written by other people: keep basic formatting, drop every attribute except safe link targets. */
+const RICH = new Set([
+  'P',
+  'BR',
+  'DIV',
+  'SPAN',
+  'B',
+  'STRONG',
+  'I',
+  'EM',
+  'U',
+  'S',
+  'UL',
+  'OL',
+  'LI',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'BLOCKQUOTE',
+  'CODE',
+  'PRE',
+  'A',
+]);
+export function safeHtml(html) {
+  if (!html) return '';
+  const { body } = new DOMParser().parseFromString(html, 'text/html');
+  for (const el of [...body.querySelectorAll('*')]) {
+    if (!RICH.has(el.tagName)) {
+      if (/^(SCRIPT|STYLE|TEMPLATE|IFRAME|OBJECT|SVG|MATH|NOSCRIPT|TEXTAREA|TITLE)$/i.test(el.tagName)) el.remove();
+      else el.replaceWith(...el.childNodes);
+      continue;
+    }
+    const href = el.tagName === 'A' && el.getAttribute('href');
+    for (const a of [...el.attributes]) el.removeAttribute(a.name);
+    if (href && /^(https?:|mailto:)/i.test(href)) {
+      el.setAttribute('href', href);
+      el.setAttribute('target', '_blank');
+      el.setAttribute('rel', 'noopener noreferrer');
+    }
+  }
+  return body.innerHTML;
+}
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const MOD = isMac ? '⌘' : 'Ctrl';
@@ -20,7 +63,14 @@ export const sod = d => {
   x.setHours(0, 0, 0, 0);
   return x;
 };
-export const TODAY = sod(new Date());
+export let TODAY = sod(new Date());
+/* Moves TODAY on when a tab stays open past midnight. */
+export function newDay() {
+  const d = sod(new Date());
+  if (+d === +TODAY) return false;
+  TODAY = d;
+  return true;
+}
 export const iso = d => {
   const x = new Date(d);
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;

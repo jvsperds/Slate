@@ -1,7 +1,7 @@
 /* ---------- toasts ---------- */
 import { $, esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, save } from '../core/store.js';
+import { save, sealSnapshot } from '../core/sync.js';
 import { render } from '../shell/render.js';
 
 export function toast(msg, opt = {}) {
@@ -25,13 +25,10 @@ export function toast(msg, opt = {}) {
   host.appendChild(el);
   setTimeout(kill, opt.ms || 4200);
 }
-/* guarded mutation: simulates offline failures for the "Failed to save" state */
-export function mutate(fn, label) {
-  if (S.ui.offline) {
-    toast("Your changes couldn't be saved. You're offline.", { kind: 'err', action: 'Try again', onAction: () => mutate(fn, label) });
-    return false;
-  }
+/* Every change to workspace data goes through here: apply it, save it, show it. */
+export function mutate(fn) {
   fn();
+  sealSnapshot();
   save();
   render();
   return true;

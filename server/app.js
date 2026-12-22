@@ -1,0 +1,303 @@
+/* HTTP layer: routing, authentication, limits, security headers and static files. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { openDb } from './db.js';
+import { HttpError, checkPassword, createAuth, hashPassword, limiter, secret, sha } from './auth.js';
+import { createDomain } from './domain.js';
+import { createApi } from './api.js';
+
+const MB = 1024 * 1024;
+const MAX_FILE = 25 * MB;
+const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']+\.[^\s@<>"']+$/;
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+};
+const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
+async function readBody(req, max) {
+  const chunks = [];
+  let n = 0;
+  for await (const c of req) {
+    n += c.length;
+    if (n > max) throw new HttpError(413, `Too large: the limit is ${max / MB} MB`);
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks);
+}
+async function readJson(req) {
+  if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw new HttpError(415, 'Send application/json');
+  try {
+    const v = JSON.parse((await readBody(req, 5 * MB)).toString('utf8'));
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new HttpError(400, 'Expected a JSON object');
+    return v;
+  } catch (e) {
+    throw e instanceof HttpError ? e : new HttpError(400, 'Invalid JSON');
+  }
+}
+const cookieOf = req => /(?:^|;\s*)gr8r_session=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+const email = v => {
+  if (typeof v !== 'string' || v.length > 254 || !EMAIL.test(v.trim())) throw new HttpError(400, 'Enter a valid email address');
+  return v.trim().toLowerCase();
+};
+
+export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
+  const db = openDb(dataDir);
+  const auth = createAuth(db);
+  const domain = createDomain(db);
+  const api = createApi(domain, (kind, key) => `${appUrl}/#${kind}/${key}`);
+  const appHost = appUrl && new URL(appUrl).host;
+  const isSetUp = () => !!db.get('SELECT 1 FROM members');
+  const setupCode = isSetUp() ? null : secret();
+  const byIp = limiter(10, 15 * 6e4);
+  const byEmail = limiter(100, 60 * 6e4);
+  const purge = setInterval(() => db.purge(), 36e5).unref();
+
+  const fresh = id => db.row('members', id);
+  const secure = req => appUrl.startsWith('https:') || (trustProxy && req.headers['x-forwarded-proto'] === 'https');
+  const ipOf = req => (trustProxy && req.headers['x-forwarded-for']?.split(',').pop().trim()) || req.socket.remoteAddress || '';
+  const setCookie = (req, res, token, maxAge) =>
+    res.setHeader(
+      'Set-Cookie',
+      `gr8r_session=${token}; Path=/; HttpOnly; SameSite=Strict${secure(req) ? '; Secure' : ''}${maxAge == null ? '' : `; Max-Age=${maxAge}`}`,
+    );
+  const signIn = (req, res, user, remember) => {
+    const s = auth.startSession(user.id, { ua: req.headers['user-agent'], ip: ipOf(req), remember });
+    db.update('members', user.id, { seen: Date.now() });
+    setCookie(req, res, s.token, s.maxAge);
+    return { ok: true };
+  };
+  const rowsFor = (user, r) => {
+    const s = domain.state(fresh(user.id));
+    return { v: r.v, rows: r.touched.map(({ c, id }) => ({ c, id, row: s[c].find(x => x.id === id) || null })) };
+  };
+
+  /* Signed-in browser routes. API keys cannot reach these, so a leaked key can't change passwords or mint keys. */
+  const session = {
+    'GET /api/state': (req, { user, url }) => (url.searchParams.get('v') === String(domain.version()) ? { v: domain.version() } : domain.state(user)),
+    'POST /api/sync': async (req, { user }) => rowsFor(user, domain.apply(user, (await readJson(req)).ops)),
+    'POST /api/files': async (req, { user, url }) => {
+      const q = Object.fromEntries(url.searchParams);
+      const data = await readBody(req, MAX_FILE);
+      const size = data.length < 1024 ? `${data.length} B` : data.length < MB ? `${Math.round(data.length / 1024)} KB` : `${(data.length / MB).toFixed(1)} MB`;
+      return rowsFor(user, domain.upload(user, { project: q.project, task: q.task, name: q.name, type: q.type, size, data }));
+    },
+    'POST /api/auth/logout': (req, { sid, res }) => {
+      db.run('DELETE FROM sessions WHERE id = ?', sid);
+      setCookie(req, res, '', 0);
+      return { ok: true };
+    },
+    'POST /api/auth/password': async (req, { user, sid }) => {
+      byIp.take('pw:' + user.id);
+      const b = await readJson(req);
+      if (!(await checkPassword(b.current, user.pw))) throw new HttpError(400, 'Your current password is not correct');
+      db.update('members', user.id, { pw: await hashPassword(b.password) });
+      auth.revokeAll(user.id, sid);
+      byIp.clear('pw:' + user.id);
+      return { ok: true };
+    },
+    'GET /api/account': (req, { user, sid }) => ({
+      sessions: db
+        .all('SELECT id, dev, ip, seen FROM sessions WHERE user = ? AND expires > ? ORDER BY seen DESC', user.id, Date.now())
+        .map(s => ({ ...s, cur: s.id === sid })),
+      keys: db.all('SELECT id, name, created, used FROM api_keys WHERE user = ? ORDER BY created DESC', user.id),
+    }),
+    'POST /api/keys': async (req, { user }) => {
+      const { name } = await readJson(req);
+      if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new HttpError(400, 'Give the key a name');
+      return { key: auth.createKey(user.id, name.trim()) };
+    },
+    'DELETE /api/keys/:id': (req, { user, id }) => {
+      db.run('DELETE FROM api_keys WHERE id = ? AND user = ?', id, user.id);
+      return { ok: true };
+    },
+    // "others" signs out every session but this one.
+    'DELETE /api/sessions/:id': (req, { user, sid, id }) => {
+      if (id === 'others') db.run('DELETE FROM sessions WHERE user = ? AND id <> ?', user.id, sid);
+      else db.run('DELETE FROM sessions WHERE id = ? AND user = ?', id, user.id);
+      return { ok: true };
+    },
+    'POST /api/invites': async (req, { user }) => {
+      const b = await readJson(req);
+      if (!Array.isArray(b.emails) || !b.emails.length || b.emails.length > 50) throw new HttpError(400, 'Enter between 1 and 50 email addresses');
+      const emails = [...new Set(b.emails.map(email))];
+      return {
+        links: emails.map(e => {
+          const m = domain.invite(user, { email: e, role: b.role || 'Member', team: b.team });
+          return { id: m.id, email: e, path: `/#join/${auth.createLink(m.id, 7)}` };
+        }),
+      };
+    },
+    'POST /api/members/:id/reset': (req, { user, id }) => {
+      const m = db.row('members', id);
+      if (!domain.isAdmin(user) || !m || m.status === 'removed' || (m.role === 'Owner' && user.role !== 'Owner'))
+        throw new HttpError(403, "You can't create a link for this person");
+      return { path: `/#join/${auth.createLink(id, m.status === 'invited' ? 7 : 1)}` };
+    },
+    'DELETE /api/members/:id': (req, { user, id }) => {
+      domain.removeMember(user, id);
+      return { ok: true };
+    },
+  };
+  const open = {
+    'GET /api/auth/status': req => ({ setUp: isSetUp(), signedIn: !!auth.bySession(cookieOf(req)) }),
+    'POST /api/auth/setup': async (req, { res }) => {
+      const b = await readJson(req);
+      if (isSetUp()) throw new HttpError(409, 'This workspace is already set up. Sign in instead.');
+      if (typeof b.code !== 'string' || sha(b.code) !== sha(setupCode)) throw new HttpError(403, 'Open the setup link printed in the server log');
+      return signIn(req, res, domain.setup({ name: b.name, email: email(b.email), pw: await hashPassword(b.password) }), true);
+    },
+    'POST /api/auth/login': async (req, { res }) => {
+      const b = await readJson(req);
+      const e = email(b.email);
+      byIp.take(ipOf(req));
+      byEmail.take(e);
+      const m = db.get("SELECT * FROM members WHERE email = ? AND status = 'active'", e);
+      if (!(await checkPassword(b.password, m?.pw))) throw new HttpError(401, 'That email and password do not match');
+      byIp.clear(ipOf(req));
+      return signIn(req, res, m, b.remember !== false);
+    },
+    'POST /api/auth/link': async req => {
+      const m = auth.byLink((await readJson(req)).token);
+      return { email: m.email, name: m.name, invited: m.status === 'invited', workspace: db.get('SELECT name FROM ws').name };
+    },
+    'POST /api/auth/join': async (req, { res }) => {
+      const b = await readJson(req);
+      const m = auth.byLink(b.token);
+      const pw = await hashPassword(b.password);
+      const set = { pw, status: 'active' };
+      if (m.status === 'invited' && typeof b.name === 'string' && b.name.trim() && b.name.length <= 80) set.name = b.name.trim();
+      db.tx(() => {
+        auth.byLink(b.token); // still valid after hashing
+        db.update('members', m.id, set);
+        auth.revokeAll(m.id);
+        db.run('UPDATE ws SET v = v + 1');
+      });
+      return signIn(req, res, m, true);
+    },
+  };
+  const match = (table, method, pathname) => {
+    const exact = table[`${method} ${pathname}`];
+    if (exact) return [exact];
+    const parts = pathname.split('/');
+    for (const [k, fn] of Object.entries(table)) {
+      const want = k.split(' ')[1].split('/');
+      if (!k.startsWith(method + ' ') || !k.includes(':id') || want.length !== parts.length) continue;
+      if (want.every((w, i) => w === ':id' || w === parts[i])) return [fn, parts[want.indexOf(':id')]];
+    }
+    return [];
+  };
+
+  async function route(req, res, url) {
+    const { pathname } = url;
+    const { method } = req;
+    const bearer = /^Bearer (.+)$/i.exec(req.headers.authorization || '')?.[1];
+    // Browsers always send Origin on cross-site writes; SameSite=Strict is the other half of the CSRF defence.
+    if (method !== 'GET' && req.headers.origin) {
+      const from = URL.canParse(req.headers.origin) ? new URL(req.headers.origin).host : '';
+      if (from !== req.headers.host && from !== appHost) throw new HttpError(403, 'Cross-site request blocked');
+    }
+    const [openFn] = match(open, method, pathname);
+    if (openFn) return { body: await openFn(req, { res, url }) };
+
+    const who = bearer ? auth.byKey(bearer) : pathname === '/mcp' ? null : auth.bySession(cookieOf(req));
+    if (!who) {
+      res.setHeader('WWW-Authenticate', 'Bearer');
+      throw new HttpError(
+        401,
+        pathname === '/mcp' || pathname.startsWith('/api/v1/') ? 'Send an API key: Authorization: Bearer gr8r_…' : 'Sign in to continue',
+      );
+    }
+    if (pathname === '/mcp') {
+      if (method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        throw new HttpError(405, 'This MCP server answers POST only');
+      }
+      const reply = api.mcp(who.user, await readJson(req));
+      return reply ? { body: reply } : { status: 202 };
+    }
+    if (pathname.startsWith('/api/v1/')) {
+      const body = ['POST', 'PATCH', 'PUT'].includes(method) ? await readJson(req) : {};
+      return api.rest(who.user, method, pathname.slice(8).split('/').map(decodeURIComponent), url.searchParams, body);
+    }
+    const file = method === 'GET' && /^\/api\/files\/([\w-]+)$/.exec(pathname);
+    if (file) {
+      const f = domain.download(who.user, file[1]);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`,
+      );
+      return { raw: f.data, type: 'application/octet-stream' };
+    }
+    const [fn, id] = bearer ? [] : match(session, method, pathname);
+    if (!fn) throw new HttpError(404, 'No such endpoint');
+    return { body: await fn(req, { user: who.user, sid: who.session, id, res, url }) };
+  }
+
+  function serveStatic(req, res, pathname) {
+    const root = path.resolve(dist);
+    let file;
+    try {
+      file = path.resolve(root, '.' + decodeURIComponent(pathname));
+    } catch {
+      file = root;
+    }
+    if (file !== root && !file.startsWith(root + path.sep)) file = root;
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) file = path.join(root, 'index.html');
+    if (!fs.existsSync(file)) {
+      res.writeHead(503, { 'Content-Type': 'text/plain' }).end('The app is not built yet. Run: npm run build');
+      return;
+    }
+    const hashed = pathname.startsWith('/assets/');
+    res.writeHead(200, {
+      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'Content-Security-Policy': CSP,
+    });
+    fs.createReadStream(file).pipe(res);
+  }
+
+  async function handler(req, res, next) {
+    let url;
+    try {
+      url = new URL(req.url, 'http://x');
+    } catch {
+      res.writeHead(400).end();
+      return;
+    }
+    const isApi = url.pathname === '/mcp' || url.pathname.startsWith('/api/');
+    if (!isApi && next) return next();
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    if (!isApi) return serveStatic(req, res, url.pathname);
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const r = await route(req, res, url);
+      const out = r.raw || (r.body === undefined ? '' : JSON.stringify(r.body));
+      res.writeHead(r.status || 200, { 'Content-Type': r.type || 'application/json' }).end(out);
+    } catch (e) {
+      const known = e instanceof HttpError;
+      if (!known) console.error(e);
+      if (res.headersSent) return res.destroy();
+      if (!req.complete) res.setHeader('Connection', 'close');
+      const message = known ? e.message : 'Something went wrong on the server';
+      const status = known ? e.status : e instanceof URIError ? 400 : 500;
+      res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: message }));
+    }
+  }
+  return {
+    handler,
+    db,
+    auth,
+    setupPath: setupCode && `/#setup/${setupCode}`,
+    close() {
+      clearInterval(purge);
+      db.close();
+    },
+  };
+}
