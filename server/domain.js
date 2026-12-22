@@ -1,0 +1,759 @@
+/* The only write path. The app, the REST API and MCP all call apply(), so validation, permissions,
+   activity and notifications are decided here once. */
+import { EMOJIS, FILE_TYPES, LABELS, PCOLORS, PERMS, PRIOS, PR, PSTAT, RECURS, STATUSES, ST, TEAMS_SEED, nextDue } from '../src/core/constants.js';
+import { HttpError, newId } from './auth.js';
+
+const VIEW = 0,
+  COMMENT = 1,
+  EDIT = 2,
+  FULL = 3;
+const isAdmin = u => u.role === 'Owner' || u.role === 'Admin';
+const deny = (msg = "You don't have permission to do that") => {
+  throw new HttpError(403, msg);
+};
+
+/* ---------- field validation: each returns true when the value is acceptable ---------- */
+const ID = /^[\w-]{1,64}$/;
+const str =
+  (max, min = 0) =>
+  v =>
+    typeof v === 'string' && v.length <= max && v.trim().length >= min;
+const re = r => v => typeof v === 'string' && r.test(v);
+const oneOf = list => v => list.includes(v);
+const nil = f => v => v === null || f(v);
+const list =
+  (f, max = 500) =>
+  v =>
+    Array.isArray(v) && v.length <= max && v.every(f);
+const bool = v => typeof v === 'boolean';
+const num = v => Number.isFinite(v);
+const id = re(ID);
+const date = v => re(/^\d{4}-\d\d-\d\d$/)(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+const shape = (fields, required) => v =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && required.every(k => k in v) && Object.keys(v).every(k => Object.hasOwn(fields, k) && fields[k](v[k]));
+const icon = re(/^[a-z0-9-]{1,40}$/);
+const color = re(/^#[0-9A-Fa-f]{6}$/);
+
+const FIELDS = {
+  ws: { name: str(80, 1), c: color },
+  members: {
+    name: str(80, 1),
+    title: str(80),
+    c: color,
+    tz: str(60),
+    role: oneOf(['Admin', 'Member', 'Guest']),
+    team: v => v === '' || id(v),
+  },
+  teams: { name: str(80, 1), icon, c: color, desc: str(500) },
+  projects: {
+    key: re(/^[A-Z][A-Z0-9]{0,9}$/),
+    name: str(120, 1),
+    icon,
+    color: oneOf(Object.keys(PCOLORS)),
+    status: oneOf(Object.keys(PSTAT)),
+    team: v => v === '' || id(v),
+    lead: nil(id),
+    start: nil(date),
+    due: nil(date),
+    members: list(id),
+    perms: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, p]) => id(k) && PERMS.includes(p)),
+    access: oneOf(['workspace', 'private']),
+    desc: str(5000),
+    milestones: list(shape({ name: str(200, 1), date }, ['name', 'date'])),
+    archived: bool,
+    archivedAt: nil(num),
+  },
+  tasks: {
+    project: id,
+    title: str(500, 1),
+    status: oneOf(STATUSES.map(s => s.id)),
+    assignee: nil(id),
+    priority: oneOf(PRIOS.map(p => p.id)),
+    start: nil(date),
+    due: nil(date),
+    labels: list(oneOf(LABELS.map(l => l.id))),
+    subtasks: list(shape({ id, title: str(500, 1), done: bool, assignee: nil(id), due: nil(date), note: str(10000) }, ['id', 'title', 'done'])),
+    deps: list(id),
+    desc: str(200000),
+    estimate: nil(str(20)),
+    recur: nil(oneOf(RECURS)),
+    order: num,
+    archived: bool,
+    archivedAt: nil(num),
+  },
+  comments: { task: id, text: str(10000, 1), re: v => !!v && typeof v === 'object' && Object.values(v).every(list(id)) },
+  files: { project: id, task: nil(id), name: str(255, 1), type: oneOf(FILE_TYPES), blob: id },
+  savedViews: {
+    project: id,
+    name: str(120, 1),
+    type: oneOf(['list', 'board', 'table']),
+    filters: list(shape({ f: str(20, 1), op: oneOf(['is', 'not']), v: list(str(64)) }, ['f', 'op', 'v']), 50),
+  },
+  notifs: { read: bool },
+};
+/* Fields the server owns or that only the client shows. They are ignored, not rejected, so the app can keep optimistic values. */
+const IGNORED = new Set([
+  'id',
+  'fav',
+  'private',
+  'seq',
+  'last',
+  'attachments',
+  'created',
+  'createdBy',
+  'updated',
+  'completedAt',
+  'prevStatus',
+  'by',
+  'at',
+  'size',
+  'key',
+]);
+const SETTINGS = ['prefs', 'views', 'projOrder', 'recentSearches', 'notifPrefs', 'collapsed'];
+
+const DEFAULTS = {
+  teams: { icon: 'users', c: '#6B7280', desc: '' },
+  projects: {
+    icon: 'folder',
+    color: 'indigo',
+    status: 'planning',
+    team: '',
+    lead: null,
+    start: null,
+    due: null,
+    members: [],
+    perms: {},
+    access: 'workspace',
+    desc: '',
+    milestones: [],
+    archived: false,
+    archivedAt: null,
+  },
+  tasks: {
+    status: 'todo',
+    assignee: null,
+    priority: 'none',
+    start: null,
+    due: null,
+    labels: [],
+    subtasks: [],
+    deps: [],
+    desc: '',
+    estimate: null,
+    recur: null,
+    archived: false,
+    archivedAt: null,
+  },
+  comments: { re: {} },
+  savedViews: { filters: [] },
+};
+const REQUIRED = {
+  teams: ['name'],
+  projects: ['name'],
+  tasks: ['project', 'title'],
+  comments: ['task', 'text'],
+  files: ['project', 'name', 'type', 'blob'],
+  savedViews: ['project', 'name', 'type'],
+};
+/* Parents before children, so one batch can add a project and its tasks. */
+const ORDER = ['ws', 'user', 'teams', 'members', 'projects', 'tasks', 'comments', 'files', 'savedViews', 'notifs'];
+const PHASE = { add: 0, set: 1, del: 2 };
+
+function clean(c, set) {
+  const out = {};
+  for (const [k, v] of Object.entries(set || {})) {
+    if (Object.hasOwn(FIELDS[c], k)) {
+      if (!FIELDS[c][k](v)) throw new HttpError(400, `Invalid value for ${k}`);
+      out[k] = v;
+    } else if (!IGNORED.has(k)) throw new HttpError(400, `Unknown field ${k}`);
+  }
+  return out;
+}
+
+export function createDomain(db) {
+  const live = (table, i) => {
+    const r = i && db.row(table, i);
+    return r && !r.deleted ? r : null;
+  };
+  const memberName = i => db.row('members', i)?.name || 'someone';
+
+  /* ---------- permissions ---------- */
+  function level(u, p) {
+    if (!p || p.deleted) return -1;
+    const invited = p.lead === u.id || p.members.includes(u.id);
+    if (!invited && (p.access === 'private' || u.role === 'Guest')) return -1;
+    if (p.lead === u.id || isAdmin(u)) return FULL;
+    if (invited && p.perms[u.id]) return PERMS.indexOf(p.perms[u.id]);
+    return invited && u.role !== 'Guest' ? EDIT : COMMENT;
+  }
+  function need(u, projectId, min) {
+    const p = live('projects', projectId);
+    const l = level(u, p);
+    if (l < VIEW) throw new HttpError(404, 'Project not found');
+    if (l < min) deny(`You need "${PERMS[min]}" access to ${p.name} to do that`);
+    return p;
+  }
+
+  /* ---------- one batch of changes ---------- */
+  function apply(u, ops) {
+    if (!Array.isArray(ops) || ops.length > 5000) throw new HttpError(400, 'Expected a list of changes');
+    for (const o of ops) if (!o || !ORDER.includes(o.c) || !(o.t in PHASE) || !ID.test(o.id)) throw new HttpError(400, 'Malformed change');
+    const sorted = ops.map((o, i) => ({ o, i })).sort((a, b) => PHASE[a.o.t] - PHASE[b.o.t] || ORDER.indexOf(a.o.c) - ORDER.indexOf(b.o.c) || a.i - b.i);
+    return db.tx(() => {
+      const touched = new Map();
+      const cx = {
+        u,
+        now: Date.now(),
+        touch: (c, i) => touched.set(c + ':' + i, { c, id: i }),
+        log(verb, t, project, extra = '') {
+          const i = newId('a');
+          db.insert('activity', { id: i, by: u.id, verb, task: t?.id || null, project: project || t?.project || null, at: Date.now(), extra });
+          cx.touch('activity', i);
+        },
+        notify(user, type, text, t, snippet = '') {
+          const m = user && user !== u.id && db.row('members', user);
+          if (!m || m.status !== 'active' || m.settings.notifPrefs?.[type] === false || level(m, db.row('projects', t.project)) < VIEW) return;
+          db.insert('notifs', {
+            id: newId('n'),
+            user,
+            type: type === 'status' ? 'update' : type,
+            by: u.id,
+            task: t.id,
+            project: t.project,
+            text,
+            snippet: snippet.slice(0, 200),
+            at: Date.now(),
+          });
+        },
+      };
+      db.run('PRAGMA defer_foreign_keys = ON');
+      for (const { o } of sorted) write[o.c](cx, o);
+      db.run('UPDATE ws SET v = v + 1');
+      return { v: version(), touched: [...touched.values()] };
+    });
+  }
+  const version = () => db.get('SELECT v FROM ws').v;
+
+  /* add on a deleted row restores it (Undo) and keeps its original author and dates; add on a live one is a retried request. */
+  function upsert(cx, o, table, may, extra = () => ({})) {
+    const set = clean(table, o.set);
+    const old = db.row(table, o.id);
+    if (old && !old.deleted) return { old, set, kind: 'set' };
+    if (o.t !== 'add') {
+      cx.touch(table, o.id); // edited here, deleted elsewhere: the reply tells the client it is gone
+      return { kind: 'gone' };
+    }
+    if (old) {
+      may(old, set);
+      db.update(table, o.id, { ...set, deleted: null });
+      cx.touch(table, o.id);
+      return { old, set, kind: 'restored' };
+    }
+    for (const k of REQUIRED[table]) if (!(k in set)) throw new HttpError(400, `${k} is required`);
+    const row = { id: o.id, ...DEFAULTS[table], ...set, ...extra(set) };
+    may(null, row);
+    db.insert(table, row);
+    cx.touch(table, o.id);
+    return { row, set, kind: 'added' };
+  }
+  const changes = (old, set) => Object.fromEntries(Object.entries(set).filter(([k, v]) => JSON.stringify(old[k]) !== JSON.stringify(v)));
+  const softDelete = (cx, table, where, ...args) => {
+    for (const r of db.all(`SELECT id FROM ${table} WHERE deleted IS NULL AND ${where}`, ...args)) {
+      db.run(`UPDATE ${table} SET deleted = ? WHERE id = ?`, cx.now, r.id);
+      cx.touch(table, r.id);
+    }
+  };
+  function setFav(cx, o, table) {
+    if (!o.set || typeof o.set.fav !== 'boolean') return;
+    if (o.set.fav) db.run('INSERT OR IGNORE INTO favs (user, item) VALUES (?, ?)', cx.u.id, o.id);
+    else db.run('DELETE FROM favs WHERE user = ? AND item = ?', cx.u.id, o.id);
+    cx.touch(table, o.id);
+  }
+  function checkPeople(...ids) {
+    for (const i of ids)
+      if (i && !['active', 'invited'].includes(db.row('members', i)?.status)) throw new HttpError(400, 'That person is not in this workspace');
+  }
+  function freeKey(name) {
+    const words = name
+      .toUpperCase()
+      .split(/\s+/)
+      .map(w => w.replace(/[^A-Z]/g, ''));
+    let k = words
+      .map(w => w[0] || '')
+      .join('')
+      .slice(0, 3);
+    if (k.length < 2) k = words.join('').slice(0, 3) || 'PRJ';
+    let out = k;
+    for (let n = 2; db.get('SELECT 1 FROM projects WHERE key = ?', out); n++) out = k + n;
+    return out;
+  }
+  function takeKey(projectId) {
+    const p = db.row('projects', projectId);
+    db.update('projects', p.id, { seq: p.seq + 1 });
+    return `${p.key}-${p.seq + 1}`;
+  }
+  function checkTask(t) {
+    checkPeople(t.assignee, ...t.subtasks.map(s => s.assignee));
+    if (t.start && t.due && t.start > t.due) throw new HttpError(400, 'The start date is after the due date');
+    if (t.deps.includes(t.id)) throw new HttpError(400, "A task can't block itself");
+  }
+
+  function setTask(cx, old, set) {
+    const ch = changes(old, set);
+    if (ch.project) {
+      need(cx.u, ch.project, EDIT);
+      ch.key = takeKey(ch.project);
+      cx.touch('projects', ch.project);
+    }
+    if (!Object.keys(ch).length) return;
+    const t = { ...old, ...ch };
+    checkTask(t);
+    if (ch.status) Object.assign(ch, ch.status === 'done' ? { completedAt: cx.now, prevStatus: old.status } : { completedAt: null });
+    ch.updated = cx.now;
+    db.update('tasks', old.id, ch);
+    cx.touch('tasks', old.id);
+    if (ch.project)
+      for (const f of db.all('SELECT id FROM files WHERE task = ?', old.id)) {
+        db.update('files', f.id, { project: ch.project });
+        cx.touch('files', f.id);
+      }
+
+    if (ch.status === 'done') cx.log('completed', t);
+    else if (ch.status) cx.log('moved', t, null, `from ${ST[old.status].name} to ${ST[ch.status].name}`);
+    if (ch.status) cx.notify(t.assignee, 'status', ch.status === 'done' ? 'completed' : `moved to ${ST[ch.status].name}`, t);
+    if ('assignee' in ch) {
+      cx.log('assigned', t, null, ch.assignee ? `to ${memberName(ch.assignee)}` : '(unassigned)');
+      cx.notify(ch.assignee, 'assign', 'assigned you', t, t.due ? `Due ${t.due}` : '');
+    }
+    if (ch.priority) cx.log('changed priority of', t, null, `to ${PR[ch.priority].name}`);
+    if ('due' in ch) cx.log('changed due date of', t, null, ch.due ? `to ${ch.due}` : '(cleared)');
+    if ('start' in ch) cx.log('changed start date of', t, null, ch.start ? `to ${ch.start}` : '(cleared)');
+    if (ch.project) cx.log('moved', t, null, `to ${db.row('projects', ch.project).name}`);
+    if (ch.labels) cx.log('updated labels on', t);
+    if (ch.title) cx.log('renamed', t, null, `to “${ch.title}”`);
+    if ('recur' in ch) cx.log('set repeat on', t, null, ch.recur ? ch.recur.toLowerCase() : 'off');
+    if ('estimate' in ch) cx.log('estimated', t, null, ch.estimate || 'none');
+    if (ch.deps) cx.log('updated dependencies of', t);
+    if ('archived' in ch) cx.log(ch.archived ? 'archived' : 'restored', t);
+    if (ch.subtasks)
+      for (const s of ch.subtasks) {
+        const was = old.subtasks.find(x => x.id === s.id);
+        if (!was) cx.log('added subtask to', t, null, `“${s.title}”`);
+        else if (was.done !== s.done) cx.log(s.done ? 'completed subtask on' : 'reopened subtask on', t, null, `“${s.title}”`);
+        else if ((was.assignee || null) !== (s.assignee || null))
+          cx.log('assigned a subtask on', t, null, s.assignee ? `to ${memberName(s.assignee)}` : '(unassigned)');
+      }
+    if (ch.status === 'done' && t.recur && t.due) {
+      const due = nextDue(t.due, t.recur);
+      const shift = t.start ? Date.parse(t.due) - Date.parse(t.start) : 0;
+      write.tasks(cx, {
+        t: 'add',
+        id: newId('t'),
+        set: {
+          project: t.project,
+          title: t.title,
+          assignee: t.assignee,
+          priority: t.priority,
+          labels: t.labels,
+          desc: t.desc,
+          estimate: t.estimate,
+          recur: t.recur,
+          deps: [],
+          due,
+          start: t.start ? new Date(Date.parse(due) - shift).toISOString().slice(0, 10) : null,
+          subtasks: t.subtasks.map(s => ({ ...s, done: false })),
+        },
+      });
+    }
+  }
+
+  const write = {
+    ws(cx, o) {
+      if (!isAdmin(cx.u)) deny('Only admins can change workspace settings');
+      const set = clean('ws', o.set);
+      for (const k of Object.keys(set)) db.run(`UPDATE ws SET ${k} = ?`, set[k]);
+    },
+    user(cx, o) {
+      const settings = db.row('members', cx.u.id).settings;
+      for (const [k, v] of Object.entries(o.set || {})) {
+        if (!SETTINGS.includes(k)) throw new HttpError(400, `Unknown setting ${k}`);
+        settings[k] = v;
+      }
+      if (JSON.stringify(settings).length > 200000) throw new HttpError(413, 'Saved view settings are too large');
+      db.update('members', cx.u.id, { settings });
+    },
+    members(cx, o) {
+      const { u } = cx;
+      const m = db.row('members', o.id);
+      if (o.t !== 'set' || !m) deny('Members are added by invitation and removed from the Members page');
+      const ch = changes(m, clean('members', o.set));
+      if (o.id !== u.id && !isAdmin(u)) deny('Only admins can change other members');
+      if (('role' in ch || 'team' in ch) && !isAdmin(u)) deny('Only admins can change roles and teams');
+      if ('role' in ch && m.role === 'Owner') deny("The owner's role can't be changed");
+      if (o.id !== u.id && ['name', 'title', 'c', 'tz'].some(k => k in ch)) deny('People edit their own profile');
+      if (ch.team && !live('teams', ch.team)) throw new HttpError(400, 'Team not found');
+      db.update('members', o.id, ch);
+      cx.touch('members', o.id);
+    },
+    teams(cx, o) {
+      if (!isAdmin(cx.u)) deny('Only admins can manage teams');
+      if (o.t === 'del') {
+        softDelete(cx, 'teams', 'id = ?', o.id);
+        for (const table of ['members', 'projects'])
+          for (const r of db.all(`SELECT id FROM ${table} WHERE team = ?`, o.id)) {
+            db.update(table, r.id, { team: '' });
+            cx.touch(table, r.id);
+          }
+        return;
+      }
+      const r = upsert(cx, o, 'teams', () => {});
+      if (r.kind === 'set') {
+        db.update('teams', o.id, r.set);
+        cx.touch('teams', o.id);
+      }
+    },
+    projects(cx, o) {
+      const { u } = cx;
+      if (o.t === 'del') {
+        if (!live('projects', o.id)) return;
+        need(u, o.id, FULL);
+        for (const t of db.all('SELECT id FROM tasks WHERE project = ? AND deleted IS NULL', o.id)) softDelete(cx, 'comments', 'task = ?', t.id);
+        for (const c of ['tasks', 'files', 'savedViews']) softDelete(cx, c, 'project = ?', o.id);
+        softDelete(cx, 'projects', 'id = ?', o.id);
+        return;
+      }
+      const old = live('projects', o.id);
+      if (old && Object.keys(o.set || {}).every(k => k === 'fav')) {
+        need(u, o.id, VIEW);
+        return setFav(cx, o, 'projects');
+      }
+      const r = upsert(
+        cx,
+        o,
+        'projects',
+        prev => {
+          if (u.role === 'Guest') deny("Guests can't create projects");
+          if (prev && level(u, { ...prev, deleted: null }) < FULL) deny();
+        },
+        set => {
+          const lead = set.lead || u.id;
+          const perms = { ...set.perms };
+          if (lead !== u.id) perms[u.id] = 'Full access';
+          const key = set.key && !db.get('SELECT 1 FROM projects WHERE key = ?', set.key) ? set.key : freeKey(set.name);
+          return { key, lead, perms, members: [...new Set([u.id, lead, ...(set.members || [])])] };
+        },
+      );
+      if (r.kind === 'added') {
+        checkPeople(...r.row.members);
+        cx.log('created project', null, o.id);
+      }
+      if (r.kind === 'set') {
+        const p = r.old;
+        const ch = changes(p, r.set);
+        delete ch.key; // task keys are built from it
+        need(u, o.id, ['members', 'perms', 'access', 'archived', 'lead'].some(k => k in ch) ? FULL : EDIT);
+        checkPeople(ch.lead, ...(ch.members || []).filter(m => !p.members.includes(m)));
+        if (ch.lead) ch.members = [...new Set([...(ch.members || p.members), ch.lead])];
+        db.update('projects', o.id, ch);
+        cx.touch('projects', o.id);
+        if (ch.status) cx.log('changed status of project', null, o.id, 'to ' + PSTAT[ch.status].name);
+      }
+      setFav(cx, o, 'projects');
+    },
+    tasks(cx, o) {
+      const { u } = cx;
+      if (o.t === 'del') {
+        const t = live('tasks', o.id);
+        if (!t) return;
+        need(u, t.project, EDIT);
+        softDelete(cx, 'comments', 'task = ?', t.id);
+        softDelete(cx, 'tasks', 'id = ?', t.id);
+        for (const d of db.all('SELECT id, deps FROM tasks WHERE project = ? AND deleted IS NULL', t.project))
+          if (d.deps.includes(t.id)) {
+            db.update('tasks', d.id, { deps: d.deps.filter(x => x !== t.id) });
+            cx.touch('tasks', d.id);
+          }
+        return;
+      }
+      const old = live('tasks', o.id);
+      if (old) need(u, old.project, VIEW);
+      if (old && Object.keys(o.set || {}).every(k => IGNORED.has(k))) return setFav(cx, o, 'tasks');
+      const r = upsert(
+        cx,
+        o,
+        'tasks',
+        (prev, set) => {
+          if (prev) need(u, prev.project, EDIT);
+          if (set.project) need(u, set.project, EDIT);
+          if (!prev) checkTask(set);
+        },
+        set => ({
+          key: takeKey(need(u, set.project, EDIT).id),
+          createdBy: u.id,
+          created: cx.now,
+          updated: cx.now,
+          completedAt: set.status === 'done' ? cx.now : null,
+          order: set.order ?? (db.get('SELECT max("order") AS m FROM tasks').m || 0) + 1,
+        }),
+      );
+      if (r.kind === 'added') {
+        cx.touch('projects', r.row.project);
+        cx.log('created', r.row);
+        cx.notify(r.row.assignee, 'assign', 'assigned you', r.row, r.row.due ? `Due ${r.row.due}` : '');
+      }
+      if (r.kind === 'set') {
+        need(u, r.old.project, EDIT);
+        setTask(cx, r.old, r.set);
+      }
+      if (r.kind !== 'gone') setFav(cx, o, 'tasks');
+    },
+    comments(cx, o) {
+      const { u } = cx;
+      if (o.t === 'del') {
+        const c = live('comments', o.id);
+        if (!c) return;
+        const t = db.row('tasks', c.task);
+        need(u, t.project, c.by === u.id ? VIEW : FULL);
+        return softDelete(cx, 'comments', 'id = ?', o.id);
+      }
+      const r = upsert(
+        cx,
+        o,
+        'comments',
+        (prev, set) => {
+          const t = live('tasks', prev?.task || set.task);
+          if (!t) throw new HttpError(404, 'Task not found');
+          need(u, t.project, prev && prev.by !== u.id ? EDIT : COMMENT);
+          if (prev && ('text' in set || 're' in set)) Object.assign(set, { text: prev.text, re: prev.re, task: prev.task });
+        },
+        () => ({ by: u.id, at: cx.now, re: {} }),
+      );
+      if (r.kind === 'added') {
+        const t = db.row('tasks', r.row.task);
+        cx.log('commented on', t);
+        const mentioned = db
+          .all("SELECT id, name FROM members WHERE status = 'active'")
+          .filter(m => r.row.text.includes('@' + m.name))
+          .map(m => m.id);
+        mentioned.forEach(m => cx.notify(m, 'mention', 'mentioned you in', t, r.row.text));
+        for (const m of new Set([t.assignee, t.createdBy])) if (!mentioned.includes(m)) cx.notify(m, 'comment', 'commented on', t, r.row.text);
+      }
+      if (r.kind === 'set') {
+        const c = r.old;
+        need(u, db.row('tasks', c.task).project, COMMENT);
+        const ch = {};
+        if ('text' in r.set && r.set.text !== c.text) {
+          if (c.by !== u.id) deny('You can only edit your own comments');
+          ch.text = r.set.text;
+        }
+        if (r.set.re) {
+          // A reaction only ever adds or removes the caller, whatever the request says about others.
+          ch.re = Object.fromEntries(
+            EMOJIS.map(e => {
+              const others = (c.re[e] || []).filter(x => x !== u.id);
+              return [e, r.set.re[e]?.includes(u.id) ? [...others, u.id] : others];
+            }).filter(([, l]) => l.length),
+          );
+        }
+        db.update('comments', c.id, ch);
+        cx.touch('comments', c.id);
+      }
+    },
+    files(cx, o) {
+      const { u } = cx;
+      const old = db.row('files', o.id);
+      if (o.t === 'del' && (!old || old.deleted)) return;
+      if (old && !old.deleted) need(u, old.project, EDIT);
+      const taskRefs = [old?.task, o.set?.task].filter(Boolean);
+      if (o.t === 'del') softDelete(cx, 'files', 'id = ?', o.id);
+      else {
+        const r = upsert(
+          cx,
+          o,
+          'files',
+          (prev, set) => {
+            if (prev) {
+              need(u, prev.project, EDIT);
+              delete set.blob;
+            } else {
+              need(u, set.project, EDIT);
+              // Copying is allowed only from a file the caller can already open.
+              const src = db.all('SELECT * FROM files WHERE blob = ?', set.blob).find(f => level(u, db.row('projects', f.project)) >= VIEW);
+              if (!src) throw new HttpError(404, 'File not found');
+              set.size = src.size;
+            }
+          },
+          () => ({ by: u.id, at: cx.now }),
+        );
+        if (r.kind === 'set') {
+          const ch = changes(r.old, r.set);
+          delete ch.blob;
+          if (ch.project) need(u, ch.project, EDIT);
+          db.update('files', o.id, ch);
+          cx.touch('files', o.id);
+        }
+        const f = db.row('files', o.id);
+        if (f?.task && live('tasks', f.task)?.project !== f.project) throw new HttpError(400, 'A file must belong to the same project as its task');
+      }
+      taskRefs.forEach(t => cx.touch('tasks', t));
+    },
+    savedViews(cx, o) {
+      const old = live('savedViews', o.id);
+      if (old) need(cx.u, old.project, EDIT);
+      if (o.t === 'del') return softDelete(cx, 'savedViews', 'id = ?', o.id);
+      const r = upsert(cx, o, 'savedViews', (prev, set) => need(cx.u, set.project || prev.project, EDIT));
+      if (r.kind === 'set') {
+        delete r.set.project;
+        db.update('savedViews', o.id, r.set);
+        cx.touch('savedViews', o.id);
+      }
+    },
+    notifs(cx, o) {
+      const n = db.row('notifs', o.id);
+      if (o.t !== 'set' || n?.user !== cx.u.id) return;
+      db.update('notifs', o.id, clean('notifs', o.set));
+    },
+  };
+
+  /* Adds an uploaded file; the caller has already been authenticated. */
+  function upload(u, { project, task, name, type, size, data }) {
+    const set = clean('files', { project, task: task || null, name, type, blob: newId('b') });
+    return db.tx(() => {
+      need(u, project, EDIT);
+      if (set.task && live('tasks', set.task)?.project !== project) throw new HttpError(404, 'Task not found');
+      const f = { id: newId('f'), ...set, size, by: u.id, at: Date.now() };
+      db.run('INSERT INTO blobs (id, data) VALUES (?, ?)', set.blob, data);
+      db.insert('files', f);
+      db.insert('activity', { id: newId('a'), by: u.id, verb: 'added a file to', task: set.task, project, at: f.at, extra: name });
+      db.run('UPDATE ws SET v = v + 1');
+      return { v: version(), touched: [{ c: 'files', id: f.id }, ...(set.task ? [{ c: 'tasks', id: set.task }] : [])], id: f.id };
+    });
+  }
+  function download(u, fileId) {
+    const f = live('files', fileId);
+    if (!f || level(u, live('projects', f.project)) < VIEW) throw new HttpError(404, 'File not found');
+    return { name: f.name, data: Buffer.from(db.get('SELECT data FROM blobs WHERE id = ?', f.blob).data) };
+  }
+
+  function removeMember(u, memberId) {
+    if (!isAdmin(u)) deny('Only admins can remove members');
+    const m = db.row('members', memberId);
+    if (!m || m.status === 'removed') throw new HttpError(404, 'Member not found');
+    if (m.role === 'Owner' || m.id === u.id) deny("The owner can't be removed, and you can't remove yourself");
+    db.tx(() => {
+      // The row stays so old comments and activity keep their author; the address is freed for a later invite.
+      db.update('members', m.id, { status: 'removed', pw: null, email: `removed:${m.id}`, team: '', settings: {} });
+      for (const t of ['sessions', 'api_keys', 'tokens', 'favs', 'notifs']) db.run(`DELETE FROM ${t} WHERE user = ?`, m.id);
+      db.run('UPDATE tasks SET assignee = NULL WHERE assignee = ?', m.id);
+      for (const t of db.all('SELECT id, subtasks FROM tasks'))
+        if (t.subtasks.some(s => s.assignee === m.id))
+          db.update('tasks', t.id, { subtasks: t.subtasks.map(s => (s.assignee === m.id ? { ...s, assignee: null } : s)) });
+      for (const p of db.all('SELECT * FROM projects')) {
+        if (!p.members.includes(m.id) && p.lead !== m.id) continue;
+        const members = p.members.filter(x => x !== m.id);
+        const perms = { ...p.perms };
+        delete perms[m.id];
+        // A project never loses its last manager: whoever removes the lead takes over.
+        db.update('projects', p.id, p.lead === m.id ? { members: [...new Set([...members, u.id])], perms, lead: u.id } : { members, perms });
+      }
+      db.run('UPDATE ws SET v = v + 1');
+    });
+  }
+
+  /* ---------- reads ---------- */
+  const minutes = at => (at ? Math.round((Date.now() - at) / 6e4) : null);
+  /* Everything `u` may see, in the shape the app keeps in memory.
+     shortcut: always the whole workspace, fine to a few thousand tasks; send only changed rows when that gets slow. */
+  function state(u) {
+    const me = db.row('members', u.id);
+    const favs = new Set(db.all('SELECT item FROM favs WHERE user = ?', u.id).map(f => f.item));
+    const allTasks = db.all('SELECT * FROM tasks WHERE deleted IS NULL ORDER BY created');
+    const lastBy = {};
+    for (const t of allTasks) lastBy[t.project] = Math.max(lastBy[t.project] || 0, t.updated);
+    const drop = ({ deleted, ...r }) => r;
+    const projects = db
+      .all('SELECT * FROM projects WHERE deleted IS NULL ORDER BY rowid')
+      .filter(p => level(u, p) >= VIEW)
+      .map(p => ({ ...drop(p), private: p.access === 'private', fav: favs.has(p.id), last: minutes(lastBy[p.id]) ?? 0 }));
+    const seen = new Set(projects.map(p => p.id));
+    const taskIds = new Set(allTasks.filter(t => seen.has(t.project)).map(t => t.id));
+    const files = db
+      .all('SELECT * FROM files WHERE deleted IS NULL ORDER BY at DESC')
+      .filter(f => seen.has(f.project))
+      .map(f => ({ ...drop(f), task: taskIds.has(f.task) ? f.task : null }));
+    const filesOf = Object.groupBy(
+      files.filter(f => f.task),
+      f => f.task,
+    );
+    const order = me.settings.projOrder || [];
+    return {
+      v: version(),
+      me: u.id,
+      ws: { name: db.get('SELECT name FROM ws').name, c: db.get('SELECT c FROM ws').c },
+      members: db
+        .all("SELECT id, name, email, role, team, title, c, status, tz, seen FROM members WHERE status <> 'removed' ORDER BY rowid")
+        .map(({ seen: s, ...m }) => ({ ...m, last: minutes(s) })),
+      former: db.all("SELECT id, name, c FROM members WHERE status = 'removed'"), // so old comments keep a name
+      teams: db.all('SELECT * FROM teams WHERE deleted IS NULL ORDER BY rowid').map(drop),
+      projects,
+      tasks: allTasks.filter(t => taskIds.has(t.id)).map(t => ({ ...drop(t), fav: favs.has(t.id), attachments: filesOf[t.id] || [] })),
+      comments: db
+        .all('SELECT * FROM comments WHERE deleted IS NULL ORDER BY at')
+        .filter(c => taskIds.has(c.task))
+        .map(drop),
+      files,
+      savedViews: db
+        .all('SELECT * FROM savedViews WHERE deleted IS NULL ORDER BY rowid')
+        .filter(s => seen.has(s.project))
+        .map(drop),
+      activity: db.all('SELECT * FROM activity ORDER BY at DESC, rowid DESC LIMIT 2000').filter(a => seen.has(a.project) && (!a.task || taskIds.has(a.task))),
+      notifs: db
+        .all('SELECT * FROM notifs WHERE user = ? ORDER BY at DESC LIMIT 500', u.id)
+        .filter(n => taskIds.has(n.task))
+        .map(({ user, ...n }) => n),
+      user: {
+        prefs: me.settings.prefs || {},
+        views: me.settings.views || {},
+        collapsed: !!me.settings.collapsed,
+        recentSearches: me.settings.recentSearches || [],
+        notifPrefs: me.settings.notifPrefs || {},
+        projOrder: [...projects.map(p => p.id).filter(i => !order.includes(i)), ...order.filter(i => seen.has(i))],
+      },
+    };
+  }
+
+  /* First account: creates the workspace and its owner. */
+  function setup({ name, email, pw, workspace }) {
+    const set = clean('members', { name, title: 'Owner', c: '#5A67D8' });
+    db.tx(() => {
+      if (db.get('SELECT 1 FROM members')) throw new HttpError(409, 'This workspace is already set up. Sign in instead.');
+      db.insert('ws', { id: 1, name: workspace || 'My workspace', c: '#5A67D8' });
+      TEAMS_SEED.forEach(t => db.insert('teams', t));
+      db.insert('members', { id: newId('m'), ...set, email, role: 'Owner', team: 'product', status: 'active', pw });
+    });
+    return db.get('SELECT * FROM members WHERE email = ?', email);
+  }
+  /* Creates or refreshes an invited member. Returns the row; the caller makes the link. */
+  function invite(u, { email, role, team }) {
+    if (!isAdmin(u)) deny('Only admins can invite people');
+    const old = db.get('SELECT * FROM members WHERE email = ?', email);
+    if (old && old.status !== 'invited') throw new HttpError(409, `${email} is already a member`);
+    if (old) return old;
+    const name =
+      email
+        .split('@')[0]
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
+        .replace(/(^|\s)\S/g, c => c.toUpperCase()) || 'New member';
+    const set = clean('members', { name: name.slice(0, 80), role, title: role, team: team || '', c: '#6B7280' });
+    if (set.team && !live('teams', set.team)) throw new HttpError(400, 'Team not found');
+    const m = { id: newId('m'), ...set, email, status: 'invited' };
+    db.tx(() => {
+      db.insert('members', m);
+      db.run('UPDATE ws SET v = v + 1');
+    });
+    return db.row('members', m.id);
+  }
+
+  return { apply, state, version, upload, download, removeMember, setup, invite, isAdmin };
+}

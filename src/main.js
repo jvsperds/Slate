@@ -6,7 +6,6 @@ import './styles/index.css';
 import './core/utils.js';
 import './core/icons.js';
 import './core/constants.js';
-import './data/seed.js';
 import './core/store.js';
 import './ui/helpers.js';
 import './core/theme.js';
@@ -55,25 +54,43 @@ import './actions/teams.js';
 import './actions/subtasks.js';
 import './actions/archive.js';
 import { S, D } from './core/store.js';
-import { A } from './actions/actions.js';
-import { ROUTE_NAMES, render, go } from './shell/render.js';
+import { api, connectUi } from './core/sync.js';
+import { toast } from './ui/toast.js';
+import { A, enterApp, openHash } from './actions/actions.js';
+import { render, go } from './shell/render.js';
 
-(function init() {
-  document.documentElement.lang = 'en';
-  if (!document.getElementById('sr-live')) {
-    const l = document.createElement('div');
-    l.id = 'sr-live';
-    l.className = 'sr';
-    l.setAttribute('aria-live', 'polite');
-    document.body.appendChild(l);
+connectUi({ render, toast });
+
+async function boot() {
+  const link = location.hash.match(/^#(setup|join)\/([\w-]+)$/);
+  try {
+    if (link) {
+      history.replaceState(null, '', location.pathname); // one-time secrets don't belong in the history
+      S.ui.link = link[2];
+      if (link[1] === 'join') S.ui.linkInfo = await api('POST', '/api/auth/link', { token: link[2] });
+      S.ui.auth = link[1];
+    } else {
+      const s = await api('GET', '/api/auth/status');
+      if (s.signedIn) return await enterApp();
+      S.ui.auth = s.setUp ? 'login' : 'setup';
+    }
+  } catch (e) {
+    S.ui.auth = link && e.status >= 400 && e.status < 500 ? 'badlink' : 'offline';
   }
-  const h = (location.hash || '').slice(1);
-  const authRoutes = ['login', 'signup', 'forgot', 'reset', 'verify', 'onboarding'];
-  if (authRoutes.includes(h)) S.ui.auth = h;
-  else if (h && ROUTE_NAMES[h]) S.ui.route = h;
-  else S.ui.route = S.prefs.home || 'home';
   render();
-})();
+}
+A.retryBoot = boot;
+
+const live = document.createElement('div');
+live.id = 'sr-live';
+live.className = 'sr';
+live.setAttribute('aria-live', 'polite');
+document.body.appendChild(live);
+addEventListener('hashchange', () => {
+  if (/^#(setup|join)\//.test(location.hash)) location.reload();
+  else if (!S.ui.auth) openHash();
+});
+boot();
 
 // Dev-only handle for debugging and screenshot tooling; stripped from production builds.
 if (import.meta.env.DEV) window.__gr8r = { S, D, A, go, render };

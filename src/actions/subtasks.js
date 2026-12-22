@@ -2,7 +2,7 @@
    ACTIONS · SUBTASKS: open, navigate, rename, notes, promote
    ===================================================================== */
 import { $, esc } from '../core/utils.js';
-import { S, logAct, save, task } from '../core/store.js';
+import { S, save, task } from '../core/store.js';
 import { mutate, toast } from '../ui/toast.js';
 import { render } from '../shell/render.js';
 import { A, BLUR, IN, createTask } from './actions.js';
@@ -70,7 +70,6 @@ A.promoteSub = el => {
         desc: s.note ? `<p>${esc(s.note)}</p>` : '',
       });
       t.subtasks = t.subtasks.filter(x => x !== s);
-      logAct('converted a subtask of', t, `into ${n.key}`);
     })
   )
     return;

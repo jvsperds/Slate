@@ -3,20 +3,102 @@
 A calm, structured project management workspace: home dashboard, inbox, my tasks, projects with
 board / list / table / calendar / timeline / files views, members, teams, activity and settings.
 
-Built with plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev). There is no
-UI framework and no runtime dependency.
+The app is plain JavaScript ES modules and CSS, bundled by [Vite](https://vite.dev). The server is
+Node.js with its built-in SQLite database. Neither has a runtime dependency.
 
 ![Gr8r Studio home dashboard](docs/preview.png)
 
-## Getting started
+## Run it
 
-Requires Node.js 18 or newer (`.nvmrc` pins 22).
+Requires Node.js 22.13 or newer (`.nvmrc` pins 22).
 
 ```bash
-npm install
-npm run dev       # http://localhost:5173 with hot reload
-npm run build     # production build in dist/
-npm run preview   # serve the production build locally
+npm ci
+npm run build
+npm start         # http://localhost:3000
+```
+
+The first start prints a one-time setup link. Open it to create the owner account.
+
+With Docker, `docker compose up -d --build`, then read the link with `docker compose logs`.
+
+| Variable      | Default     | Meaning                                                                                                  |
+| ------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `PORT`        | `3000`      | Port to listen on                                                                                        |
+| `HOST`        | `127.0.0.1` | Address to listen on. Use `0.0.0.0` to accept other machines                                             |
+| `DATA_DIR`    | `data`      | Folder that holds the database, uploads included                                                         |
+| `APP_URL`     |             | Public address, such as `https://studio.example.com`. Used in links; `https` also makes cookies `Secure` |
+| `TRUST_PROXY` |             | Set to `1` only behind a reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`               |
+
+Put a reverse proxy with HTTPS in front of the server before you expose it beyond your own machine:
+passwords and API keys travel in the requests.
+
+### Back up and restore
+
+Everything is in `DATA_DIR/gr8r.db`. This makes a consistent copy while the server runs:
+
+```bash
+node -e "new (require('node:sqlite').DatabaseSync)('data/gr8r.db').exec(\"VACUUM INTO 'backup.db'\")"
+```
+
+To restore, stop the server, delete `gr8r.db-wal` and `gr8r.db-shm`, and put the copy back as `gr8r.db`.
+
+### Accounts
+
+- There is no open sign-up. Owners and admins create a personal link for each person
+  (Members → Invite member). The server sends no email, so you pass the link on.
+- Forgotten password: an admin creates a reset link from the member's menu. If the owner is locked
+  out, run `node server/index.js reset-link you@example.com` on the server.
+- Passwords are hashed with scrypt. Session tokens, API keys and links are stored only as hashes.
+
+## REST API
+
+Create a key in Settings → API keys & MCP and send it as `Authorization: Bearer gr8r_…`. A key can do
+what its owner can do with projects and tasks; it cannot manage accounts or keys. Tasks and projects
+are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
+
+| Method and path              | MCP tool         | What it does                                                               |
+| ---------------------------- | ---------------- | -------------------------------------------------------------------------- |
+| `GET /me`                    | `whoami`         | The account this key belongs to, and the workspace.                        |
+| `GET /members`               | `list_members`   | People in the workspace.                                                   |
+| `GET /projects`              | `list_projects`  | Projects you can open.                                                     |
+| `GET /projects/:project`     | `get_project`    | One project.                                                               |
+| `POST /projects`             | `create_project` | Create a project. You become its lead.                                     |
+| `PATCH /projects/:project`   | `update_project` | Change a project. Only the fields you send change.                         |
+| `DELETE /projects/:project`  | `delete_project` | Delete a project with all its tasks, files and comments. Prefer archiving. |
+| `GET /tasks`                 | `list_tasks`     | Find tasks. Filters combine. Sorted by last update, newest first.          |
+| `GET /tasks/:task`           | `get_task`       | One task with its description, subtasks, attachments and comments.         |
+| `POST /tasks`                | `create_task`    | Create a task.                                                             |
+| `PATCH /tasks/:task`         | `update_task`    | Change a task. Only the fields you send change; project moves it.          |
+| `DELETE /tasks/:task`        | `delete_task`    | Delete a task and its comments. Prefer archiving.                          |
+| `POST /tasks/:task/comments` | `add_comment`    | Comment on a task. Write @Full Name to notify someone.                     |
+| `DELETE /comments/:comment`  | `delete_comment` | Delete a comment.                                                          |
+| `GET /activity`              | `list_activity`  | Recent changes, newest first.                                              |
+
+Paths start with `/api/v1`. `GET` options go in the query string, everything else in a JSON body. The MCP tool list
+describes every field and its allowed values.
+
+```bash
+curl -H "Authorization: Bearer $GR8R_KEY" -H "Content-Type: application/json" \
+  -d '{"project":"WEB","title":"Write release notes","assignee":"me","due":"2026-12-01"}' \
+  http://localhost:3000/api/v1/tasks
+```
+
+## MCP
+
+The same operations are MCP tools at `/mcp` (Streamable HTTP, bearer key). For Claude Code:
+
+```bash
+claude mcp add --transport http gr8r http://localhost:3000/mcp --header "Authorization: Bearer $GR8R_KEY"
+```
+
+Clients that accept only OAuth, such as claude.ai connectors, are not supported.
+
+## Develop
+
+```bash
+npm run dev       # http://localhost:5173 with hot reload; the API runs in the same process
+npm test          # server and sync tests
 npm run lint      # ESLint
 npm run format    # Prettier
 ```
@@ -28,8 +110,14 @@ index.html              HTML entry; loads src/main.js
 public/favicon.svg      brand mark
 vite.config.js          Vite config, including the Lucide icon-subset plugin
 eslint.config.js        lint rules (ESLint flat config); formatting by Prettier (.prettierrc.json)
-.github/workflows/      CI: lint, format check, build
+.github/workflows/      CI: lint, format check, tests, build
 docs/preview.png        README screenshot
+server/
+  index.js              production entry: settings, start, reset-link command
+  app.js                HTTP: routes, sessions, limits, security headers, static files
+  domain.js             validation, permissions and every write; what each person may see
+  api.js                one operation table for both the REST API and the MCP tools
+  auth.js  db.js        password hashing, tokens, rate limits; schema and migrations
 src/
   main.js               entry: imports styles and modules, then boots the app
   styles/
@@ -38,8 +126,8 @@ src/
     base.css  components.css  shell.css  panels.css  overlays.css  states.css  motion.css  responsive.css
     views/              list, board, table, calendar, timeline, projects & files
     pages/              settings, auth & onboarding
-  core/                 utilities, constants, icons, store (state + lookups), theme
-  data/seed.js          demo workspace data
+  core/                 utilities, constants, icons, store (state + lookups), theme,
+                        sync (load, save, poll) and diff (change sets)
   ui/                   shared render helpers, toasts, the select dropdown
   shell/                render loop and router, sidebar/topbar layout, skeletons, view engine
   components/           task list renderer
@@ -54,10 +142,17 @@ src/
 
 Dependencies point downward:
 
-1. `core/` and `data/` depend on nothing else in the app.
+1. `core/` depends on nothing else in the app.
 2. `ui/`, `shell/`, `components/`, `pages/`, `views/`, `overlays/` and `features/` render HTML from state.
 3. `actions/` change state and re-render. Each action module registers its handlers on the
    shared action table (`A`) when it loads, so `main.js` imports them after `actions/actions.js`.
+
+### How data moves
+
+Actions change the workspace in memory and call `save()`. `core/sync.js` compares it with the copy the
+server last confirmed and sends only the changed fields, so two people can edit different fields of
+one task. The last write wins when they edit the same field. The app checks for other people's changes
+every five seconds. The server validates every write and decides who may make it; the app never does.
 
 ## Conventions
 
@@ -74,12 +169,8 @@ Dependencies point downward:
 
 ## Continuous integration
 
-Every push and pull request runs lint, the format check and a production build
+Every push and pull request runs lint, the format check, the tests and a production build
 (`.github/workflows/ci.yml`).
-
-## Deploy
-
-`vercel.json` builds with Vite and serves `dist/`.
 
 ## License
 

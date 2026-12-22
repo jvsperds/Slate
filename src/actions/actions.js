@@ -2,13 +2,13 @@
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
-import { PR, PSTAT, ST } from '../core/constants.js';
-import { seed } from '../data/seed.js';
-import { D, DEFAULT_PREFS, S, allTasks, canSee, commentsOf, logAct, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { PR, PSTAT, nextDue } from '../core/constants.js';
+import { D, S, allTasks, canSee, commentsOf, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { api, flush, load, poll, restore, signOut, snapshot, startPolling, upload } from '../core/sync.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast } from '../ui/toast.js';
-import { autosize, focusKey, fxSet, go, render } from '../shell/render.js';
+import { ROUTE_NAMES, autosize, focusKey, fxSet, go, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
 import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
 import { closePop, openPop, tgt } from '../overlays/popovers.js';
@@ -21,12 +21,13 @@ export const A = {},
   BLUR = {};
 
 /* ---------- task mutations ---------- */
+/* A provisional number: the server assigns the real one and it replaces this within moments. */
 export function nextKey(p) {
-  p.seq = (p.seq || 200) + 1;
+  p.seq = (p.seq || 0) + 1;
   return p.key + '-' + p.seq;
 }
 export function createTask(f) {
-  const p = proj(f.project) || visibleProjects().find(canSee);
+  const p = proj(f.project);
   const maxO = Math.max(0, ...D().tasks.map(t => t.order));
   const t = Object.assign(
     {
@@ -56,10 +57,8 @@ export function createTask(f) {
   t.key = f.key || nextKey(p);
   D().tasks.push(t);
   fxSet({ added: t.id });
-  logAct('created', t);
   return t;
 }
-export const RECUR_DAYS = { Daily: 1, Weekly: 7, 'Every 2 weeks': 14, Monthly: 30 };
 export function applyPatch(t, patch) {
   const msgs = [];
   for (const k of Object.keys(patch)) {
@@ -67,42 +66,13 @@ export function applyPatch(t, patch) {
       nv = patch[k];
     if (JSON.stringify(old) === JSON.stringify(nv)) continue;
     t[k] = nv;
-    if (k === 'status') {
-      if (nv === 'done') {
-        t.completedAt = Date.now();
-        t.prevStatus = old;
-        logAct('completed', t);
-        fxSet({ done: t.id });
-      } else logAct('moved', t, `from ${ST[old].name} to ${ST[nv].name}`);
-      if (nv === 'done' && t.recur && t.due) {
-        const nd = iso(addD(parse(t.due), RECUR_DAYS[t.recur] || 7));
-        const n = createTask({
-          ...JSON.parse(JSON.stringify(t)),
-          id: undefined,
-          key: undefined,
-          status: 'todo',
-          due: nd,
-          start: nd,
-          subtasks: t.subtasks.map(s => ({ ...s, done: false })),
-          completedAt: null,
-          attachments: [],
-        });
-        delete n.prevStatus;
-        msgs.push(`Next “${t.title}” scheduled for ${fmtDate(nd)}`);
-      }
-    } else if (k === 'assignee') logAct('assigned', t, nv ? `to ${mem(nv)?.name}` : '(unassigned)');
-    else if (k === 'priority') logAct('changed priority of', t, `to ${PR[nv].name}`);
-    else if (k === 'due') logAct('changed due date of', t, nv ? `to ${fmtDate(nv)}` : '(cleared)');
-    else if (k === 'start') logAct('changed start date of', t, nv ? `to ${fmtDate(nv)}` : '(cleared)');
-    else if (k === 'project') {
-      const p = proj(nv);
-      t.key = nextKey(p);
-      logAct('moved', t, `to ${p.name}`);
-    } else if (k === 'labels') logAct('updated labels on', t);
-    else if (k === 'title') logAct('renamed', t, `to “${nv}”`);
-    else if (k === 'recur') logAct('set repeat on', t, nv ? nv.toLowerCase() : 'off');
-    else if (k === 'estimate') logAct('estimated', t, nv || 'none');
-    else if (k === 'deps') logAct('updated dependencies of', t);
+    if (k === 'status' && nv === 'done') {
+      t.completedAt = Date.now();
+      t.prevStatus = old;
+      fxSet({ done: t.id });
+      // The server creates the next occurrence, so it also happens for changes made through the API.
+      if (t.recur && t.due) msgs.push(`Next “${t.title}” scheduled for ${fmtDate(nextDue(t.due, t.recur))}`);
+    } else if (k === 'project') t.key = nextKey(proj(nv));
     t.updated = Date.now();
   }
   return msgs;
@@ -127,14 +97,7 @@ export function confirmDlg(o) {
   S.ui.confirmText = '';
   openModal({ type: 'confirm', ...o });
 }
-export function snapshot() {
-  return JSON.stringify(S.data);
-}
-export function restore(snap) {
-  S.data = JSON.parse(snap);
-  save();
-  render();
-}
+export { restore, snapshot };
 export async function copy(text, msg = 'Link copied') {
   try {
     await navigator.clipboard.writeText(text);
@@ -143,13 +106,23 @@ export async function copy(text, msg = 'Link copied') {
     toast("Copy isn't available here — " + text, { kind: 'info', ms: 6000 });
   }
 }
-export function loadingBtn(id, ms, fn) {
+/* Shows a busy button while `fn` talks to the server. Returns true if it succeeded; otherwise says what went wrong. */
+export async function busy(id, fn) {
   const b = document.getElementById(id);
-  if (b) {
-    b.classList.add('is-loading');
-    b.setAttribute('aria-busy', 'true');
+  if (b?.classList.contains('is-loading')) return false;
+  b?.classList.add('is-loading');
+  b?.setAttribute('aria-busy', 'true');
+  try {
+    await fn();
+    return true;
+  } catch (e) {
+    toast(e.message, { kind: 'err', ms: 6000 });
+    return false;
+  } finally {
+    const now = document.getElementById(id);
+    now?.classList.remove('is-loading');
+    now?.removeAttribute('aria-busy');
   }
-  setTimeout(fn, ms);
 }
 export function curProjectId() {
   if (S.ui.route === 'project') return S.ui.params.id;
@@ -170,6 +143,7 @@ A.go = el => {
   if (el.dataset.tab) p.tab = el.dataset.tab;
   else if (r === 'project') p.tab = S.prefs.defaultTab || 'board';
   if (el.dataset.sec) p.sec = el.dataset.sec;
+  if (r === 'settings') S.ui.account = S.ui.newKey = null;
   S.ui.palette = null;
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
@@ -283,11 +257,6 @@ A.popPick = el => {
     S.ui.pop = null;
     mutate(() => {
       sb[k] = v;
-      logAct(
-        k === 'assignee' ? 'assigned a subtask on' : 'set a subtask due date on',
-        t,
-        k === 'assignee' ? (v ? `to ${mem(v).name}` : '(unassigned)') : v ? fmtDate(v) : '(cleared)',
-      );
     });
     return;
   }
@@ -295,15 +264,6 @@ A.popPick = el => {
     const pr = proj(p.id);
     mutate(() => {
       pr.status = v;
-      D().activity.unshift({
-        id: uid('a'),
-        by: D().me,
-        verb: 'changed status of project',
-        task: null,
-        project: pr.id,
-        at: Date.now(),
-        extra: 'to ' + PSTAT[v].name,
-      });
     });
     S.ui.pop = null;
     render();
@@ -428,7 +388,7 @@ A.toggleDone = el => {
   const wasDone = t.status === 'done';
   S.ui.pop = null;
   updateTask(t.id, { status: wasDone ? (t.prevStatus && t.prevStatus !== 'done' ? t.prevStatus : 'todo') : 'done' });
-  if (!wasDone && !S.ui.offline) toast(`Completed “${t.title}”`, { action: 'Undo', onAction: () => updateTask(t.id, { status: t.prevStatus || 'todo' }) });
+  if (!wasDone) toast(`Completed “${t.title}”`, { action: 'Undo', onAction: () => updateTask(t.id, { status: t.prevStatus || 'todo' }) });
 };
 A.toggleFavTask = el => {
   const t = task(el.dataset.id);
@@ -452,17 +412,8 @@ A.copyLink = el => {
   S.ui.pop = null;
   render();
   const d = el.dataset;
-  const path =
-    d.id && task(d.id)
-      ? `task/${task(d.id).key}`
-      : d.pid
-        ? `project/${proj(d.pid).key.toLowerCase()}`
-        : d.fid
-          ? `file/${d.fid}`
-          : d.id && proj(d.id)
-            ? `project/${proj(d.id).key.toLowerCase()}`
-            : '';
-  copy(`https://gr8rstudio.com/${D().ws.url}/${path}`);
+  const p = proj(d.pid || d.id);
+  copy(`${location.origin}/#${task(d.id) ? `task/${task(d.id).key}` : p ? `project/${p.key}` : `file/${d.fid || d.id}`}`);
 };
 A.copyText = el => copy(el.dataset.text, 'Copied to clipboard');
 A.copyEmail = el => {
@@ -475,8 +426,15 @@ A.dupTask = el => {
   S.ui.pop = null;
   let n;
   mutate(() => {
-    n = createTask({ ...JSON.parse(JSON.stringify(t)), id: uid('t'), key: undefined, title: t.title + ' (copy)', created: Date.now(), fav: false });
-    n.key = nextKey(proj(n.project));
+    n = createTask({
+      ...JSON.parse(JSON.stringify(t)),
+      id: uid('t'),
+      key: undefined,
+      title: t.title + ' (copy)',
+      attachments: [],
+      created: Date.now(),
+      fav: false,
+    });
   });
   toast('Task duplicated', { action: 'Open', onAction: () => A.openTask({ dataset: { id: n.id } }) });
 };
@@ -488,7 +446,6 @@ A.archiveTask = el => {
   mutate(() => {
     t.archived = true;
     t.archivedAt = Date.now();
-    logAct('archived', t);
   });
   toast(`Archived “${t.title}”`, { action: 'Undo', onAction: () => restore(snap) });
 };
@@ -497,6 +454,7 @@ export function deleteTasks(ids) {
   D().tasks = D().tasks.filter(t => !set.has(t.id));
   D().tasks.forEach(t => (t.deps = t.deps.filter(d => !set.has(d))));
   D().comments = D().comments.filter(c => !set.has(c.task));
+  D().files.forEach(f => set.has(f.task) && (f.task = null)); // files stay in the project
   if (set.has(S.ui.drawer)) S.ui.drawer = null;
   ids.forEach(i => S.ui.sel.delete(i));
 }
@@ -549,10 +507,15 @@ A.newTask = el => {
     projectFromKey(S.ui.composer?.ctx) ||
     (S.ui.drawer && task(S.ui.drawer)?.project) ||
     visibleProjects().find(p => canSee(p) && p.status !== 'complete')?.id;
+  if (!proj(pid)) {
+    A.newProject();
+    toast('Create a project first. Tasks live inside projects.', { kind: 'info' });
+    return;
+  }
   S.ui.form = {
     title: '',
     desc: '',
-    project: canSee(proj(pid)) ? pid : 'p1',
+    project: pid,
     status: 'todo',
     assignee: d.assignee || D().me,
     priority: 'medium',
@@ -578,7 +541,7 @@ IN.formMore = el => {
   S.ui.form.more = el.checked;
 };
 IN.formFiles = el => {
-  [...el.files].forEach(f => S.ui.form.files.push({ name: f.name, size: fsize(f.size), type: fileType(f.name) }));
+  [...el.files].forEach(f => S.ui.form.files.push({ file: f, name: f.name, size: fsize(f.size), type: fileType(f.name) }));
   render();
 };
 KEY.formAddSub = el => {
@@ -609,7 +572,7 @@ A.submitTask = () => {
     return;
   }
   S.ui.errors = {};
-  const files = f.files.map(x => ({ id: uid('a'), name: x.name, type: x.type, size: x.size, by: D().me, at: Date.now() }));
+  const files = f.files.map(x => x.file);
   const base = {
     title,
     project: f.project,
@@ -635,23 +598,23 @@ A.submitTask = () => {
             .trim()
         )
           t.desc = f.desc ? `<p>${esc(f.desc)}</p>` : '';
-        t.attachments.push(...files);
       })
     )
       return;
     S.ui.modals.pop();
     render();
+    handleFiles(files, { project: t.project, task: t.id });
     toast('Changes saved');
     return;
   }
   let t;
   if (
     !mutate(() => {
-      t = createTask({ ...base, desc: f.desc ? `<p>${esc(f.desc)}</p>` : '', attachments: files });
-      files.forEach(x => D().files.unshift({ ...x, project: t.project, task: t.id }));
+      t = createTask({ ...base, desc: f.desc ? `<p>${esc(f.desc)}</p>` : '', attachments: [] });
     })
   )
     return;
+  handleFiles(files, { project: t.project, task: t.id });
   if (f.more) {
     Object.assign(f, { title: '', desc: '', subtasks: [], files: [] });
     render();
@@ -687,7 +650,8 @@ A.commitComposer = () => {
     return;
   }
   const f = { title: v, ...c.gb };
-  f.project = f.project || projectFromKey(c.ctx) || curProjectId() || 'p1';
+  f.project = f.project || projectFromKey(c.ctx) || curProjectId() || visibleProjects()[0]?.id;
+  if (!f.project) return A.newTask();
   if (c.ctx === 'mytasks') f.assignee = D().me;
   mutate(() => createTask(f));
   setTimeout(() => $('#composer-in')?.focus(), 0);
@@ -751,7 +715,6 @@ A.toggleSub = el => {
   if (!s.done) fxSet({ done: s.id });
   mutate(() => {
     s.done = !s.done;
-    logAct(s.done ? 'completed subtask on' : 'reopened subtask on', t, `“${s.title}”`);
   });
 };
 A.rmSub = el => {
@@ -768,7 +731,6 @@ KEY.addSub = el => {
   fxSet({ added: nid });
   mutate(() => {
     t.subtasks.push({ id: nid, title: v, done: false });
-    logAct('added subtask to', t, `“${v}”`);
   });
   setTimeout(() => $('#d-sub')?.focus(), 0);
 };
@@ -783,9 +745,10 @@ A.rmAttach = el => {
   const f = t.attachments.find(a => a.id === el.dataset.aid);
   mutate(() => {
     t.attachments = t.attachments.filter(a => a.id !== el.dataset.aid);
-    logAct('removed a file from', t);
+    const file = D().files.find(x => x.id === el.dataset.aid);
+    if (file) file.task = null; // it stays in the project's files
   });
-  toast(`Removed ${f.name}`);
+  toast(`Detached ${f.name}. It is still in the project files.`);
 };
 A.filePreview = el => {
   const t = task(el.dataset.tid);
@@ -798,37 +761,35 @@ A.previewFile = el => {
   if (f) openModal({ type: 'filePreview', file: f, tid: f.task });
 };
 export function handleFiles(files, ctx) {
-  if (!files || !files.length) return;
-  if (S.ui.offline) {
-    toast("Upload failed — you're offline.", { kind: 'err', action: 'Try again', onAction: () => {} });
-    return;
-  }
-  S.ui.uploads = S.ui.uploads || [];
-  [...files].forEach(file => {
-    const up = { id: uid('u'), name: file.name, size: fsize(file.size), project: ctx.project, task: ctx.task, pct: 0 };
+  if (!files?.length) return;
+  S.ui.uploads ||= [];
+  for (const file of files) {
+    if (file.size > 25 * 1024 * 1024) {
+      toast(`${file.name} is too large. The limit is 25 MB per file.`, { kind: 'err' });
+      continue;
+    }
+    const up = { id: uid('u'), name: file.name, project: ctx.project, task: ctx.task, pct: 0 };
     S.ui.uploads.push(up);
-    const iv = setInterval(() => {
-      up.pct = Math.min(100, up.pct + 9 + Math.round(Math.random() * 22));
-      const bar = document.getElementById('upbar-' + up.id),
-        pc = document.getElementById('upct-' + up.id);
-      if (bar) bar.style.setProperty('--p', up.pct / 100);
-      if (pc) pc.textContent = up.pct + '%';
-      if (up.pct >= 100) {
-        clearInterval(iv);
-        S.ui.uploads = S.ui.uploads.filter(x => x !== up);
-        const rec = { id: uid('f'), name: up.name, type: fileType(up.name), size: up.size, by: D().me, at: Date.now() };
-        D().files.unshift({ ...rec, project: up.project, task: up.task || null });
-        if (up.task) {
-          const t = task(up.task);
-          t.attachments.push(rec);
-          logAct('added a file to', t, up.name);
-        }
-        save();
-        render();
+    const done = () => {
+      S.ui.uploads = S.ui.uploads.filter(x => x !== up);
+      render();
+    };
+    upload(file, { ...ctx, type: fileType(file.name) }, pct => {
+      up.pct = pct;
+      document.getElementById('upbar-' + up.id)?.style.setProperty('--p', pct / 100);
+      const label = document.getElementById('upct-' + up.id);
+      if (label) label.textContent = pct + '%';
+    }).then(
+      () => {
+        done();
         toast(`Uploaded ${up.name}`);
-      }
-    }, 220);
-  });
+      },
+      e => {
+        done();
+        toast(`Could not upload ${up.name}: ${e.message}`, { kind: 'err', ms: 8000, action: 'Try again', onAction: () => handleFiles([file], ctx) });
+      },
+    );
+  }
   render();
 }
 IN.uploadFiles = el => {
@@ -879,11 +840,9 @@ A.postComment = el => {
     $('#d-cmt, #inbox-reply')?.focus();
     return;
   }
-  const t = task(id);
   if (
     mutate(() => {
       D().comments.push({ id: uid('c'), task: id, by: D().me, at: Date.now(), text: txt, re: {} });
-      logAct('commented on', t);
       S.ui.drafts[id] = '';
       S.ui.mention = null;
       S.ui.drawerTab = 'comments';
@@ -1269,13 +1228,14 @@ export function createProject(f, tmplId) {
     start: dOff(0),
     fav: false,
     members: [...new Set([D().me, f.lead])],
-    desc: f.desc || 'No description yet.',
+    desc: f.desc || '',
     milestones: [],
+    perms: {},
+    access: 'workspace',
     last: 0,
   };
   D().projects.push(p);
   D().projOrder.unshift(p.id);
-  D().activity.unshift({ id: uid('a'), by: D().me, verb: 'created project', task: null, project: p.id, at: Date.now(), extra: '' });
   const tm = TEMPLATES.find(t => t.id === tmplId);
   (tm?.tasks || []).forEach((title, i) =>
     createTask({
@@ -1340,7 +1300,27 @@ A.dupProject = el => {
   let n;
   mutate(() => {
     n = createProject({ ...p, name: p.name + ' copy' }, 'blank');
-    tasksOf(p.id).forEach(t => createTask({ ...JSON.parse(JSON.stringify(t)), id: uid('t'), key: undefined, project: n.id, status: 'todo' }));
+    const ids = new Map(tasksOf(p.id).map(t => [t.id, uid('t')]));
+    const deps = [];
+    for (const [old, id] of ids) {
+      const c = createTask({
+        ...JSON.parse(JSON.stringify(task(old))),
+        id,
+        key: undefined,
+        project: n.id,
+        status: 'todo',
+        deps: [],
+        attachments: [],
+        fav: false,
+      });
+      deps.push([
+        c,
+        task(old)
+          .deps.map(d => ids.get(d))
+          .filter(Boolean),
+      ]);
+    }
+    deps.forEach(([c, d]) => (c.deps = d));
   });
   toast(`Duplicated ${p.name}`, { action: 'Open', onAction: () => go('project', { id: n.id }) });
 };
@@ -1380,7 +1360,7 @@ A.delProject = el => {
   const n = tasksOf(p.id).length;
   confirmDlg({
     title: `Delete ${p.name}?`,
-    body: `This permanently deletes the project and its <b>${n} task${n === 1 ? '' : 's'}</b>, files, and comments for everyone. This can't be undone.`,
+    body: `This deletes the project and its <b>${n} task${n === 1 ? '' : 's'}</b>, files, and comments for everyone. You can undo it right away, but not later.`,
     ok: 'Delete project',
     danger: true,
     typeName: p.name,
@@ -1396,6 +1376,7 @@ A.delProject = el => {
           D().projects = D().projects.filter(x => x !== p);
           D().projOrder = D().projOrder.filter(x => x !== p.id);
           D().files = D().files.filter(f => f.project !== p.id);
+          D().savedViews = D().savedViews.filter(v => v.project !== p.id);
         })
       ) {
         if (S.ui.route === 'project' && S.ui.params.id === p.id) go('projects');
@@ -1403,10 +1384,6 @@ A.delProject = el => {
       }
     },
   });
-};
-A.requestAccess = el => {
-  const p = proj(el.dataset.id);
-  toast(`Access requested. We'll notify you when ${mem(p?.lead)?.name || 'the owner'} responds.`);
 };
 
 /* sharing & invites */
@@ -1444,7 +1421,6 @@ A.shareInvite = () => {
     if (!p.members.includes(ex.id))
       mutate(() => {
         p.members.push(ex.id);
-        p.perms = p.perms || {};
         p.perms[ex.id] = perm;
       });
     S.ui.shareQ = '';
@@ -1456,20 +1432,15 @@ A.shareInvite = () => {
     toast('Enter a valid email address, like name@company.com', { kind: 'err' });
     return;
   }
-  const nm = v
-    .split('@')[0]
-    .replace(/[._-]+/g, ' ')
-    .replace(/\b\w/g, c => c.toUpperCase());
-  mutate(() => {
-    const id = uid('m');
-    D().members.push({ id, name: nm, email: v, role: 'Guest', team: p.team, title: 'Guest', c: '#6B7280', status: 'invited', last: null, tz: '—' });
-    p.members.push(id);
-    p.perms = p.perms || {};
-    p.perms[id] = perm;
+  busy('share-btn', async () => {
+    const [l] = await invite([v], 'Guest', p.team);
+    mutate(() => {
+      p.members.push(l.id);
+      p.perms[l.id] = perm;
+    });
+    S.ui.shareQ = '';
+    showLinks([l]);
   });
-  S.ui.shareQ = '';
-  render();
-  toast(`Invitation sent to ${v}`);
 };
 IN.sharePerm = el => {
   const p = proj(el.dataset.id);
@@ -1482,7 +1453,6 @@ IN.sharePerm = el => {
     toast(`Removed ${mem(mid).name}`, { action: 'Undo', onAction: () => restore(snap) });
   } else {
     mutate(() => {
-      p.perms = p.perms || {};
       p.perms[mid] = el.value;
     });
     toast(`${mem(mid).name}: ${el.value}`, { ms: 1800 });
@@ -1492,12 +1462,29 @@ IN.shareAccess = el => {
   const p = proj(el.dataset.id);
   mutate(() => {
     p.access = el.value;
+    p.private = el.value === 'private';
   });
 };
+/* Creates sign-in links for new people. There is no mail server, so the inviter passes the links on. */
+async function invite(emails, role, team) {
+  await flush();
+  const { links } = await api('POST', '/api/invites', { emails, role, team });
+  await poll();
+  return links;
+}
+export function showLinks(links, title = 'Send these invite links') {
+  openModal({ type: 'links', title, links: links.map(l => ({ label: l.email, url: location.origin + l.path })) });
+}
+const isAdmin = () => ['Owner', 'Admin'].includes(me().role);
 A.invite = () => {
+  S.ui.pop = null;
+  if (!isAdmin()) {
+    render();
+    toast('Only admins can invite people', { kind: 'info' });
+    return;
+  }
   S.ui.inviteDraft = '';
   S.ui.errors = {};
-  S.ui.pop = null;
   openModal({ type: 'invite' });
 };
 A.submitInvite = () => {
@@ -1520,41 +1507,22 @@ A.submitInvite = () => {
     render();
     return;
   }
-  loadingBtn('inv-submit', 600, () => {
-    if (
-      !mutate(() =>
-        list.forEach(e => {
-          if (!D().members.some(m => m.email === e))
-            D().members.push({
-              id: uid('m'),
-              name: e
-                .split('@')[0]
-                .replace(/[._-]+/g, ' ')
-                .replace(/\b\w/g, c => c.toUpperCase()),
-              email: e,
-              role,
-              team,
-              title: role,
-              c: '#6B7280',
-              status: 'invited',
-              last: null,
-              tz: '—',
-            });
-        }),
-      )
-    )
-      return;
+  busy('inv-submit', async () => {
+    const links = await invite(list, role, team);
     S.ui.modals.pop();
     S.ui.errors = {};
-    render();
-    toast(`${list.length} invitation${list.length > 1 ? 's' : ''} sent`);
+    showLinks(links);
   });
 };
-A.copyInviteLink = () => copy(`https://gr8rstudio.com/join/${D().ws.url}-7f3k2`, 'Invite link copied');
-A.resendInvite = el => {
+/* A fresh one-time link: to join for someone invited, or to choose a new password for a member who is locked out. */
+A.newLink = el => {
+  const m = mem(el.dataset.id);
   S.ui.pop = null;
   render();
-  toast(`Invite resent to ${mem(el.dataset.id).email}`);
+  busy('', async () => {
+    const { path } = await api('POST', `/api/members/${m.id}/reset`);
+    showLinks([{ email: m.email, path }], m.status === 'invited' ? 'Send this invite link' : 'Send this password reset link');
+  });
 };
 A.viewProfile = el => go('member', { id: el.dataset.id });
 A.assignToMember = el => {
@@ -1567,25 +1535,19 @@ A.removeMember = el => {
   const n = allTasks().filter(t => t.assignee === m.id && t.status !== 'done').length;
   confirmDlg({
     title: `Remove ${m.name}?`,
-    body: `${esc(m.name)} will lose access to ${esc(D().ws.name)} immediately.${n ? ` Their <b>${n} open task${n > 1 ? 's' : ''}</b> will become unassigned.` : ''}`,
+    body: `${esc(m.name)} will be signed out and lose access to ${esc(D().ws.name)} immediately. This can't be undone.${n ? ` Their <b>${n} open task${n > 1 ? 's' : ''}</b> will become unassigned.` : ''}`,
     ok: 'Remove member',
     danger: true,
     icon: 'user-minus',
-    run: () => {
-      const snap = snapshot();
-      if (
-        mutate(() => {
-          D().members = D().members.filter(x => x !== m);
-          D().tasks.forEach(t => {
-            if (t.assignee === m.id) t.assignee = null;
-          });
-          D().projects.forEach(p => (p.members = p.members.filter(x => x !== m.id)));
-        })
-      ) {
+    run: () =>
+      busy('', async () => {
+        await flush();
+        await api('DELETE', `/api/members/${m.id}`);
+        await poll();
         if (S.ui.route === 'member') go('members');
-        toast(`Removed ${m.name}`, { action: 'Undo', onAction: () => restore(snap) });
-      }
-    },
+        else render();
+        toast(`Removed ${m.name}`);
+      }),
   });
 };
 IN.memQ = el => {
@@ -1630,9 +1592,10 @@ A.renameFile = el => {
 A.dupFile = el => {
   const f = D().files.find(x => x.id === el.dataset.id);
   S.ui.pop = null;
+  const n = { ...f, id: uid('f'), name: f.name.replace(/(\.[^.]+)?$/, ' copy$1'), at: Date.now(), by: D().me };
   mutate(() => {
-    const i = D().files.indexOf(f);
-    D().files.splice(i + 1, 0, { ...f, id: uid('f'), name: f.name.replace(/(\.[^.]+)$/, ' copy$1'), at: Date.now(), by: D().me });
+    D().files.splice(D().files.indexOf(f) + 1, 0, n);
+    task(f.task)?.attachments.push(n);
   });
   toast('File duplicated');
 };
@@ -1648,8 +1611,8 @@ A.delFile = el => {
       const snap = snapshot();
       if (
         mutate(() => {
-          D().files = D().files.filter(x => x !== f);
-          if (f.task && task(f.task)) task(f.task).attachments = task(f.task).attachments.filter(a => a.name !== f.name);
+          D().files = D().files.filter(x => x.id !== f.id);
+          if (f.task && task(f.task)) task(f.task).attachments = task(f.task).attachments.filter(a => a.id !== f.id);
         })
       )
         toast(`Deleted ${f.name}`, { action: 'Undo', onAction: () => restore(snap) });
@@ -1737,76 +1700,16 @@ A.setSearch = el => {
 };
 
 /* workspace, account, prototype controls */
-A.switchWs = el => {
-  const w = D().workspaces.find(x => x.id === el.dataset.v);
-  S.ui.pop = null;
-  D().ws = { name: w.name, url: w.name.toLowerCase().replace(/[^a-z0-9]+/g, ''), c: w.c, brand: !!w.brand };
-  save();
-  go('home');
-  toast(`Switched to ${w.name}`);
-};
-A.newWorkspace = () => {
-  S.ui.pop = null;
-  S.ui.auth = 'onboarding';
-  S.ui.onb = 1;
-  S.ui.onbData.ws = '';
-  S.ui.onbData.url = '';
-  render();
-};
-A.signOut = () => {
-  S.ui.pop = null;
-  S.ui.palette = null;
-  S.ui.drawer = null;
-  S.ui.modals = [];
-  S.ui.auth = 'login';
-  S.ui.errors = {};
-  render();
-};
+A.signOut = () => signOut().catch(e => toast(e.message, { kind: 'err' }));
 A.shortcuts = () => {
   S.ui.pop = null;
   S.ui.palette = null;
   openModal({ type: 'shortcuts' });
 };
-A.startOnboarding = () => {
-  S.ui.pop = null;
-  S.ui.auth = 'onboarding';
-  S.ui.onb = 0;
-  render();
-};
-A.toggleOffline = () => {
-  S.ui.offline = !S.ui.offline;
-  S.ui.pop = null;
-  render();
-  toast(S.ui.offline ? 'Offline mode on — edits will fail to save' : 'Back online', { kind: S.ui.offline ? 'err' : 'ok' });
-};
 A.retryOnline = el => {
   el.classList.add('is-loading');
-  setTimeout(() => {
-    S.ui.offline = false;
-    render();
-    toast('Reconnected. All changes are synced.');
-  }, 700);
+  flush().finally(() => el.classList.remove('is-loading'));
 };
-A.resetDemo = () => {
-  S.ui.pop = null;
-  confirmDlg({
-    title: 'Reset demo data?',
-    body: 'All projects, tasks, and settings in this browser go back to the original sample workspace.',
-    ok: 'Reset data',
-    danger: true,
-    icon: 'rotate-ccw',
-    run: () => {
-      S.data = seed();
-      S.views = {};
-      S.prefs = { ...DEFAULT_PREFS, theme: S.prefs.theme };
-      S.ui.drawer = null;
-      save();
-      go('home');
-      toast('Demo data restored');
-    },
-  });
-};
-A.toastInfo = el => toast(el.dataset.msg, { kind: 'info' });
 A.demoToast = el => {
   const v = el.dataset.v;
   if (v === 'err') toast("Your changes couldn't be saved.", { kind: 'err', action: 'Try again', onAction: () => toast('Saved') });
@@ -1817,7 +1720,7 @@ A.demoToast = el => {
 };
 A.demoConfirm = () =>
   confirmDlg({
-    title: 'Archive Marketing Website?',
+    title: 'Archive this project?',
     body: 'The project will be hidden from the sidebar. You can restore it any time.',
     ok: 'Archive project',
     icon: 'archive',
@@ -1891,43 +1794,13 @@ A.wsColor = el => {
 };
 A.saveWorkspace = () => {
   const n = $('#ws-name').value.trim();
-  const u = $('#ws-url')
-    .value.trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-');
   if (!n) {
     toast("Workspace name can't be empty", { kind: 'err' });
     return;
   }
-  loadingBtn('ws-save', 600, () => {
-    if (
-      mutate(() => {
-        const old = D().ws.name;
-        D().ws.name = n;
-        D().ws.url = u || D().ws.url;
-        const w = D().workspaces.find(x => x.name === old);
-        if (w) w.name = n;
-      })
-    )
-      toast('Workspace settings saved');
-  });
+  mutate(() => (D().ws.name = n));
+  toast('Workspace settings saved');
 };
-A.delWorkspace = () =>
-  confirmDlg({
-    title: `Delete ${D().ws.name}?`,
-    body: 'Every project, task, file, and comment in this workspace will be permanently deleted for all members.',
-    ok: 'Delete workspace',
-    danger: true,
-    typeName: D().ws.name,
-    run: () => {
-      S.data = seed();
-      S.views = {};
-      save();
-      S.ui.auth = 'login';
-      render();
-      toast('Workspace deleted. Demo data was restored for this prototype.', { kind: 'info', ms: 5000 });
-    },
-  });
 A.avColor = el => {
   me().c = el.dataset.v;
   save();
@@ -1942,17 +1815,8 @@ A.saveProfile = () => {
   }
   S.ui.errors.pname2 = null;
   const tt = $('#pf-title').value.trim();
-  loadingBtn('pf-save', 600, () => {
-    if (
-      mutate(() => {
-        S.prefs.name = n;
-        S.prefs.title = tt;
-        me().name = n;
-        me().title = tt;
-      })
-    )
-      toast('Profile updated');
-  });
+  mutate(() => Object.assign(me(), { name: n, title: tt }));
+  toast('Profile updated');
 };
 IN.pwStrength = el => {
   S.ui.pwNew = el.value;
@@ -1975,18 +1839,51 @@ A.savePassword = () => {
     render();
     return;
   }
-  loadingBtn('pw-save', 800, () => {
+  busy('pw-save', async () => {
+    await api('POST', '/api/auth/password', { current: cur, password: nw });
     S.ui.pwDone = true;
     S.ui.pwNew = '';
+    S.ui.account = null;
     render();
     toast('Password updated');
   });
 };
-A.revokeSession = el => {
-  mutate(() => {
-    D().sessions = D().sessions.filter(s => s.id !== el.dataset.id);
+/* Sessions and API keys live outside the workspace data: they are fetched when their settings page opens. */
+export async function reloadAccount() {
+  S.ui.account = await api('GET', '/api/account');
+  render();
+}
+A.revokeSession = el =>
+  busy('', async () => {
+    await api('DELETE', `/api/sessions/${el.dataset.id}`);
+    await reloadAccount();
+    toast('Session signed out');
   });
-  toast('Session signed out');
+A.createKey = () => {
+  const name = $('#key-name').value.trim();
+  if (!name) return $('#key-name').focus();
+  busy('key-create', async () => {
+    S.ui.newKey = (await api('POST', '/api/keys', { name })).key;
+    $('#key-name').value = '';
+    await reloadAccount();
+  });
+};
+A.revokeKey = el => {
+  const k = S.ui.account.keys.find(x => x.id === el.dataset.id);
+  confirmDlg({
+    title: `Revoke “${k.name}”?`,
+    body: 'Scripts and AI clients that use this key stop working immediately.',
+    ok: 'Revoke key',
+    danger: true,
+    icon: 'key-round',
+    run: () =>
+      busy('', async () => {
+        await api('DELETE', `/api/keys/${k.id}`);
+        S.ui.newKey = null;
+        await reloadAccount();
+        toast('Key revoked');
+      }),
+  });
 };
 A.revokeAll = () =>
   confirmDlg({
@@ -1995,66 +1892,13 @@ A.revokeAll = () =>
     ok: 'Sign out others',
     danger: true,
     icon: 'log-out',
-    run: () => {
-      mutate(() => {
-        D().sessions = D().sessions.filter(s => s.cur);
-      });
-      toast('Signed out of other sessions');
-    },
+    run: () =>
+      busy('', async () => {
+        await api('DELETE', '/api/sessions/others');
+        await reloadAccount();
+        toast('Signed out of other sessions');
+      }),
   });
-A.setup2fa = () => {
-  S.ui.tfaSetup = true;
-  S.ui.errors = {};
-  render();
-};
-A.cancel2fa = () => {
-  S.ui.tfaSetup = false;
-  render();
-};
-A.verify2fa = () => {
-  const v = $('#tfa-code').value.trim();
-  if (!/^\d{6}$/.test(v)) {
-    S.ui.errors.tfa = 'Enter the 6-digit code from your app';
-    render();
-    return;
-  }
-  S.ui.errors = {};
-  mutate(() => {
-    D().tfa = true;
-    S.ui.tfaSetup = false;
-  });
-  toast('Two-factor authentication enabled');
-};
-A.disable2fa = () =>
-  confirmDlg({
-    title: 'Turn off two-factor authentication?',
-    body: 'Your account will be protected by your password only.',
-    ok: 'Turn off',
-    danger: true,
-    icon: 'shield-off',
-    run: () => {
-      mutate(() => {
-        D().tfa = false;
-      });
-      toast('Two-factor authentication turned off');
-    },
-  });
-A.changePlan = el => {
-  const v = el.dataset.v;
-  const price = { Free: 0, Team: 12, Business: 24 }[v];
-  confirmDlg({
-    title: `${v === 'Free' ? 'Downgrade' : 'Upgrade'} to ${v}?`,
-    body: `${D().members.length} members × $${price}/month = <b>$${D().members.length * price}/month</b>, prorated from today and billed to Visa ending 4242.`,
-    ok: v === 'Free' ? 'Downgrade' : `Upgrade to ${v}`,
-    icon: 'gem',
-    run: () => {
-      mutate(() => {
-        D().plan = v;
-      });
-      toast(`You're now on the ${v} plan`);
-    },
-  });
-};
 
 /* auth */
 A.auth = el => {
@@ -2075,11 +1919,36 @@ A.toggleShowPw = () => {
   }
 };
 export const EMAIL_RE = /^\S+@\S+\.\S+$/;
-export function enterApp(msg) {
+/* Opens what the address bar points to: #task/KEY, #project/KEY, #file/ID or a page name. */
+export function openHash() {
+  const [kind, key] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  if (!kind) return false;
+  history.replaceState(null, '', location.pathname); // so following the same link again works
+  const byKey = x => x.key.toLowerCase() === key?.toLowerCase();
+  const t = kind === 'task' && D().tasks.find(byKey);
+  const p = kind === 'project' && D().projects.find(byKey);
+  const f = kind === 'file' && D().files.find(x => x.id === key);
+  if (t || f) {
+    go('project', { id: (t || f).project, tab: t ? S.prefs.defaultTab || 'board' : 'files' });
+    if (t) A.openTask({ dataset: { id: t.id } });
+    else A.previewFile({ dataset: { id: f.id } });
+  } else if (p) go('project', { id: p.id, tab: S.prefs.defaultTab || 'board' });
+  else if (!key && ROUTE_NAMES[kind]) go(kind);
+  else {
+    go(S.prefs.home || 'home');
+    toast("That link doesn't exist, or you don't have access to it.", { kind: 'err' });
+  }
+  return true;
+}
+export async function enterApp(msg) {
+  await load();
   S.ui.auth = null;
   S.ui.errors = {};
-  go(S.prefs.home || 'home');
-  toast(msg);
+  S.ui.history = [];
+  if (!openHash()) go(S.prefs.home || 'home');
+  if (!enterApp.on) startPolling();
+  enterApp.on = true;
+  if (msg) toast(msg);
 }
 A.doLogin = () => {
   const e = (S.ui.errors = {});
@@ -2095,96 +1964,62 @@ A.doLogin = () => {
     if (!e.email) $('#l-pw').value = pw;
     return;
   }
-  loadingBtn('login-btn', 750, () => enterApp(`Signed in as ${em}`));
-};
-A.socialAuth = el => {
-  el.classList.add('is-loading');
-  setTimeout(() => enterApp(`Signed in with ${el.dataset.v}`), 800);
-};
-A.doSignup = () => {
-  const e = (S.ui.errors = {});
-  const nm = $('#s-name').value.trim(),
-    em = $('#s-email').value.trim(),
-    pw = $('#s-pw').value;
-  S.ui.af.name = nm;
-  S.ui.af.email = em;
-  if (!nm) e.name = 'Enter your name';
-  if (!EMAIL_RE.test(em)) e.email = 'Enter a valid work email';
-  if (pw.length < 10 || !/[0-9\W]/.test(pw)) e.pw = 'Use at least 10 characters, including a number or symbol';
-  if (Object.keys(e).length) {
-    render();
-    $('#s-email').value = em;
-    return;
-  }
-  loadingBtn('signup-btn', 800, () => {
-    S.ui.auth = 'verify';
-    startResend();
-    render();
-  });
-};
-export function startResend() {
-  S.ui.resendT = 30;
-  clearInterval(startResend._i);
-  startResend._i = setInterval(() => {
-    S.ui.resendT--;
-    const el = $('#resend-t');
-    if (el) el.textContent = S.ui.resendT;
-    if (S.ui.resendT <= 0) {
-      clearInterval(startResend._i);
-      if (S.ui.auth === 'verify') render();
+  busy('login-btn', async () => {
+    try {
+      await api('POST', '/api/auth/login', { email: em, password: pw, remember: $('#l-rem').checked });
+    } catch (err) {
+      e.login = err.message;
+      render();
+      $('#l-pw').focus();
+      return;
     }
-  }, 1000);
-}
-A.resend = el => {
-  if (el.dataset.v === 'verify') {
-    startResend();
-    render();
-    toast(`Verification email sent to ${S.ui.af.email}`);
-  } else toast(`Reset link sent to ${S.ui.af.email}`);
+    await enterApp(`Signed in as ${em}`);
+  });
 };
-A.verified = () => {
-  S.ui.auth = 'onboarding';
-  S.ui.onb = 0;
-  S.ui.onbData.ws = '';
-  S.ui.onbData.url = '';
-  render();
-};
-A.doForgot = () => {
-  const em = $('#f-email').value.trim();
-  S.ui.af.email = em;
-  S.ui.errors = {};
-  if (!EMAIL_RE.test(em)) {
-    S.ui.errors.email = 'Enter the email you use to sign in';
-    render();
-    return;
-  }
-  loadingBtn('forgot-btn', 700, () => {
-    S.ui.auth = 'forgot-sent';
+/* First run: the setup link from the server log creates the owner. */
+A.doSetup = () => {
+  const e = (S.ui.errors = {});
+  const name = $('#s-name').value.trim(),
+    email = $('#s-email').value.trim(),
+    password = $('#s-pw').value;
+  Object.assign(S.ui.af, { name, email });
+  if (!name) e.name = 'Enter your name';
+  if (!EMAIL_RE.test(email)) e.email = 'Enter a valid email, like name@company.com';
+  if (password.length < 10 || !/[0-9\W]/.test(password)) e.pw = 'Use at least 10 characters, including a number or symbol';
+  if (Object.keys(e).length) return render();
+  busy('setup-btn', async () => {
+    await api('POST', '/api/auth/setup', { code: S.ui.link, name, email, password });
+    S.ui.pwNew = '';
+    await enterApp();
+    S.ui.auth = 'onboarding';
+    S.ui.onb = 0;
     render();
   });
 };
-A.doReset = () => {
-  const a = $('#r-pw').value,
-    b = $('#r-pw2').value;
+/* Invite and password reset links: choose a password and sign in. */
+A.doJoin = () => {
   const e = (S.ui.errors = {});
-  if (a.length < 10 || !/[0-9\W]/.test(a)) e.pw = 'Use at least 10 characters, including a number or symbol';
-  if (a !== b) e.pw2 = "Passwords don't match";
-  if (Object.keys(e).length) {
-    render();
-    return;
-  }
-  loadingBtn('reset-btn', 700, () => {
-    S.ui.auth = 'reset-done';
+  const name = $('#s-name')?.value.trim(),
+    password = $('#r-pw').value;
+  if (name != null) S.ui.linkInfo.name = name;
+  if (name === '') e.name = 'Enter your name';
+  if (password.length < 10 || !/[0-9\W]/.test(password)) e.pw = 'Use at least 10 characters, including a number or symbol';
+  if (password !== $('#r-pw2').value) e.pw2 = "Passwords don't match";
+  if (Object.keys(e).length) return render();
+  busy('join-btn', async () => {
+    await api('POST', '/api/auth/join', { token: S.ui.link, name, password });
     S.ui.pwNew = '';
-    render();
+    await enterApp(`Welcome to ${S.ui.linkInfo.workspace}`);
   });
 };
 
 /* onboarding */
 A.onbSet = el => {
   S.ui.onbData[el.dataset.k] = el.dataset.v;
-  if (el.dataset.k === 'tmpl') {
-    const t = TEMPLATES.find(x => x.id === el.dataset.v);
+  if (el.dataset.k === 'use')
+    S.ui.onbData.tmpl = { product: 'product', design: 'design', marketing: 'mkt', engineering: 'software', personal: 'personal' }[el.dataset.v] || 'web';
+  if (el.dataset.k === 'tmpl' || el.dataset.k === 'use') {
+    const t = TEMPLATES.find(x => x.id === S.ui.onbData.tmpl);
     if (t && !S.ui.onbData.projTouched) S.ui.onbData.proj = t.name === 'Website' ? 'Website Launch' : t.name;
   }
   render();
@@ -2192,18 +2027,7 @@ A.onbSet = el => {
 IN.onbWs = el => {
   const o = S.ui.onbData;
   o.ws = el.value;
-  if (!o.urlTouched)
-    o.url = el.value
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
   if (S.ui.errors.ws && el.value.trim()) S.ui.errors.ws = null;
-  render();
-};
-IN.onbUrl = el => {
-  S.ui.onbData.url = el.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-');
-  S.ui.onbData.urlTouched = true;
   render();
 };
 IN.onbProj = el => {
@@ -2211,9 +2035,7 @@ IN.onbProj = el => {
   S.ui.onbData.projTouched = true;
 };
 IN.onbInv = el => {
-  const a = (S.ui.onbData.invites || '').split(',');
-  a[+el.dataset.i] = el.value.trim();
-  S.ui.onbData.invites = a.join(',');
+  S.ui.onbData.invites[+el.dataset.i] = el.value.trim();
 };
 A.onbBack = () => {
   S.ui.onb = Math.max(0, S.ui.onb - 1);
@@ -2231,9 +2053,9 @@ A.onbNext = el => {
     toast('Give your project a name', { kind: 'err' });
     return;
   }
-  if (S.ui.onb === 4 && el.dataset.skip) o.invites = '';
+  if (S.ui.onb === 4 && el.dataset.skip) o.invites = [];
   if (S.ui.onb === 4 && !el.dataset.skip) {
-    const bad = (o.invites || '').split(',').filter(x => x && !EMAIL_RE.test(x));
+    const bad = o.invites.filter(x => x && !EMAIL_RE.test(x));
     if (bad.length) {
       toast(`${bad[0]} isn't a valid email address`, { kind: 'err' });
       return;
@@ -2251,11 +2073,7 @@ A.onbFinish = () => {
   const o = S.ui.onbData;
   let p;
   mutate(() => {
-    if (o.ws.trim()) {
-      const c = ['#2F2E2A', '#5A67D8', '#23918A', '#C54B78'][D().workspaces.length % 4];
-      D().ws = { name: o.ws.trim(), url: o.url || 'workspace', c };
-      if (!D().workspaces.some(w => w.name === D().ws.name)) D().workspaces.push({ id: uid('w'), name: D().ws.name, c, plan: 'Free' });
-    }
+    if (o.ws.trim()) D().ws.name = o.ws.trim();
     S.prefs.defaultTab = { kanban: 'board', list: 'list', timeline: 'timeline', table: 'table' }[o.team] || 'board';
     const tm = TEMPLATES.find(t => t.id === o.tmpl) || TEMPLATES[2];
     p = createProject(
@@ -2269,25 +2087,10 @@ A.onbFinish = () => {
       },
       tm.id,
     );
-    (o.invites || '')
-      .split(',')
-      .filter(x => EMAIL_RE.test(x))
-      .forEach(e =>
-        D().members.push({
-          id: uid('m'),
-          name: e.split('@')[0].replace(/\b\w/g, c => c.toUpperCase()),
-          email: e,
-          role: 'Member',
-          team: me().team,
-          title: 'Member',
-          c: '#6B7280',
-          status: 'invited',
-          last: null,
-          tz: '—',
-        }),
-      );
   });
   S.ui.auth = null;
   go('project', { id: p.id, tab: S.prefs.defaultTab });
   toast(`Welcome to ${D().ws.name}`);
+  const emails = o.invites.filter(Boolean);
+  if (emails.length) busy('', async () => showLinks(await invite(emails, 'Member', '')));
 };

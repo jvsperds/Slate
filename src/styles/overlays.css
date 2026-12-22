@@ -810,3 +810,6 @@
     transform: translateY(4px);
   }
 }
+[data-day]:hover {
+  background: var(--surface-2);
+}

@@ -1,0 +1,130 @@
+/* SQLite storage: schema, row <-> object mapping, transactions. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+/* One entry per release that changes the schema; PRAGMA user_version records how many have run. */
+const MIGRATIONS = [
+  `
+  CREATE TABLE ws (id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL, c TEXT NOT NULL, v INTEGER NOT NULL DEFAULT 1);
+  CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon TEXT NOT NULL, c TEXT NOT NULL, desc TEXT NOT NULL DEFAULT '', deleted INTEGER);
+  CREATE TABLE members (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL COLLATE NOCASE UNIQUE, role TEXT NOT NULL, team TEXT NOT NULL DEFAULT '',
+    title TEXT NOT NULL DEFAULT '', c TEXT NOT NULL, status TEXT NOT NULL, tz TEXT NOT NULL DEFAULT '—', seen INTEGER, pw TEXT, settings TEXT NOT NULL DEFAULT '{}'
+  );
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, user TEXT NOT NULL REFERENCES members(id), dev TEXT NOT NULL, ip TEXT NOT NULL,
+    created INTEGER NOT NULL, seen INTEGER NOT NULL, expires INTEGER NOT NULL
+  );
+  CREATE TABLE api_keys (id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE, user TEXT NOT NULL REFERENCES members(id), name TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER);
+  CREATE TABLE tokens (hash TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES members(id), expires INTEGER NOT NULL);
+  CREATE TABLE projects (
+    id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, icon TEXT NOT NULL, color TEXT NOT NULL, status TEXT NOT NULL, team TEXT NOT NULL,
+    lead TEXT REFERENCES members(id), start TEXT, due TEXT, members TEXT NOT NULL, perms TEXT NOT NULL, access TEXT NOT NULL, desc TEXT NOT NULL,
+    milestones TEXT NOT NULL, archived INTEGER NOT NULL, archivedAt INTEGER, seq INTEGER NOT NULL DEFAULT 0, deleted INTEGER
+  );
+  CREATE TABLE tasks (
+    id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, project TEXT NOT NULL REFERENCES projects(id), title TEXT NOT NULL, status TEXT NOT NULL,
+    assignee TEXT REFERENCES members(id), priority TEXT NOT NULL, start TEXT, due TEXT, labels TEXT NOT NULL, subtasks TEXT NOT NULL, deps TEXT NOT NULL,
+    desc TEXT NOT NULL, estimate TEXT, recur TEXT, "order" REAL NOT NULL, archived INTEGER NOT NULL, archivedAt INTEGER,
+    createdBy TEXT REFERENCES members(id), created INTEGER NOT NULL, updated INTEGER NOT NULL, completedAt INTEGER, prevStatus TEXT, deleted INTEGER
+  );
+  CREATE INDEX tasks_project ON tasks(project);
+  CREATE TABLE comments (
+    id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id), by TEXT NOT NULL REFERENCES members(id), at INTEGER NOT NULL,
+    text TEXT NOT NULL, re TEXT NOT NULL, deleted INTEGER
+  );
+  CREATE INDEX comments_task ON comments(task);
+  CREATE TABLE blobs (id TEXT PRIMARY KEY, data BLOB NOT NULL);
+  CREATE TABLE files (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), task TEXT REFERENCES tasks(id), name TEXT NOT NULL, type TEXT NOT NULL,
+    size TEXT NOT NULL, blob TEXT NOT NULL REFERENCES blobs(id), by TEXT NOT NULL REFERENCES members(id), at INTEGER NOT NULL, deleted INTEGER
+  );
+  CREATE INDEX files_task ON files(task);
+  CREATE TABLE savedViews (id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), name TEXT NOT NULL, type TEXT NOT NULL, filters TEXT NOT NULL, deleted INTEGER);
+  CREATE TABLE activity (
+    id TEXT PRIMARY KEY, by TEXT NOT NULL REFERENCES members(id), verb TEXT NOT NULL, task TEXT, project TEXT, at INTEGER NOT NULL, extra TEXT NOT NULL
+  );
+  CREATE INDEX activity_at ON activity(at);
+  CREATE TABLE notifs (
+    id TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES members(id), type TEXT NOT NULL, by TEXT, task TEXT, project TEXT, text TEXT NOT NULL,
+    snippet TEXT NOT NULL, at INTEGER NOT NULL, read INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX notifs_user ON notifs(user, at);
+  CREATE TABLE favs (user TEXT NOT NULL REFERENCES members(id), item TEXT NOT NULL, PRIMARY KEY (user, item));
+  `,
+];
+
+const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings']);
+const BOOL_COLS = new Set(['archived', 'read']);
+const decode = row => {
+  if (!row) return null;
+  const o = {};
+  for (const [k, v] of Object.entries(row)) o[k] = JSON_COLS.has(k) ? JSON.parse(v) : BOOL_COLS.has(k) ? !!v : v;
+  return o;
+};
+const encode = (k, v) => (JSON_COLS.has(k) ? JSON.stringify(v) : typeof v === 'boolean' ? +v : (v ?? null));
+
+export function openDb(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const sql = new DatabaseSync(path.join(dataDir, 'gr8r.db'));
+  sql.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;');
+  const cache = new Map();
+  const prep = q => cache.get(q) || cache.set(q, sql.prepare(q)).get(q);
+
+  const db = {
+    all: (q, ...a) =>
+      prep(q)
+        .all(...a)
+        .map(decode),
+    get: (q, ...a) => decode(prep(q).get(...a)),
+    run: (q, ...a) => prep(q).run(...a),
+    // Table and column names below always come from server code, never from a request.
+    row: (table, id) => db.get(`SELECT * FROM ${table} WHERE id = ?`, id),
+    insert(table, o) {
+      const ks = Object.keys(o);
+      db.run(`INSERT INTO ${table} (${ks.map(k => `"${k}"`)}) VALUES (${ks.map(() => '?')})`, ...ks.map(k => encode(k, o[k])));
+    },
+    update(table, id, o) {
+      const ks = Object.keys(o);
+      if (ks.length) db.run(`UPDATE ${table} SET ${ks.map(k => `"${k}" = ?`)} WHERE id = ?`, ...ks.map(k => encode(k, o[k])), id);
+    },
+    tx(fn) {
+      sql.exec('BEGIN IMMEDIATE');
+      try {
+        const r = fn();
+        sql.exec('COMMIT');
+        return r;
+      } catch (e) {
+        sql.exec('ROLLBACK');
+        throw e;
+      }
+    },
+    /* Deleted rows stay a day so Undo can bring them back intact, then go for good. */
+    purge(before = Date.now() - 864e5) {
+      db.tx(() => {
+        const old = 'deleted < ?';
+        db.run(`DELETE FROM comments WHERE ${old} OR task IN (SELECT id FROM tasks WHERE ${old})`, before, before);
+        db.run(`DELETE FROM files WHERE ${old}`, before);
+        db.run(`UPDATE files SET task = NULL WHERE task IN (SELECT id FROM tasks WHERE ${old})`, before);
+        db.run(`DELETE FROM tasks WHERE ${old}`, before);
+        db.run(`DELETE FROM savedViews WHERE ${old}`, before);
+        db.run(`DELETE FROM projects WHERE ${old}`, before);
+        db.run(`DELETE FROM teams WHERE ${old}`, before);
+        db.run('DELETE FROM blobs WHERE id NOT IN (SELECT blob FROM files)');
+        db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
+        db.run('DELETE FROM tokens WHERE expires < ?', Date.now());
+      });
+    },
+    close: () => sql.close(),
+  };
+
+  const done = sql.prepare('PRAGMA user_version').get().user_version;
+  for (let i = done; i < MIGRATIONS.length; i++)
+    db.tx(() => {
+      sql.exec(MIGRATIONS[i]);
+      sql.exec(`PRAGMA user_version = ${i + 1}`);
+    });
+  db.purge();
+  return db;
+}
