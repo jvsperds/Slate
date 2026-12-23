@@ -12,7 +12,7 @@ export function ic(name, size = 16, cls = '') {
 }
 /* The mark is also public/favicon.svg; the name next to it follows the theme's text colour. */
 const MARK = px =>
-  `<svg width="${px}" height="${px}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4B5BD6"/><path d="M8 10.5l2.3 2.3 4-4.3M18.5 10.5H24M8.5 17H24M8.5 23H18" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  `<svg width="${px}" height="${px}" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16 2A14 14 0 0 0 2 16H8A8 8 0 0 1 16 8H24V2ZM16 30A14 14 0 0 0 30 16H24A8 8 0 0 1 16 24H8V30ZM14 12H20V18L18 20H12V14Z"/></svg>`;
 export const LOGO = (h = 22) =>
   `<span class="logo" role="img" aria-label="Slate" style="font-size:${Math.round(h * 0.82)}px">${MARK(h)}<span aria-hidden="true">Slate</span></span>`;
 export function wsLogo(w, px = 22) {

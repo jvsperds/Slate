@@ -1,6 +1,6 @@
 /* ---------- shell ---------- */
 import { MOD, TODAY, diffD, esc, parse } from '../core/utils.js';
-import { ic, wsLogo } from '../core/icons.js';
+import { LOGO, ic, wsLogo } from '../core/icons.js';
 import { PSTAT } from '../core/constants.js';
 import { D, S, allTasks, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
 import { av } from '../ui/helpers.js';
@@ -155,6 +155,7 @@ export function renderSidebar() {
       <button class="sitem" data-a="pop" data-pop="help" ${u.collapsed ? 'data-tip="Help" data-tip-pos="right"' : ''}>${ic('circle-help', 16)}<span>Help & resources</span></button>
       ${sItem('settings', 'Settings', 'settings')}
       <button class="sitem" data-a="pop" data-pop="user" style="height:36px" ${u.collapsed ? 'data-tip="Profile" data-tip-pos="right"' : ''}>${av(d.me, 'presence', false)}<span class="trunc" style="color:var(--text);font-weight:500">${esc(mem(d.me).name)}</span><span class="ct">${ic('chevrons-up-down', 13)}</span></button>
+      <div class="side-brand" ${u.collapsed ? 'data-tip="Slate" data-tip-pos="right"' : ''}>${LOGO(14)}</div>
     </div>
   </nav>`;
 }
