@@ -20,6 +20,8 @@ document.addEventListener(
       return;
     }
     const el = e.target.closest('[data-a]');
+    const link = el?.matches('a[href^="#"]');
+    if (link && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return; // the browser opens it in a new tab
     const inPop = e.target.closest('[data-pop-root]');
     if (S.ui.pop && !inPop) {
       const trig = el && (el.dataset.a === 'pop' || el.dataset.a === 'ctxBtn' || el.dataset.a === 'addFilter');
@@ -36,7 +38,7 @@ document.addEventListener(
       if (!el) render();
     }
     if (!el) return;
-    if (el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && el.type === 'checkbox' && el.dataset.a)) e.preventDefault();
+    if (link || el.tagName === 'BUTTON' || (el.tagName === 'INPUT' && el.type === 'checkbox' && el.dataset.a)) e.preventDefault();
     const fn = A[el.dataset.a];
     if (fn) {
       e.stopPropagation();

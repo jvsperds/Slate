@@ -426,7 +426,7 @@ export function popHtml(p) {
       break;
   }
   if (!inner) return '';
-  return `<div class="pop floating ${cls} ${S.ui.fx.pop ? 'enter' : ''}" role="menu" style="left:${p.x}px;top:${p.y}px;${style}" data-pop-root>${inner}</div>`;
+  return `<div class="pop floating ${cls} ${S.ui.fx.pop ? 'enter' : ''}" style="left:${p.x}px;top:${p.y}px;${style}" data-pop-root>${inner}</div>`;
 }
 export function filterBuilder(p) {
   const v = viewOf(p.key);

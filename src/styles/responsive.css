@@ -26,11 +26,18 @@
     width: 280px;
     z-index: 70;
     transform: translateX(-100%);
-    transition: transform 0.22s var(--ease);
+    visibility: hidden; /* closed, it must not take focus */
+    transition:
+      transform 0.22s var(--ease),
+      visibility 0.22s;
     box-shadow: var(--shadow-pop);
+  }
+  .side-bot {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
   .shell.mnav .side {
     transform: none;
+    visibility: visible;
   }
   .shell.collapsed .side .sitem {
     justify-content: flex-start;
@@ -108,7 +115,7 @@
     border-top: 1px solid var(--border);
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
   }
-  .bottomnav button {
+  .bottomnav > * {
     flex: 1;
     display: flex;
     flex-direction: column;
@@ -121,7 +128,7 @@
     border-radius: var(--r-sm);
     position: relative;
   }
-  .bottomnav button.on {
+  .bottomnav .on {
     color: var(--text);
   }
   .bottomnav .bdot {
@@ -167,7 +174,10 @@
     display: none;
   }
   .tlist .trow .ttl {
-    flex: 1 1 calc(100% - 30px);
+    flex: 1 1 calc(100% - 80px);
+    order: 1;
+  }
+  .tlist .trow .c-more {
     order: 1;
   }
   .tlist .trow .c-check {
@@ -192,7 +202,7 @@
   }
   .drawer-b,
   .drawer.full .drawer-b {
-    padding: 16px 16px 40px;
+    padding: 16px 16px calc(40px + env(safe-area-inset-bottom, 0px));
   }
   .modal-wrap {
     padding: 0;
@@ -201,6 +211,7 @@
   .modal {
     max-height: 92vh;
     border-radius: 14px 14px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   .opts,
   .tmpls {
@@ -248,7 +259,7 @@
   #toasts {
     left: 16px;
     right: 16px;
-    bottom: 76px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
     align-items: stretch;
   }
   .kv {
@@ -264,7 +275,7 @@
     width: var(--h-md);
     justify-content: center;
   }
-  .crumbs button:not(.cur),
+  .crumbs a:not(.cur),
   .crumbs .sep {
     display: none;
   }
@@ -291,6 +302,44 @@
   }
   .palette {
     top: 8px;
+  }
+}
+/* Touch has no hover, so what hover reveals is always there. A card keeps only its More button. */
+@media (hover: none) {
+  .rte-tb,
+  .subt .x,
+  .attc .x,
+  .sgroup-h .ibtn,
+  .bcol-h .acts,
+  .cday .add,
+  .pcard .more,
+  .fcard .more {
+    opacity: 1;
+  }
+  .sitem .hov,
+  .kcard .hacts {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sitem .hov {
+    position: static;
+    margin-left: auto;
+  }
+  .sitem .sdot,
+  .kcard .hacts .ibtn:not(:last-child) {
+    display: none;
+  }
+  .kcard > :first-child {
+    padding-right: 26px;
+  }
+  .pcard > :first-child {
+    padding-right: 30px;
+  }
+}
+/* a phone's day has no room for it beside the date; New task has a due date */
+@media (hover: none) and (max-width: 640px) {
+  .cday .add {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

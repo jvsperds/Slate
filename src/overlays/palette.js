@@ -181,7 +181,7 @@ export function paletteHtml() {
     <div class="pal-in">${ic(pl.mode === 'search' ? 'search' : 'command', 17)}${pl.mode !== 'cmd' ? `<span class="badge" style="flex-shrink:0">Search</span>` : ''}<input id="pal-in" data-in="palQ" value="${esc(pl.q)}" placeholder="${ph}" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-activedescendant="pi-${pl.hl}"><kbd>Esc</kbd></div>
     ${
       pl.mode === 'search'
-        ? `<div class="pal-scope" role="tablist">${[
+        ? `<div class="pal-scope" role="group" aria-label="Search in">${[
             ['all', 'All', 'layers'],
             ['tasks', 'Tasks', 'circle-check'],
             ['projects', 'Projects', 'folder'],
@@ -189,7 +189,10 @@ export function paletteHtml() {
             ['files', 'Files', 'paperclip'],
             ['comments', 'Comments', 'message-square'],
           ]
-            .map(([k, n, i]) => `<button role="tab" class="${pl.scope === k ? 'on' : ''}" data-a="palScope" data-v="${k}">${ic(i, 12)}${n}</button>`)
+            .map(
+              ([k, n, i]) =>
+                `<button aria-pressed="${pl.scope === k}" class="${pl.scope === k ? 'on' : ''}" data-a="palScope" data-v="${k}">${ic(i, 12)}${n}</button>`,
+            )
             .join('')}</div>`
         : ''
     }

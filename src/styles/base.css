@@ -20,6 +20,8 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   font-feature-settings: 'ss01', 'cv11';
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 button,
 input,

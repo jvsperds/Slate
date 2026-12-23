@@ -2,7 +2,7 @@
 import { ago, esc } from '../core/utils.js';
 import { descHtml } from '../core/markdown.js';
 import { ic } from '../core/icons.js';
-import { D, S, mem } from '../core/store.js';
+import { D, S, hashFor, mem } from '../core/store.js';
 import { empty, rteTools } from '../ui/helpers.js';
 
 export const pagesOf = pid =>
@@ -17,7 +17,7 @@ export function pagesHtml(p) {
   const g = list.find(x => x.id === S.ui.params.page) || list[0];
   return `<div class="pages">
     <nav class="pages-l" aria-label="Pages">${add}
-      ${list.map(x => `<button class="sitem ${x === g ? 'on' : ''}" ${x === g ? 'aria-current="page"' : ''} data-a="openPage" data-id="${x.id}">${ic('file-text', 14)}<span class="trunc">${esc(x.title)}</span></button>`).join('')}
+      ${list.map(x => `<a class="sitem ${x === g ? 'on' : ''}" ${x === g ? 'aria-current="page"' : ''} href="${hashFor('project', { id: p.id, tab: 'pages', page: x.id })}" data-a="openPage" data-id="${x.id}">${ic('file-text', 14)}<span class="trunc">${esc(x.title)}</span></a>`).join('')}
     </nav>
     <article class="pages-b dsec" data-keep="page:${g.id}">
       <div class="row" style="align-items:flex-start;gap:8px"><textarea class="ttl-edit grow" id="page-title" rows="1" maxlength="200" data-autosize data-blur="pageTitle" data-key-enter="blur" data-id="${g.id}" aria-label="Page title">${esc(g.title)}</textarea>

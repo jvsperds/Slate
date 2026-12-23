@@ -36,14 +36,11 @@ export function pageArchive() {
         : `<div class="panel">${empty('archive', 'No archived projects', 'Archived projects disappear from the sidebar and project lists but keep every task, file, and comment.', '')}</div>`;
   return `<div class="page" style="max-width:900px">
     <div class="ph"><div><h1>Archive</h1><p>Archived work is hidden everywhere else. Restore it any time, or delete it for good.</p></div></div>
-    <div class="tabs" style="margin-bottom:14px" role="tablist" aria-label="Archive">${[
+    <div class="tabs" style="margin-bottom:14px" role="group" aria-label="Archive">${[
       ['tasks', 'Tasks', ts.length],
       ['projects', 'Projects', ps.length],
     ]
-      .map(
-        ([k, n, c]) =>
-          `<button role="tab" aria-selected="${tab === k}" class="tab ${tab === k ? 'on' : ''}" data-a="set" data-k="archTab" data-v="${k}">${n}<span class="cnt">${c}</span></button>`,
-      )
+      .map(([k, n, c]) => `<button class="tab ${tab === k ? 'on' : ''}" data-a="set" data-k="archTab" data-v="${k}">${n}<span class="cnt">${c}</span></button>`)
       .join('')}</div>
     ${body}
   </div>`;

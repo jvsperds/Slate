@@ -14,6 +14,7 @@ export function applyPrefs() {
   r.setAttribute('data-density', p.density);
   if (p.motion === 'reduce') r.setAttribute('data-motion', 'reduce');
   else r.removeAttribute('data-motion');
+  document.querySelector('meta[name="theme-color"]').content = effectiveDark() ? '#1a1a19' : '#fbfaf8'; // --bg
 }
 export function effectiveDark() {
   if (S.prefs.theme === 'dark') return true;
