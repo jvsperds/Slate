@@ -8,6 +8,19 @@ Node.js with its built-in SQLite database. Neither has a runtime dependency.
 
 ![Slate home dashboard](docs/preview.png)
 
+## About this fork
+
+Slate is my personal fork of [Gr8r Studio](https://github.com/gr8rstudio/gr8r-studio),
+adapted to suit my own workflow, self-hosting setup, and layout preferences. The original
+project gave me the foundation; this fork is where I make it work the way I want to use it.
+
+I share it in case those choices are useful to someone else. Features and priorities follow
+my own needs, so this fork may take a different direction from upstream.
+
+Slate is maintained independently and is not an official Gr8r Studio release. Credit for
+the original work belongs to its authors. Their copyright notice and the [MIT license](LICENSE)
+are preserved; changes here do not imply their endorsement.
+
 ## Walk through the workspace
 
 1. **Start at Home.** Use the left sidebar to move between personal work and workspace pages.
