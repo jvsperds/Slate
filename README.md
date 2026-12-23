@@ -115,6 +115,12 @@ To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put t
 - **Calendar feed:** Settings → Calendar feed makes a private address that calendar apps can subscribe to. It shows your
   open tasks that have a due date.
 
+### GitHub pull requests
+
+An admin connects GitHub in Settings → GitHub, which gives the address and secret for a webhook. A pull request then shows
+on every task named in its title or branch (`WEB-12`), or closed in its description (`Closes WEB-12`). Merging it into the
+default branch completes those tasks, with the owner shown as the author.
+
 ### Import from Kaneo
 
 The owner can do this in Settings → Import: paste the address and an API key, check the preview, then import. If the request
@@ -190,13 +196,18 @@ curl -H "Authorization: Bearer $SLATE_KEY" -H "Content-Type: application/json" \
 
 ## MCP
 
-The same operations are MCP tools at `/mcp` (Streamable HTTP, bearer key). For Claude Code:
+The same operations are MCP tools at `/mcp` (Streamable HTTP). Any MCP client works, with any model. Settings → API keys &
+MCP has the exact steps for each app.
 
-```bash
-claude mcp add --transport http slate http://localhost:3000/mcp --header "Authorization: Bearer $SLATE_KEY"
-```
+| App                               | Connects with    | Slate can be on localhost |
+| --------------------------------- | ---------------- | ------------------------- |
+| Claude Code, Gemini CLI           | API key or OAuth | Yes                       |
+| Codex                             | OAuth or API key | Yes                       |
+| LM Studio, Open WebUI with Ollama | API key          | Yes                       |
+| claude.ai, ChatGPT, Gemini app    | OAuth            | No: needs public HTTPS    |
 
-Clients that accept only OAuth, such as claude.ai connectors, are not supported.
+With OAuth the app needs only the address. It sends you to Slate to sign in and allow it, and then appears in Settings →
+API keys & MCP, where you can revoke it. For the apps on the web, set `APP_URL` to the public `https` address first.
 
 ## Develop
 
@@ -217,6 +228,9 @@ eslint.config.js        lint rules (ESLint flat config); formatting by Prettier 
 docs/preview.png        README screenshot
 server/
   index.js              production entry: settings, start, reset-link command
+  changes.js            the rows that changed for a person since a version
+  oauth.js              sign-in for MCP clients
+  github.js             reads pull request webhooks
   calendar.js           due dates as an iCalendar feed
   webhook.js            posts notifications to a member's webhook
   import-kaneo.js       copies projects, tasks, labels and comments from Kaneo
@@ -258,7 +272,7 @@ Dependencies point downward:
 Actions change the workspace in memory and call `save()`. `core/sync.js` compares it with the copy the
 server last confirmed and sends only the changed fields, so two people can edit different fields of
 one task. The last write wins when they edit the same field. The app checks for other people's changes
-every five seconds. The server validates every write and decides who may make it; the app never does.
+every five seconds and gets only the rows that differ. The server validates every write and decides who may make it; the app never does.
 
 ## Conventions
 

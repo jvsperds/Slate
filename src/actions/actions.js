@@ -143,7 +143,7 @@ A.go = el => {
   if (el.dataset.tab) p.tab = el.dataset.tab;
   else if (r === 'project') p.tab = S.prefs.defaultTab || 'board';
   if (el.dataset.sec) p.sec = el.dataset.sec;
-  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = S.ui.calUrl = null;
+  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = S.ui.calUrl = S.ui.ghSecret = null;
   S.ui.palette = null;
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
@@ -444,6 +444,7 @@ A.dupTask = el => {
       created: Date.now(),
       fav: false,
       follow: false,
+      prs: [],
     });
   });
   toast('Task duplicated', { action: 'Open', onAction: () => A.openTask({ dataset: { id: n.id } }) });
@@ -1984,6 +1985,20 @@ A.delCalendar = () =>
     toast('Calendar feed turned off');
   });
 
+/* GitHub */
+A.newGithub = () =>
+  busy('gh-new', async () => {
+    S.ui.ghSecret = (await api('POST', '/api/github/secret', {})).secret;
+    await reloadAccount();
+  });
+A.delGithub = () =>
+  busy('', async () => {
+    await api('DELETE', '/api/github/secret');
+    S.ui.ghSecret = null;
+    await reloadAccount();
+    toast('GitHub disconnected');
+  });
+
 /* import from Kaneo */
 async function runImport(apply) {
   const k = S.ui.kaneo;
@@ -2110,7 +2125,26 @@ export function openHash() {
   }
   return true;
 }
+/* /oauth/authorize: an app such as claude.ai asks to use MCP as this person. */
+const consentQuery = () => Object.fromEntries(new URLSearchParams(location.search));
+async function askConsent() {
+  S.ui.auth = 'consent';
+  try {
+    S.ui.consent = await api('POST', '/api/oauth/authorize', { query: consentQuery() });
+  } catch (e) {
+    S.ui.consent = { error: e.message };
+  }
+  render();
+}
+const consent = allow =>
+  busy(allow ? 'oa-yes' : 'oa-no', async () => {
+    const { to } = await api('POST', '/api/oauth/authorize', { query: consentQuery(), allow, readonly: !!$('#oa-ro')?.checked });
+    location.href = to;
+  });
+A.consentYes = () => consent(true);
+A.consentNo = () => consent(false);
 export async function enterApp(msg) {
+  if (location.pathname === '/oauth/authorize') return askConsent();
   await load();
   // Reminders go out in the person's own morning.
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;

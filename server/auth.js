@@ -111,7 +111,7 @@ export function createAuth(db) {
       const k = key && db.get(`SELECT k.* FROM api_keys k JOIN members m ON m.id = k.user WHERE k.hash = ? AND ${active}`, sha(key));
       if (!k || (k.expires && k.expires < Date.now())) return null;
       if (Date.now() - (k.used || 0) > 6e4) db.update('api_keys', k.id, { used: Date.now() });
-      return { user: db.row('members', k.user), readonly: k.readonly };
+      return { user: db.row('members', k.user), readonly: k.readonly, client: k.client };
     },
     createKey(user, name, { readonly = false, days = null } = {}) {
       const key = 'slate_' + secret();

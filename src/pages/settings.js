@@ -31,6 +31,7 @@ export const SET_NAV = [
       ['projects', 'Projects', 'folder-kanban'],
       ['permissions', 'Permissions', 'shield'],
       ['import', 'Import', 'import'],
+      ['github', 'GitHub', 'git-pull-request'],
     ],
   ],
   [
@@ -74,7 +75,7 @@ export function pageSettings() {
     <nav class="set-nav" aria-label="Settings">${SET_NAV.map(
       ([g, items]) =>
         `<div class="gh">${g}</div>${items
-          .filter(([k]) => (k !== 'signins' || admin) && (k !== 'import' || me().role === 'Owner'))
+          .filter(([k]) => (!['signins', 'github'].includes(k) || admin) && (k !== 'import' || me().role === 'Owner'))
           .map(
             ([k, n, i]) =>
               `<button class="sitem ${sec === k ? 'on' : ''}" data-a="go" data-r="settings" data-sec="${k}">${ic(i, 15)}<span>${n}</span></button>`,
@@ -216,6 +217,25 @@ export function settingsBody(sec, title) {
     case 'import':
       if (me().role !== 'Owner') return page404();
       return H('Copy projects, tasks, labels and comments from Kaneo. Nothing in Kaneo changes.') + importPane();
+    case 'github': {
+      if (!['Owner', 'Admin'].includes(me().role)) return page404();
+      const a = account();
+      return (
+        H('Show pull requests on their tasks, and complete a task when its pull request merges.') +
+        (!a
+          ? LOADING
+          : `${
+              S.ui.ghSecret
+                ? `<div class="alert ok" style="display:block;margin-bottom:16px" role="status"><b>Copy the secret now. It won't be shown again.</b><div style="margin-top:8px">${copyBox(S.ui.ghSecret, 'Copy secret')}</div></div>
+      <p style="font-size:13px;max-width:560px">In your GitHub repository or organization, open Settings → Webhooks → Add webhook. Paste this address and the secret, set the content type to <b>application/json</b>, and choose only the <b>Pull requests</b> event.</p>${copyBox(location.origin + '/api/github', 'Copy address')}`
+                : a.github
+                  ? '<p style="font-size:13.5px">GitHub is connected.</p>'
+                  : ''
+            }
+      <p class="muted" style="font-size:13px;max-width:560px;margin-top:14px">Name a task in the pull request's title or branch (<code>WEB-12</code>), or write “Closes WEB-12” in its description. The task is completed when the pull request merges into the default branch.</p>
+      <div class="row" style="gap:8px"><button class="btn ${a.github ? 'btn-secondary' : 'btn-primary'}" data-a="newGithub" id="gh-new">${a.github ? 'Replace secret' : 'Connect GitHub'}</button>${a.github ? '<button class="btn btn-danger-ghost" data-a="delGithub">Disconnect</button>' : ''}</div>`)
+      );
+    }
     case 'permissions':
       return H("What each role can do. Change a person's role on the Members page.") + `${permsTable()}`;
     case 'notifications':
@@ -344,7 +364,6 @@ export function settingsBody(sec, title) {
     case 'api': {
       const keys = account()?.keys;
       const key = S.ui.newKey;
-      const cmd = `claude mcp add --transport http slate ${location.origin}/mcp --header "Authorization: Bearer ${key || 'YOUR_KEY'}"`;
       const code = copyBox;
       return (
         H('Let scripts and AI clients work in this workspace as you.') +
@@ -358,15 +377,15 @@ export function settingsBody(sec, title) {
             : keys
                 .map(k =>
                   srow(
-                    `<span class="row" style="gap:8px">${esc(k.name)}${k.readonly ? '<span class="badge gray">Read only</span>' : ''}${k.expires && k.expires < Date.now() ? '<span class="badge red">Expired</span>' : ''}</span>`,
-                    `Created ${ago(k.created)} · ${k.used ? 'Last used ' + ago(k.used) : 'Never used'}${k.expires > Date.now() ? ' · Expires ' + fmtDate(new Date(k.expires), true) : ''}`,
+                    `<span class="row" style="gap:8px">${esc(k.name)}${k.readonly ? '<span class="badge gray">Read only</span>' : ''}${k.client ? '<span class="badge accent">Connected app</span>' : ''}${!k.client && k.expires && k.expires < Date.now() ? '<span class="badge red">Expired</span>' : ''}</span>`,
+                    `Created ${ago(k.created)} · ${k.used ? 'Last used ' + ago(k.used) : 'Never used'}${!k.client && k.expires > Date.now() ? ' · Expires ' + fmtDate(new Date(k.expires), true) : ''}`,
                     `<button class="btn btn-danger-ghost btn-sm" data-a="revokeKey" data-id="${k.id}">Revoke</button>`,
                   ),
                 )
                 .join('') ||
               '<p class="faint" style="padding:12px 0">No keys yet. Unless it is read only, a key can do whatever you can do with tasks and projects.</p>'
         }</div>
-        <div class="sblock"><h2>Connect an AI client (MCP)</h2><p class="muted" style="font-size:13px">Address: <b>${esc(location.origin)}/mcp</b>, with your key as a bearer token. In Claude Code, run:</p>${code(cmd, 'Copy command')}</div>
+        <div class="sblock"><h2>Connect an AI app (MCP)</h2>${mcpHelp(key || 'YOUR_KEY')}</div>
         <div class="sblock"><h2>REST API</h2><p class="muted" style="font-size:13px">Send the same key to <b>${esc(location.origin)}/api/v1</b>. The README lists every endpoint.</p>${code(`curl -H "Authorization: Bearer ${key || 'YOUR_KEY'}" "${location.origin}/api/v1/tasks?assignee=me"`, 'Copy example')}</div>`
       );
     }
@@ -409,6 +428,56 @@ function importPane() {
     }
     ${r.notes.map(n => `<details style="font-size:13px;padding:7px 0;border-top:1px solid var(--divider)"><summary style="cursor:pointer">${esc(n.text)} <span class="faint num">(${n.n})</span></summary><div class="muted" style="padding:6px 0 0 16px">${n.items.map(esc).join('<br>')}${n.n > n.items.length ? `<br>and ${n.n - n.items.length} more` : ''}</div></details>`).join('')}
     ${any ? '<button class="btn btn-primary" data-a="kaneoImport" id="kn-import" style="margin-top:16px">Import</button>' : ''}</div>`;
+}
+/* How each app connects. Those with a login need no key: they open Slate, and the person allows them there. */
+function mcpHelp(key) {
+  const url = location.origin + '/mcp';
+  const header = `"Authorization: Bearer ${key}"`;
+  const p = html => `<p class="muted" style="font-size:13px;max-width:560px;margin:14px 0 8px">${html}</p>`;
+  const cmd = text => copyBox(text, 'Copy');
+  const web = 'Leave the key out: it sends you to Slate to allow it. This needs a Slate server that is on the internet with HTTPS.';
+  const apps = {
+    claude: [
+      'Claude',
+      () =>
+        p('<b>Claude Code.</b> Run this with a key from above:') +
+        cmd(`claude mcp add --transport http slate ${url} --header ${header}`) +
+        p(`<b>claude.ai and the Claude apps.</b> Add a custom connector with the address below. ${web}`) +
+        cmd(url),
+    ],
+    openai: [
+      'OpenAI',
+      () =>
+        p('<b>Codex.</b> No key needed. This opens Slate, where you allow it. To sign in again later, run <code>codex mcp login slate</code>.') +
+        cmd(`codex mcp add slate --url ${url}`) +
+        p(`<b>ChatGPT.</b> Turn on developer mode in its settings, then create an app with the address below and OAuth as the sign-in. ${web}`) +
+        cmd(url),
+    ],
+    gemini: [
+      'Gemini',
+      () =>
+        p('<b>Gemini CLI.</b> Run this with a key from above:') +
+        cmd(`gemini mcp add --scope user --transport http --header ${header} slate ${url}`) +
+        p('Or leave out the <code>--header</code> part and type <code>/mcp auth slate</code> in Gemini CLI to sign in without a key.') +
+        p(`<b>Gemini app.</b> Add a custom app under Connected Apps with the address below. ${web}`) +
+        cmd(url),
+    ],
+    local: [
+      'Local models',
+      () =>
+        p('<b>LM Studio.</b> Open Program → Install → Edit mcp.json, and add this with a key from above:') +
+        cmd(JSON.stringify({ mcpServers: { slate: { url, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)) +
+        p(
+          '<b>Open WebUI, for models in Ollama.</b> As an admin, add an external tool server of the type MCP (Streamable HTTP) with this address. Choose Bearer and paste a key.',
+        ) +
+        cmd(url) +
+        p('Any other app that supports MCP over HTTP works with the same address and key. Choose a model that can use tools.'),
+    ],
+  };
+  const on = apps[S.ui.mcpApp] ? S.ui.mcpApp : 'claude';
+  return `<div class="seg" role="group" aria-label="AI app">${Object.entries(apps)
+    .map(([k, [name]]) => `<button class="${k === on ? 'on' : ''}" aria-pressed="${k === on}" data-a="set" data-k="mcpApp" data-v="${k}">${name}</button>`)
+    .join('')}</div>${apps[on][1]()}`;
 }
 const SIGNIN = {
   ok: ['Signed in', 'green'],

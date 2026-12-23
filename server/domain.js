@@ -125,6 +125,7 @@ const IGNORED = new Set([
   'by',
   'at',
   'edited',
+  'prs',
   'size',
   'key',
 ]);
@@ -299,6 +300,23 @@ export function createDomain(db, onNotifs = () => {}) {
       .map(t => ({ ...t, p: db.row('projects', t.project) }))
       .filter(t => !t.p.archived && level(m, t.p) >= VIEW)
       .map(({ p, ...t }) => ({ ...t, projectName: p.name }));
+  /* Records a pull request on the tasks it names, and completes them when it merges. The owner is shown as the author.
+     A repeated event does not close a task that was opened again. */
+  function linkPr({ closes, ...pr }, keys) {
+    const owner = db.get("SELECT * FROM members WHERE role = 'Owner'");
+    const done = [];
+    db.tx(() => {
+      for (const key of keys) {
+        const t = db.get('SELECT * FROM tasks WHERE key = ? AND deleted IS NULL', key);
+        if (!t) continue;
+        const old = t.prs.find(x => x.url === pr.url);
+        if (closes && old?.state !== 'merged' && t.status !== 'done') done.push(t.id);
+        db.update('tasks', t.id, { prs: old ? t.prs.map(x => (x === old ? pr : x)) : [...t.prs, pr] });
+      }
+      db.run('UPDATE ws SET v = v + 1');
+    });
+    if (done.length) apply(owner, done.map(id => ({ c: 'tasks', t: 'set', id, set: { status: 'done' } }))); // prettier-ignore
+  }
   const version = () => db.get('SELECT v FROM ws').v;
 
   /* add on a deleted row restores it (Undo) and keeps its original author and dates; add on a live one is a retried request. */
@@ -818,13 +836,20 @@ export function createDomain(db, onNotifs = () => {}) {
 
   /* ---------- reads ---------- */
   const minutes = at => (at ? Math.round((Date.now() - at) / 6e4) : null);
+  /* Reading the tasks is most of the work, so everyone who refreshes after a change shares one read. */
+  let read = {};
+  function liveTasks() {
+    const v = version();
+    if (read.v !== v) read = { v, tasks: db.all('SELECT * FROM tasks WHERE deleted IS NULL ORDER BY created') };
+    return read.tasks;
+  }
   /* Everything `u` may see, in the shape the app keeps in memory.
-     shortcut: always the whole workspace, fine to a few thousand tasks; send only changed rows when that gets slow. */
+     shortcut: builds the whole workspace each time, about 0.1 s at 5,000 tasks; changes.js sends only what differs. Log changed rows when that gets slow. */
   function state(u) {
     const me = db.row('members', u.id);
     const favs = new Set(db.all('SELECT item FROM favs WHERE user = ?', u.id).map(f => f.item));
     const follows = new Set(db.all('SELECT item FROM follows WHERE user = ?', u.id).map(f => f.item));
-    const allTasks = db.all('SELECT * FROM tasks WHERE deleted IS NULL ORDER BY created');
+    const allTasks = liveTasks();
     const lastBy = {};
     for (const t of allTasks) lastBy[t.project] = Math.max(lastBy[t.project] || 0, t.updated);
     const drop = ({ deleted, ...r }) => r;
@@ -927,5 +952,5 @@ export function createDomain(db, onNotifs = () => {}) {
     return db.row('members', m.id);
   }
 
-  return { apply, state, version, upload, download, removeMember, setup, invite, isAdmin, remind, calendarOf };
+  return { apply, state, version, upload, download, removeMember, setup, invite, isAdmin, remind, calendarOf, linkPr };
 }

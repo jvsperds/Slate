@@ -5,7 +5,7 @@ import { newDay } from './utils.js';
 
 const POLL_MS = 5000;
 /* Computed by the server: never sent, always taken from it. */
-const SERVER_FIELDS = ['updated', 'completedAt', 'prevStatus', 'attachments', 'last', 'seq', 'private'];
+const SERVER_FIELDS = ['updated', 'completedAt', 'prevStatus', 'attachments', 'last', 'seq', 'private', 'prs'];
 const USER_FIELDS = ['projOrder', 'recentSearches', 'notifPrefs'];
 
 let base = null; // the workspace as the server last confirmed it
@@ -141,14 +141,19 @@ async function rejected(e) {
     }
   }
 }
+/* `base` with some rows replaced, added or (row: null) removed. */
+function withRows(rows) {
+  const next = { ...base };
+  for (const [c, list] of Object.entries(Object.groupBy(rows, r => r.c))) {
+    const by = new Map(next[c].map(x => [x.id, x]));
+    for (const { id, row } of list) row ? by.set(id, row) : by.delete(id);
+    next[c] = [...by.values()];
+  }
+  return next;
+}
 /* Applies the rows a write returned. */
 export function accept({ v, rows }) {
-  const next = clone(base);
-  for (const { c, id, row } of rows) {
-    const i = next[c].findIndex(x => x.id === id);
-    if (i >= 0) row ? (next[c][i] = row) : next[c].splice(i, 1);
-    else if (row) next[c].push(row);
-  }
+  const next = withRows(rows);
   if (v === version + 1) version = v; // otherwise someone else wrote too; the next poll fetches it
   merge(next);
   refresh();
@@ -157,10 +162,11 @@ export async function poll() {
   if (!base || saving) return;
   const at = version;
   try {
-    const s = await api('GET', `/api/state?v=${at}`);
-    if (s.tasks && base && !saving && version === at) {
+    const s = await api('GET', `/api/state?since=${at}`);
+    if (s.user && base && !saving && version === at) {
       version = s.v;
-      merge(fromServer(s));
+      const { rows, v, ...rest } = s; // without rows it is the whole workspace
+      merge(fromServer(rows ? { ...withRows(rows), ...rest } : rest));
     }
   } catch (e) {
     if (e.status === 401) signedOut();

@@ -104,6 +104,17 @@ export function drawerHtml(t) {
         ${t.attachments.length ? `<div class="att">${t.attachments.map(f => `<div class="attc" data-a="filePreview" data-tid="${t.id}" data-aid="${f.id}" role="button" tabindex="0">${filePrev(f)}<div class="fi"><div class="trunc" style="font-weight:500">${esc(f.name)}</div><div class="faint">${FT[f.type]?.n || 'File'} · ${f.size}</div></div><button class="ibtn ibtn-xs x" data-a="rmAttach" data-id="${t.id}" data-aid="${f.id}" aria-label="Remove attachment">${ic('x', 12)}</button></div>`).join('')}</div>` : !ups.length ? `<label class="dropzone" style="padding:12px" data-dropzone-task="${t.id}">${ic('paperclip', 15)}<span>Drop files or click to attach</span><input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label>` : ''}
       </div>
 
+      ${
+        t.prs?.length
+          ? `<div class="dsec"><div class="dsec-h"><h3>Pull requests</h3><span class="cnt num">${t.prs.length}</span></div>${t.prs
+              .map(
+                x =>
+                  `<div class="subt">${ic('git-pull-request', 14)}<a class="grow trunc" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a><span class="faint" style="font-size:12px;white-space:nowrap">${esc(x.name)}</span><span class="badge ${{ open: 'green', merged: 'accent', closed: 'gray' }[x.state]}">${{ open: 'Open', merged: 'Merged', closed: 'Closed' }[x.state]}</span></div>`,
+              )
+              .join('')}</div>`
+          : ''
+      }
+
       <div class="dsec"><div class="dsec-h"><h3>Time</h3><span class="cnt num">${fmtMins(minsOf(t.id))}${t.estimate ? ` of ${esc(t.estimate)}` : ''}</span></div>
         ${timesOf(t.id)
           .map(

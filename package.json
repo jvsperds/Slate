@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "start": "node server/index.js",
-    "test": "node --test --test-force-exit server/server.test.js server/security.test.js server/notify.test.js server/import-kaneo.test.js src/core/diff.test.js src/core/core.test.js",
+    "test": "node --test --test-force-exit server/server.test.js server/security.test.js server/notify.test.js server/connect.test.js server/import-kaneo.test.js src/core/diff.test.js src/core/core.test.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

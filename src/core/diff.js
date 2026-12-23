@@ -22,6 +22,7 @@ export function diff(a, b) {
     for (const x of b[c]) {
       const old = was.get(x.id);
       was.delete(x.id);
+      if (old === x) continue;
       const { id, ...rest } = x;
       const set = old ? changed(old, x) : rest;
       if (!old || Object.keys(set).length) ops.push({ c, t: old ? 'set' : 'add', id, set });

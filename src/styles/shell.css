@@ -212,13 +212,13 @@
 .sitem.dragging {
   opacity: 0.4;
 }
-.sub {
+.subnav {
   padding-left: 14px;
   margin-left: 8px;
   border-left: 1px solid var(--border);
   display: none;
 }
-.sub.open {
+.subnav.open {
   display: block;
 }
 .sitem .chev {
@@ -244,7 +244,7 @@
 .collapsed .sitem .sdot,
 .collapsed .sitem .fav,
 .collapsed .sitem .hov,
-.collapsed .sub,
+.collapsed .subnav,
 .collapsed .side-search,
 .collapsed .sitem .chev {
   display: none !important;
