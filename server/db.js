@@ -60,10 +60,21 @@ const MIGRATIONS = [
     ('design', 'Design', 'violet'), ('frontend', 'Frontend', 'blue'), ('backend', 'Backend', 'teal'), ('research', 'Research', 'amber'),
     ('content', 'Content', 'rose'), ('bug', 'Bug', 'red'), ('qa', 'QA', 'green'), ('growth', 'Growth', 'orange');
   `,
+  // Two-factor sign-in, key limits and the sign-in log.
+  `
+  ALTER TABLE members ADD COLUMN totp TEXT;
+  ALTER TABLE members ADD COLUMN totpStep INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE members ADD COLUMN recovery TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE api_keys ADD COLUMN readonly INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE api_keys ADD COLUMN expires INTEGER;
+  CREATE TABLE signins (id TEXT PRIMARY KEY, at INTEGER NOT NULL, email TEXT NOT NULL, result TEXT NOT NULL, dev TEXT NOT NULL, ip TEXT NOT NULL);
+  CREATE INDEX signins_at ON signins(at);
+  `,
 ];
+const BACKUPS = 7;
 
-const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings']);
-const BOOL_COLS = new Set(['archived', 'read']);
+const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings', 'recovery']);
+const BOOL_COLS = new Set(['archived', 'read', 'readonly']);
 const decode = row => {
   if (!row) return null;
   const o = {};
@@ -140,7 +151,24 @@ export function openDb(dataDir) {
         db.run('DELETE FROM blobs WHERE id NOT IN (SELECT blob FROM files)');
         db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
         db.run('DELETE FROM tokens WHERE expires < ?', Date.now());
+        db.run('DELETE FROM signins WHERE at < ?', Date.now() - 90 * 864e5);
       });
+    },
+    /* Once a day, a consistent copy in DATA_DIR/backups. The newest few are kept. */
+    backup() {
+      const dir = path.join(dataDir, 'backups');
+      const to = path.join(dir, `slate-${new Date().toISOString().slice(0, 10)}.db`);
+      if (fs.existsSync(to)) return;
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const part = to + '.part'; // renamed when complete, so a crash never leaves half a backup under a real name
+      fs.rmSync(part, { force: true });
+      sql.prepare('VACUUM INTO ?').run(part);
+      fs.renameSync(part, to);
+      const all = fs
+        .readdirSync(dir)
+        .filter(f => /^slate-\d{4}-\d\d-\d\d\.db$/.test(f))
+        .sort();
+      for (const f of all.slice(0, -BACKUPS)) fs.rmSync(path.join(dir, f));
     },
     close: () => sql.close(),
   };

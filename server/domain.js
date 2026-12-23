@@ -686,7 +686,7 @@ export function createDomain(db) {
     if (m.role === 'Owner' || m.id === u.id) deny("The owner can't be removed, and you can't remove yourself");
     db.tx(() => {
       // The row stays so old comments and activity keep their author; the address is freed for a later invite.
-      db.update('members', m.id, { status: 'removed', pw: null, email: `removed:${m.id}`, team: '', settings: {} });
+      db.update('members', m.id, { status: 'removed', pw: null, totp: null, recovery: [], email: `removed:${m.id}`, team: '', settings: {} });
       for (const t of ['sessions', 'api_keys', 'tokens', 'favs', 'notifs']) db.run(`DELETE FROM ${t} WHERE user = ?`, m.id);
       db.run('UPDATE tasks SET assignee = NULL WHERE assignee = ?', m.id);
       for (const t of db.all('SELECT id, subtasks FROM tasks'))
@@ -737,8 +737,8 @@ export function createDomain(db) {
       me: u.id,
       ws: { name: db.get('SELECT name FROM ws').name, c: db.get('SELECT c FROM ws').c },
       members: db
-        .all("SELECT id, name, email, role, team, title, c, status, tz, seen FROM members WHERE status <> 'removed' ORDER BY rowid")
-        .map(({ seen: s, ...m }) => ({ ...m, last: minutes(s) })),
+        .all("SELECT id, name, email, role, team, title, c, status, tz, seen, totp FROM members WHERE status <> 'removed' ORDER BY rowid")
+        .map(({ seen: s, totp, ...m }) => ({ ...m, last: minutes(s), ...(isAdmin(me) && { totp: !!totp }) })),
       former: db.all("SELECT id, name, c FROM members WHERE status = 'removed'"), // so old comments keep a name
       teams: db.all('SELECT * FROM teams WHERE deleted IS NULL ORDER BY rowid').map(drop),
       labels,

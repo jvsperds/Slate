@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './db.js';
-import { HttpError, checkPassword, createAuth, hashPassword, limiter, secret, sha } from './auth.js';
+import { HttpError, checkPassword, createAuth, hashPassword, limiter, newTotpSecret, secret, sha } from './auth.js';
 import { createDomain } from './domain.js';
 import { createApi } from './api.js';
 
@@ -56,7 +56,19 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   const setupCode = isSetUp() ? null : secret();
   const byIp = limiter(10, 15 * 6e4);
   const byEmail = limiter(100, 60 * 6e4);
-  const purge = setInterval(() => db.purge(), 36e5).unref();
+  const byCode = limiter(10, 60 * 6e4);
+  const backup = () => {
+    try {
+      db.backup();
+    } catch (e) {
+      console.error('Backup failed:', e.message);
+    }
+  };
+  backup();
+  const hourly = setInterval(() => {
+    db.purge();
+    backup();
+  }, 36e5).unref();
 
   const fresh = id => db.row('members', id);
   const secure = req => appUrl.startsWith('https:') || (trustProxy && req.headers['x-forwarded-proto'] === 'https');
@@ -66,8 +78,10 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       'Set-Cookie',
       `slate_session=${token}; Path=/; HttpOnly; SameSite=Strict${secure(req) ? '; Secure' : ''}${maxAge == null ? '' : `; Max-Age=${maxAge}`}`,
     );
-  const signIn = (req, res, user, remember) => {
-    const s = auth.startSession(user.id, { ua: req.headers['user-agent'], ip: ipOf(req), remember });
+  const client = req => ({ ua: req.headers['user-agent'], ip: ipOf(req) });
+  const signIn = (req, res, user, remember, how = 'ok') => {
+    const s = auth.startSession(user.id, { ...client(req), remember });
+    auth.logSignIn(user.email, how, client(req));
     db.update('members', user.id, { seen: Date.now() });
     setCookie(req, res, s.token, s.maxAge);
     return { ok: true };
@@ -76,6 +90,20 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     const s = domain.state(fresh(user.id));
     return { v: r.v, rows: r.touched.map(({ c, id }) => ({ c, id, row: s[c].find(x => x.id === id) || null })) };
   };
+
+  const confirmPassword = async (user, pw) => {
+    byIp.take('pw:' + user.id);
+    if (!(await checkPassword(pw, user.pw))) throw new HttpError(400, 'Your current password is not correct');
+    byIp.clear('pw:' + user.id);
+  };
+  const confirmCode = (user, code) => {
+    byCode.take(user.id);
+    if (!auth.useCode(user.id, code)) return false;
+    byCode.clear(user.id);
+    return true;
+  };
+  /* Whether `user` may help this member back into their account. */
+  const canReset = (user, m) => domain.isAdmin(user) && m && m.status !== 'removed' && (m.role !== 'Owner' || user.role === 'Owner');
 
   /* Signed-in browser routes. API keys cannot reach these, so a leaked key can't change passwords or mint keys. */
   const session = {
@@ -93,24 +121,46 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       return { ok: true };
     },
     'POST /api/auth/password': async (req, { user, sid }) => {
-      byIp.take('pw:' + user.id);
       const b = await readJson(req);
-      if (!(await checkPassword(b.current, user.pw))) throw new HttpError(400, 'Your current password is not correct');
+      await confirmPassword(user, b.current);
       db.update('members', user.id, { pw: await hashPassword(b.password) });
       auth.revokeAll(user.id, sid);
-      byIp.clear('pw:' + user.id);
+      return { ok: true };
+    },
+    'POST /api/totp/new': (req, { user }) => {
+      const key = newTotpSecret();
+      return { secret: key, uri: `otpauth://totp/Slate:${encodeURIComponent(user.email)}?secret=${key}&issuer=Slate` };
+    },
+    'POST /api/totp': async (req, { user, sid }) => {
+      const b = await readJson(req);
+      await confirmPassword(user, b.password);
+      if (fresh(user.id).totp) throw new HttpError(409, 'Two-factor sign-in is already on');
+      const codes = auth.enableTotp(user.id, b.secret, b.code);
+      auth.revokeAll(user.id, sid);
+      return { codes };
+    },
+    'POST /api/totp/off': async (req, { user }) => {
+      const b = await readJson(req);
+      await confirmPassword(user, b.password);
+      if (fresh(user.id).totp && !confirmCode(user, b.code)) throw new HttpError(400, 'That code is not correct, or it was already used');
+      auth.disableTotp(user.id);
       return { ok: true };
     },
     'GET /api/account': (req, { user, sid }) => ({
       sessions: db
         .all('SELECT id, dev, ip, seen FROM sessions WHERE user = ? AND expires > ? ORDER BY seen DESC', user.id, Date.now())
         .map(s => ({ ...s, cur: s.id === sid })),
-      keys: db.all('SELECT id, name, created, used FROM api_keys WHERE user = ? ORDER BY created DESC', user.id),
+      keys: db.all('SELECT id, name, created, used, readonly, expires FROM api_keys WHERE user = ? ORDER BY created DESC', user.id),
+      totp: !!user.totp,
+      recovery: user.recovery.length,
+      ...(domain.isAdmin(user) && { signins: db.all('SELECT * FROM signins ORDER BY at DESC, rowid DESC LIMIT 200') }),
     }),
     'POST /api/keys': async (req, { user }) => {
-      const { name } = await readJson(req);
+      const { name, readonly = false, days = null } = await readJson(req);
       if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new HttpError(400, 'Give the key a name');
-      return { key: auth.createKey(user.id, name.trim()) };
+      if (typeof readonly !== 'boolean') throw new HttpError(400, 'readonly must be true or false');
+      if (days !== null && !(Number.isInteger(days) && days >= 1 && days <= 3650)) throw new HttpError(400, 'days must be between 1 and 3650, or null');
+      return { key: auth.createKey(user.id, name.trim(), { readonly, days }) };
     },
     'DELETE /api/keys/:id': (req, { user, id }) => {
       db.run('DELETE FROM api_keys WHERE id = ? AND user = ?', id, user.id);
@@ -135,9 +185,14 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     },
     'POST /api/members/:id/reset': (req, { user, id }) => {
       const m = db.row('members', id);
-      if (!domain.isAdmin(user) || !m || m.status === 'removed' || (m.role === 'Owner' && user.role !== 'Owner'))
-        throw new HttpError(403, "You can't create a link for this person");
+      if (!canReset(user, m)) throw new HttpError(403, "You can't create a link for this person");
       return { path: `/#join/${auth.createLink(id, m.status === 'invited' ? 7 : 1)}` };
+    },
+    'DELETE /api/members/:id/totp': (req, { user, id }) => {
+      // Not for yourself: that would skip the code.
+      if (id === user.id || !canReset(user, db.row('members', id))) throw new HttpError(403, "You can't turn this off for this person");
+      auth.disableTotp(id);
+      return { ok: true };
     },
     'DELETE /api/members/:id': (req, { user, id }) => {
       domain.removeMember(user, id);
@@ -158,7 +213,20 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       byIp.take(ipOf(req));
       byEmail.take(e);
       const m = db.get("SELECT * FROM members WHERE email = ? AND status = 'active'", e);
-      if (!(await checkPassword(b.password, m?.pw))) throw new HttpError(401, 'That email and password do not match');
+      if (!(await checkPassword(b.password, m?.pw))) {
+        auth.logSignIn(e, 'password', client(req));
+        throw new HttpError(401, 'That email and password do not match');
+      }
+      if (fresh(m.id).totp) {
+        if (b.code === undefined) {
+          auth.logSignIn(e, 'asked', client(req));
+          return { totp: true };
+        }
+        if (!confirmCode(m, b.code)) {
+          auth.logSignIn(e, 'code', client(req));
+          throw new HttpError(401, 'That code is not correct, or it was already used');
+        }
+      }
       byIp.clear(ipOf(req));
       return signIn(req, res, m, b.remember !== false);
     },
@@ -178,7 +246,9 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
         auth.revokeAll(m.id);
         db.run('UPDATE ws SET v = v + 1');
       });
-      return signIn(req, res, m, true);
+      // A link replaces the password, not the second factor.
+      if (fresh(m.id).totp) return { totp: true };
+      return signIn(req, res, m, true, 'link');
     },
   };
   const match = (table, method, pathname) => {
@@ -218,12 +288,12 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
         res.setHeader('Allow', 'POST');
         throw new HttpError(405, 'This MCP server answers POST only');
       }
-      const reply = api.mcp(who.user, await readJson(req));
+      const reply = api.mcp(who, await readJson(req));
       return reply ? { body: reply } : { status: 202 };
     }
     if (pathname.startsWith('/api/v1/')) {
       const body = ['POST', 'PATCH', 'PUT'].includes(method) ? await readJson(req) : {};
-      return api.rest(who.user, method, pathname.slice(8).split('/').map(decodeURIComponent), url.searchParams, body);
+      return api.rest(who, method, pathname.slice(8).split('/').map(decodeURIComponent), url.searchParams, body);
     }
     const file = method === 'GET' && /^\/api\/files\/([\w-]+)$/.exec(pathname);
     if (file) {
@@ -296,7 +366,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     auth,
     setupPath: setupCode && `/#setup/${setupCode}`,
     close() {
-      clearInterval(purge);
+      clearInterval(hourly);
       db.close();
     },
   };

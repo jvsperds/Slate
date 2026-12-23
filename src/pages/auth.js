@@ -32,6 +32,13 @@ export function renderAuth() {
     <button class="btn btn-primary btn-lg btn-block" data-a="doLogin" id="login-btn">Sign in</button>
     </form>`,
     );
+  if (s === 'code')
+    return authShell(`<form class="auth-card" data-submit="doCode" novalidate>
+    <div style="display:flex;justify-content:center">${LOGO(30)}</div><h1>Enter your code</h1><p class="sub">Open your authenticator app, or use a recovery code.</p>
+    ${e.login ? `<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span>${esc(e.login)}</span></div>` : ''}
+    <div class="field"><label class="label" for="l-code">Code</label><input class="input input-lg mono" id="l-code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24"></div>
+    <button class="btn btn-primary btn-lg btn-block" data-a="doCode" id="code-btn">Sign in</button>
+    <button type="button" class="btn btn-ghost btn-lg btn-block" data-a="auth" data-v="login">Back</button></form>`);
   const problem = (title, text, btn = '') =>
     authShell(`<div class="auth-card">${badge('circle-alert', 'var(--amber)')}<h1>${title}</h1><p class="sub">${text}</p>${btn}</div>`);
   const newPassword = id =>

@@ -44,7 +44,9 @@ export const SET_NAV = [
     'Security',
     [
       ['password', 'Password', 'key-round'],
+      ['twofactor', 'Two-factor sign-in', 'shield-check'],
       ['sessions', 'Sessions', 'monitor-smartphone'],
+      ['signins', 'Sign-in log', 'log-in'],
       ['api', 'API keys & MCP', 'plug'],
     ],
   ],
@@ -63,9 +65,19 @@ export const sel = (k, opts, v) =>
     .join('')}</select>`;
 export function pageSettings() {
   const sec = S.ui.params.sec || S.ui.settings || 'appearance';
+  const admin = ['Owner', 'Admin'].includes(me().role);
   const title = SET_NAV.flatMap(g => g[1]).find(x => x[0] === sec) || ['appearance', 'Appearance'];
   return `<div class="set">
-    <nav class="set-nav" aria-label="Settings">${SET_NAV.map(([g, items]) => `<div class="gh">${g}</div>${items.map(([k, n, i]) => `<button class="sitem ${sec === k ? 'on' : ''}" data-a="go" data-r="settings" data-sec="${k}">${ic(i, 15)}<span>${n}</span></button>`).join('')}`).join('')}</nav>
+    <nav class="set-nav" aria-label="Settings">${SET_NAV.map(
+      ([g, items]) =>
+        `<div class="gh">${g}</div>${items
+          .filter(([k]) => k !== 'signins' || admin)
+          .map(
+            ([k, n, i]) =>
+              `<button class="sitem ${sec === k ? 'on' : ''}" data-a="go" data-r="settings" data-sec="${k}">${ic(i, 15)}<span>${n}</span></button>`,
+          )
+          .join('')}`,
+    ).join('')}</nav>
     <div class="set-body" data-keep="set:${sec}"><div class="set-in">${settingsBody(sec, title[1])}</div></div>
   </div>`;
 }
@@ -270,6 +282,28 @@ export function settingsBody(sec, title) {
       <div><button class="btn btn-primary" data-a="savePassword" id="pw-save">Update password</button></div></form>`
       );
     }
+    case 'twofactor':
+      return H('Ask for a code from your phone as well as your password.') + twoFactorPane();
+    case 'signins': {
+      if (!['Owner', 'Admin'].includes(me().role)) return page404();
+      const list = account()?.signins;
+      return (
+        H('The latest 200 attempts to sign in to this workspace. Entries are kept for 90 days.') +
+        (!list
+          ? LOADING
+          : list
+              .map(x => {
+                const [text, c] = SIGNIN[x.result];
+                const who = D().members.find(m => m.email.toLowerCase() === x.email);
+                return srow(
+                  `<span class="row" style="gap:8px;flex-wrap:wrap">${esc(who?.name || x.email)}<span class="badge ${c}">${text}</span></span>`,
+                  `${who ? esc(x.email) + ' · ' : ''}${esc(x.dev)} · ${esc(x.ip)}`,
+                  `<time class="faint" style="font-size:12px" datetime="${new Date(x.at).toISOString()}" title="${esc(new Date(x.at).toLocaleString())}">${ago(x.at)}</time>`,
+                );
+              })
+              .join('') || '<p class="faint" style="padding:12px 0">Nothing yet.</p>')
+      );
+    }
     case 'sessions': {
       const list = account()?.sessions;
       return (
@@ -296,7 +330,9 @@ export function settingsBody(sec, title) {
         `<div class="row" style="gap:8px;align-items:flex-start"><code class="mono grow" style="font-size:12px;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);overflow-wrap:anywhere;user-select:all">${esc(text)}</code><button class="btn btn-secondary btn-sm" data-a="copyText" data-text="${esc(text)}" aria-label="${label}">${ic('copy', 13)}Copy</button></div>`;
       return (
         H('Let scripts and AI clients work in this workspace as you.') +
-        `<form class="row" style="gap:8px;align-items:flex-end;max-width:480px" data-submit="createKey"><div class="field grow"><label class="label" for="key-name">New key name</label><input class="input" id="key-name" maxlength="80" placeholder="e.g. Claude on my laptop"></div><button class="btn btn-primary" data-a="createKey" id="key-create">Create key</button></form>
+        `<form class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;max-width:680px" data-submit="createKey"><div class="field grow" style="min-width:180px"><label class="label" for="key-name">New key name</label><input class="input" id="key-name" maxlength="80" placeholder="e.g. Claude on my laptop"></div>
+          <div class="field"><label class="label" for="key-access">Access</label><select class="select" id="key-access" style="width:140px"><option value="">Read and write</option><option value="1">Read only</option></select></div>
+          <div class="field"><label class="label" for="key-days">Expires</label><select class="select" id="key-days" style="width:120px"><option value="">Never</option><option value="30">In 30 days</option><option value="90">In 90 days</option><option value="365">In a year</option></select></div><button class="btn btn-primary" data-a="createKey" id="key-create">Create key</button></form>
         ${key ? `<div class="alert ok" style="margin-top:14px;display:block" role="status"><b>Copy your key now. It won't be shown again.</b><div style="margin-top:8px">${code(key, 'Copy key')}</div></div>` : ''}
         <div class="sblock"><h2>Your keys</h2>${
           !keys
@@ -304,12 +340,13 @@ export function settingsBody(sec, title) {
             : keys
                 .map(k =>
                   srow(
-                    esc(k.name),
-                    `Created ${ago(k.created)} · ${k.used ? 'Last used ' + ago(k.used) : 'Never used'}`,
+                    `<span class="row" style="gap:8px">${esc(k.name)}${k.readonly ? '<span class="badge gray">Read only</span>' : ''}${k.expires && k.expires < Date.now() ? '<span class="badge red">Expired</span>' : ''}</span>`,
+                    `Created ${ago(k.created)} · ${k.used ? 'Last used ' + ago(k.used) : 'Never used'}${k.expires > Date.now() ? ' · Expires ' + fmtDate(new Date(k.expires), true) : ''}`,
                     `<button class="btn btn-danger-ghost btn-sm" data-a="revokeKey" data-id="${k.id}">Revoke</button>`,
                   ),
                 )
-                .join('') || '<p class="faint" style="padding:12px 0">No keys yet. A key can do whatever you can do with tasks and projects.</p>'
+                .join('') ||
+              '<p class="faint" style="padding:12px 0">No keys yet. Unless it is read only, a key can do whatever you can do with tasks and projects.</p>'
         }</div>
         <div class="sblock"><h2>Connect an AI client (MCP)</h2><p class="muted" style="font-size:13px">Address: <b>${esc(location.origin)}/mcp</b>, with your key as a bearer token. In Claude Code, run:</p>${code(cmd, 'Copy command')}</div>
         <div class="sblock"><h2>REST API</h2><p class="muted" style="font-size:13px">Send the same key to <b>${esc(location.origin)}/api/v1</b>. The README lists every endpoint.</p>${code(`curl -H "Authorization: Bearer ${key || 'YOUR_KEY'}" "${location.origin}/api/v1/tasks?assignee=me"`, 'Copy example')}</div>`
@@ -317,6 +354,39 @@ export function settingsBody(sec, title) {
     }
   }
   return page404();
+}
+const SIGNIN = {
+  ok: ['Signed in', 'green'],
+  link: ['Signed in with a link', 'green'],
+  asked: ['Password correct, code asked', 'gray'],
+  password: ['Wrong email or password', 'red'],
+  code: ['Wrong code', 'red'],
+};
+function twoFactorPane() {
+  const a = account();
+  const s = S.ui.totp;
+  if (!a) return LOADING;
+  const field = (id, label, attrs) => `<div class="field"><label class="label" for="${id}">${label}</label><input class="input" id="${id}" ${attrs}></div>`;
+  const pw = field('tf-pw', 'Current password', 'type="password" autocomplete="current-password"');
+  const code = label => field('tf-code', label, 'autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="24"');
+  if (s?.codes)
+    return `<div class="alert ok" role="status">${ic('circle-check', 15)}<span>Two-factor sign-in is on. Your other sessions were signed out.</span></div>
+      <div class="sblock"><h2>Save your recovery codes</h2><p class="muted" style="font-size:13px">Each one signs you in once if you lose your phone. They won't be shown again.</p>
+      <pre class="mono" style="font-size:13px;line-height:1.8;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);user-select:all;margin:10px 0">${s.codes.join('\n')}</pre>
+      <div class="row" style="gap:8px"><button class="btn btn-secondary" data-a="copyText" data-text="${s.codes.join('\n')}">${ic('copy', 14)}Copy codes</button><button class="btn btn-primary" data-a="totpDone">I saved them</button></div></div>`;
+  if (a.totp)
+    return `<div class="alert ${a.recovery > 2 ? 'ok' : 'info'}">${ic('shield-check', 15)}<span>Two-factor sign-in is on. You have ${a.recovery} recovery code${a.recovery === 1 ? '' : 's'} left.${a.recovery > 2 ? '' : ' To get new ones, turn it off and on again.'}</span></div>
+      <div class="sblock"><h2>Turn it off</h2><form data-submit="totpOff" class="col" style="gap:14px;max-width:400px">${pw}${code('Code from your app, or a recovery code')}
+      <div><button class="btn btn-danger-ghost" data-a="totpOff" id="tf-off">Turn off two-factor sign-in</button></div></form></div>`;
+  if (!s)
+    return `<p class="muted" style="font-size:13px;max-width:520px">You need an authenticator app, such as Google Authenticator, 1Password or Aegis. API keys keep working without a code.</p><button class="btn btn-primary" data-a="totpStart" id="tf-start" style="margin-top:8px">Set up two-factor sign-in</button>`;
+  return `<ol class="col" style="gap:18px;max-width:440px;padding-left:18px;font-size:13.5px">
+    <li>Scan this with your authenticator app.
+      <div style="width:180px;padding:10px;margin:10px 0;background:#fff;border-radius:var(--r-lg);border:1px solid var(--border)" role="img" aria-label="QR code with your setup key">${s.qr}</div>
+      <span class="muted">On this phone, <a class="link" href="${esc(s.uri)}">open it in your app</a>. Or type this key: <code class="mono" style="overflow-wrap:anywhere;user-select:all">${s.secret.match(/.{4}/g).join(' ')}</code></span></li>
+    <li>Confirm with your password and the code the app shows.
+      <form data-submit="totpOn" class="col" style="gap:14px;margin-top:10px">${pw}${code('6-digit code')}
+      <div class="row" style="gap:8px"><button class="btn btn-primary" data-a="totpOn" id="tf-on">Turn on</button><button type="button" class="btn btn-ghost" data-a="totpDone">Cancel</button></div></form></li></ol>`;
 }
 const LOADING = '<p class="faint" style="padding:12px 0" role="status">Loading…</p>';
 /* Fetched the first time a page asks for it, then rendered again. */
