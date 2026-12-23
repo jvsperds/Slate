@@ -648,7 +648,7 @@ export function createDomain(db, onNotifs = () => {}) {
         need(u, t.project, EDIT);
         for (const c of ['comments', 'times']) softDelete(cx, c, 'task = ?', t.id);
         softDelete(cx, 'tasks', 'id = ?', t.id);
-        for (const d of db.all('SELECT id, deps FROM tasks WHERE project = ? AND deleted IS NULL', t.project))
+        for (const d of db.all('SELECT id, deps FROM tasks WHERE deleted IS NULL'))
           if (d.deps.includes(t.id)) {
             db.update('tasks', d.id, { deps: d.deps.filter(x => x !== t.id) });
             cx.touch('tasks', d.id);

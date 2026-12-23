@@ -82,6 +82,21 @@ test('blockers that would form a loop are refused', async () => {
   assert.deepEqual((await task('a')).deps, []);
 });
 
+test('Undo of a delete cannot close a loop, even across projects', async () => {
+  await owner.sync(
+    op('projects', 'add', 'r1', { name: 'One' }),
+    op('projects', 'add', 'r2', { name: 'Two' }),
+    op('tasks', 'add', 'rb', { project: 'r2', title: 'B' }),
+    op('tasks', 'add', 'ra', { project: 'r1', title: 'A', deps: ['rb'] }),
+    op('tasks', 'add', 'rc', { project: 'r2', title: 'C', deps: ['ra'] }),
+  );
+  await owner.sync(op('tasks', 'del', 'ra'));
+  assert.deepEqual((await task('rc')).deps, []);
+  assert.equal((await owner.sync(op('tasks', 'set', 'rb', { deps: ['rc'] }))).status, 200);
+  const undo = await owner.sync(op('tasks', 'add', 'ra', { project: 'r1', title: 'A', deps: ['rb'] }), op('tasks', 'set', 'rc', { deps: ['ra'] }));
+  assert.equal(undo.status, 400);
+});
+
 test('a baseline keeps the plan as the server saw it', async () => {
   const was = await dates('a');
   assert.equal((await bea.sync(op('baselines', 'add', 'x1', { project: 'p1', name: 'No' }))).status, 403);
