@@ -232,6 +232,25 @@
   padding: 6px 8px 8px;
   border-top: 1px solid var(--border);
 }
+.side-brand {
+  display: flex;
+  align-items: center;
+  padding: 8px 8px 2px;
+  margin-top: 4px;
+  border-top: 1px solid var(--divider);
+  color: var(--text-3);
+}
+.side-brand .logo {
+  color: inherit;
+  opacity: 0.8;
+}
+.collapsed .side-brand {
+  justify-content: center;
+  padding: 8px 0 2px;
+}
+.collapsed .side-brand .logo > span {
+  display: none;
+}
 .collapsed .sitem {
   justify-content: center;
   padding: 0;

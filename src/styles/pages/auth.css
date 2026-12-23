@@ -8,6 +8,45 @@
   background: var(--bg);
   display: flex;
   flex-direction: column;
+  position: relative;
+  isolation: isolate;
+}
+.auth::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-color: var(--text);
+  opacity: 0.14;
+  -webkit-mask-image:
+    radial-gradient(ellipse 68% 58% at 50% 42%, transparent 32%, #000 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M11 10H14V13L13 14H10V11Z' fill='%23000'/%3E%3C/svg%3E");
+  -webkit-mask-size:
+    100% 100%,
+    24px 24px;
+  -webkit-mask-repeat: no-repeat, repeat;
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse 68% 58% at 50% 42%, transparent 32%, #000 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M11 10H14V13L13 14H10V11Z' fill='%23000'/%3E%3C/svg%3E");
+  mask-size:
+    100% 100%,
+    24px 24px;
+  mask-repeat: no-repeat, repeat;
+  mask-composite: intersect;
+}
+:root[data-theme='dark'] .auth::before {
+  opacity: 0.16;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .auth::before {
+    opacity: 0.16;
+  }
+}
+.auth > * {
+  position: relative;
+  z-index: 1;
 }
 .auth-top {
   display: flex;
@@ -92,8 +131,12 @@
 }
 .auth-foot {
   text-align: center;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: var(--fs-sm);
+}
+.auth-foot .logo {
+  color: inherit;
+  opacity: 0.72;
 }
 .strength {
   display: flex;
