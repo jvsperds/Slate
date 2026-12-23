@@ -45,12 +45,12 @@ export function pageProject() {
         viewOf(k);
         S.views[k].filters = JSON.parse(JSON.stringify(sv.filters));
       }
-      body = taskViewBody(sv.type, applyView(ts, viewOf(k)), k, p);
+      body = taskViewBody(sv.type, applyView(ts, viewOf(k), p), k, p);
     }
   } else if (tab === 'overview') body = projOverview(p);
   else if (tab === 'files') body = filesHtml(p.id);
   else if (tab === 'activity') body = projActivity(p);
-  else body = taskViewBody(tab, applyView(ts, viewOf(key)), key, p);
+  else body = taskViewBody(tab, applyView(ts, viewOf(key), p), key, p);
 
   return `<div class="page flush">
     <div class="proj-h">
@@ -97,7 +97,7 @@ export function taskViewBody(type, ts, key, p) {
   if (type === 'list')
     return (
       viewToolbar(key, { right: addBtn }) +
-      `<div class="list-wrap">${noTasks ? emptyAll : !ts.length ? emptyFilter : listHtml(groupTasks(ts, v.group), key, { project: p.id })}</div>`
+      `<div class="list-wrap">${noTasks ? emptyAll : !ts.length ? emptyFilter : listHtml(groupTasks(ts, v.group, p), key, { project: p.id })}</div>`
     );
   if (type === 'table') return viewToolbar(key, { cols: true, right: addBtn }) + (noTasks ? emptyAll : tableHtml(ts, key, p));
   if (type === 'calendar') return viewToolbar(key, { group: false, right: addBtn }) + calendarHtml(ts, { key, project: p.id, events: true });

@@ -104,6 +104,13 @@ To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put t
 - Passwords are hashed with scrypt. Session tokens, API keys, links and recovery codes are stored only as hashes. The
   two-factor setup key has to be stored as it is, so keep the database and its backups private.
 
+### Board columns
+
+Each project starts with five columns, one per status. Change them from the project's menu → Board columns: rename, reorder,
+add and delete. Every column belongs to a status, so several columns can share one (Testing and QA are both In Progress).
+Filters and reports across projects, the API's `status` and GitHub keep using the status. Tasks in a deleted column move to
+another one with the same status, or to the nearest open one.
+
 ### Notifications and calendar
 
 - **Follow a task** with the bell to hear about its comments and status changes.
@@ -254,7 +261,7 @@ src/
   pages/                one module per route
   views/                project views: board, table, calendar, timeline, files, overview
   overlays/             task drawer, modals, popovers, context menu, command palette
-  features/             teams, labels, subtasks, archive (rendering)
+  features/             teams, labels, columns, subtasks, archive (rendering)
   actions/              user actions, event wiring, keyboard shortcuts, drag and drop
 ```
 

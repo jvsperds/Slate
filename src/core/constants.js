@@ -7,6 +7,33 @@ export const STATUSES = [
   { id: 'done', name: 'Done' },
 ];
 export const ST = Object.fromEntries(STATUSES.map(s => [s.id, s]));
+
+/* Board columns. A project can have its own, each tied to a status; without them it has one per status.
+   The status stays what filters, reports, the API and GitHub work with. */
+const STD_COLS = STATUSES.map(s => ({ ...s, status: s.id }));
+export const colsOf = p => (p?.columns?.length ? p.columns : STD_COLS);
+/* The column a task is in: its own while that exists and matches its status, else the first one with its status.
+   An open status with no column falls back to the nearest open one before it, else the first. */
+export function colOf(p, t) {
+  const cols = colsOf(p);
+  const rank = s => STATUSES.findIndex(x => x.id === s);
+  const open = cols.filter(c => c.status !== 'done');
+  return (
+    cols.find(c => c.id === t.col && c.status === t.status) ||
+    cols.find(c => c.status === t.status) ||
+    open.filter(c => rank(c.status) < rank(t.status)).sort((a, b) => rank(b.status) - rank(a.status))[0] ||
+    open[0]
+  );
+}
+/* What is wrong with a list of columns, or nothing. */
+export function columnsError(cols) {
+  const names = cols.map(c => c.name.trim().toLowerCase());
+  if (names.some(n => !n)) return 'Give every column a name';
+  if (new Set(names).size < names.length) return 'Two columns have the same name';
+  if (new Set(cols.map(c => c.id)).size < cols.length) return 'Two columns have the same id';
+  if (cols.length && !(cols.some(c => c.status === 'done') && cols.some(c => c.status !== 'done')))
+    return 'Keep at least one column for open tasks and one for Done';
+}
 export const PRIOS = [
   { id: 'urgent', name: 'Urgent', w: 4 },
   { id: 'high', name: 'High', w: 3 },

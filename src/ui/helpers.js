@@ -3,7 +3,7 @@ import { TODAY, diffD, esc, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { mdHtml } from '../core/markdown.js';
 import { PR, PSTAT, ST } from '../core/constants.js';
-import { D, label, mem, pColor } from '../core/store.js';
+import { D, colOfTask, label, mem, pColor } from '../core/store.js';
 
 export function av(id, cls = '', tip = true) {
   const m = mem(id);
@@ -42,7 +42,11 @@ export function prIcon(p, s = 14) {
   const bar = (x, h, on) => `<rect x="${x}" y="${12 - h}" width="2.6" height="${h}" rx="1" fill="${on ? 'var(--text-2)' : 'var(--border-strong)'}"/>`;
   return `<svg width="${s}" height="${s}" viewBox="0 0 14 14" aria-hidden="true" style="flex-shrink:0">${bar(1.8, 4.5, w >= 1)}${bar(5.7, 7.5, w >= 2)}${bar(9.6, 10.5, w >= 3)}</svg>`;
 }
-export const stPill = st => `${stIcon(st)}<span>${ST[st].name}</span>`;
+export const stPill = (st, name = ST[st].name) => `${stIcon(st)}<span class="trunc">${esc(name)}</span>`;
+export function colPill(t) {
+  const c = colOfTask(t);
+  return stPill(c.status, c.name);
+}
 export const prPill = p => `${prIcon(p)}<span>${PR[p || 'none'].name}</span>`;
 export const labelDot = l => `<span class="pdot" style="--c:var(--${l.color})"></span>`;
 export function lbl(id) {

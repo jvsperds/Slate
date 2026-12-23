@@ -32,6 +32,7 @@ export function timelineHtml(ts, key, p) {
   const groups = groupTasks(
     ts.filter(t => t.due),
     g === 'project' && p ? 'status' : g,
+    p,
   ).filter(G => G.tasks.length);
   const rows = [];
   const ms = p

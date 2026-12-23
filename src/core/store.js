@@ -1,6 +1,6 @@
 /* ---------- store ---------- */
 import { TODAY, diffD, iso, parse } from './utils.js';
-import { PCOLORS } from './constants.js';
+import { PCOLORS, colOf } from './constants.js';
 
 export { save } from './sync.js';
 
@@ -75,6 +75,15 @@ export const proj = id => D().projects.find(p => p.id === id);
 export const task = id => D().tasks.find(t => t.id === id);
 export const label = id => D().labels.find(l => l.id === id);
 export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
+export const colOfTask = t => colOf(proj(t.project), t);
+/* What choosing a column sets on a task. In a project without its own columns, the status says it all. */
+export const colPatch = (p, c) => (p?.columns.length ? { status: c.status, col: c.id } : { status: c.status });
+export function projectFromKey(key) {
+  if (!key) return null;
+  if (key.startsWith('p:')) return key.slice(2);
+  if (key.startsWith('sv:')) return D().savedViews.find(v => v.id === key.slice(3))?.project;
+  return null;
+}
 export const visibleProjects = () =>
   D()
     .projOrder.map(proj)

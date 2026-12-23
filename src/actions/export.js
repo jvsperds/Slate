@@ -4,7 +4,7 @@
 import { iso, plainText } from '../core/utils.js';
 import { toCsv } from '../core/csv.js';
 import { PR, ST } from '../core/constants.js';
-import { D, S, allTasks, label, mem, minsOf, proj, task } from '../core/store.js';
+import { D, S, allTasks, colOfTask, label, mem, minsOf, proj, task } from '../core/store.js';
 import { toast } from '../ui/toast.js';
 import { render } from '../shell/render.js';
 import { applyView, viewOf } from '../shell/view-engine.js';
@@ -16,6 +16,7 @@ const COLS = [
   ['Title', t => t.title],
   ['Project', t => proj(t.project).name],
   ['Status', t => ST[t.status].name],
+  ['Column', t => colOfTask(t).name],
   ['Priority', t => PR[t.priority].name],
   ['Assignee', t => mem(t.assignee)?.name],
   ['Start date', t => t.start],

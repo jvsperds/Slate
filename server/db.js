@@ -93,10 +93,29 @@ const MIGRATIONS = [
   ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE ws ADD COLUMN github TEXT;
   `,
+  // Board columns per project.
+  `
+  ALTER TABLE projects ADD COLUMN columns TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN col TEXT;
+  `,
 ];
 const BACKUPS = 7;
 
-const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings', 'recovery', 'redirects', 'prs']);
+const JSON_COLS = new Set([
+  'members',
+  'perms',
+  'milestones',
+  'labels',
+  'subtasks',
+  'deps',
+  're',
+  'filters',
+  'settings',
+  'recovery',
+  'redirects',
+  'prs',
+  'columns',
+]);
 const BOOL_COLS = new Set(['archived', 'read', 'readonly']);
 const decode = row => {
   if (!row) return null;

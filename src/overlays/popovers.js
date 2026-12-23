@@ -1,8 +1,8 @@
 /* ---------------- POPOVERS ---------------- */
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { EMOJIS, PRIOS, PSTAT, STATUSES } from '../core/constants.js';
-import { D, S, allTasks, canSee, me, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
+import { EMOJIS, PRIOS, PSTAT, colsOf } from '../core/constants.js';
+import { D, S, allTasks, canSee, colOfTask, me, mem, pColor, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 import { av, avStack, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { FIELDS, viewOf } from '../shell/view-engine.js';
@@ -66,6 +66,11 @@ export function closePop() {
 export function tgt(p) {
   return p.id === '__form' ? S.ui.form : task(p.id);
 }
+/* The project all selected tasks are in, if it is only one. */
+export function selProject() {
+  const ids = new Set([...S.ui.sel].map(id => task(id)?.project));
+  return ids.size === 1 ? proj([...ids][0]) : null;
+}
 export function popList(items, opt = {}) {
   const q = (S.ui.pop.q || '').toLowerCase();
   const list = items.filter(it => !q || it.name.toLowerCase().includes(q));
@@ -116,7 +121,9 @@ export function popHtml(p) {
       break;
     }
     case 'status':
-      inner = popList(STATUSES.map((s, i) => ({ id: s.id, name: s.name, html: stIcon(s.id), on: t?.status === s.id, kbd: i + 1 })));
+      inner = popList(
+        colsOf(proj(t?.project)).map((c, i) => ({ id: c.id, name: c.name, html: stIcon(c.status), on: t && colOfTask(t).id === c.id, kbd: i < 9 && i + 1 })),
+      );
       break;
     case 'priority':
       inner = popList(PRIOS.map(x => ({ id: x.id, name: x.name, html: prIcon(x.id), on: t?.priority === x.id })));
@@ -305,7 +312,7 @@ export function popHtml(p) {
       inner =
         `<div class="mh">${FIELDS[f.f].name} ${f.op === 'not' ? 'is not' : 'is'}</div>` +
         FIELDS[f.f]
-          .opts()
+          .opts(proj(projectFromKey(p.key)))
           .map(
             o =>
               `<label class="mi" style="cursor:pointer"><input type="checkbox" class="check" data-a="fToggleVal" data-key="${p.key}" data-i="${p.i}" data-v="${o.id}" ${f.v.includes(o.id) ? 'checked' : ''}>${o.html || ''}${esc(o.name)}</label>`,
@@ -349,7 +356,9 @@ export function popHtml(p) {
       inner = ctxMenu(p);
       break;
     case 'bulk-status':
-      inner = STATUSES.map(s => `<button class="mi" data-a="bulkSet" data-f="status" data-v="${s.id}">${stIcon(s.id)}${s.name}</button>`).join('');
+      inner = colsOf(selProject())
+        .map(c => `<button class="mi" data-a="bulkSet" data-f="status" data-v="${c.id}">${stIcon(c.status)}${esc(c.name)}</button>`)
+        .join('');
       break;
     case 'bulk-priority':
       inner = PRIOS.map(s => `<button class="mi" data-a="bulkSet" data-f="priority" data-v="${s.id}">${prIcon(s.id)}${s.name}</button>`).join('');
@@ -368,7 +377,7 @@ export function filterBuilder(p) {
   const rows = v.filters
     .map((f, i) => {
       const F = FIELDS[f.f];
-      const opts = F.opts();
+      const opts = F.opts(proj(projectFromKey(p.key)));
       const names = f.v.map(id => opts.find(o => o.id === id)?.name || id);
       const open = p.edit === i;
       return `<div class="frow"><span class="conj">${i ? 'and' : 'Where'}</span>

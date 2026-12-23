@@ -2,7 +2,7 @@
 import { esc, fmtDate, iso } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { S, isOver, mem, pColor, proj, task } from '../core/store.js';
-import { av, dueHtml, empty, lbl, prPill, stIcon, stPill } from '../ui/helpers.js';
+import { av, colPill, dueHtml, empty, lbl, prPill, stIcon } from '../ui/helpers.js';
 import { groupTasks, viewOf } from '../shell/view-engine.js';
 
 export const TCOLS = [
@@ -26,7 +26,7 @@ export function tcell(t, c) {
         ? `<td class="sticky editing"><input id="edit-cell" data-blur="commitCell" data-key-enter="commitCell" data-id="${t.id}" data-f="title" value="${esc(t.title)}" aria-label="Title"></td>`
         : `<td class="sticky cellbtn" data-a="openTask" data-id="${t.id}" data-dbl="editCell" data-f="title" title="Double-click to rename"><span class="row" style="gap:8px">${stIcon(t.status, 13)}<span class="trunc" style="font-weight:450">${esc(t.title)}</span><span class="mono faint" style="font-size:11px;margin-left:auto">${t.key}</span></span></td>`;
     case 'status':
-      return `<td class="cellbtn" data-a="pop" data-pop="status" data-id="${t.id}"><span class="row" style="gap:6px">${stPill(t.status)}</span></td>`;
+      return `<td class="cellbtn" data-a="pop" data-pop="status" data-id="${t.id}"><span class="row" style="gap:6px">${colPill(t)}</span></td>`;
     case 'priority':
       return `<td class="cellbtn" data-a="pop" data-pop="priority" data-id="${t.id}"><span class="row" style="gap:6px">${prPill(t.priority)}</span></td>`;
     case 'assignee':
@@ -57,7 +57,7 @@ export function tableHtml(ts, key, p) {
   }
   const cols = TCOLS.filter(c => c[0] === 'title' || !v.hidden.includes(c[0]));
   const w = c => v.colW[c[0]] || c[2];
-  const groups = groupTasks(ts, v.group);
+  const groups = groupTasks(ts, v.group, p);
   const totalW = cols.reduce((a, c) => a + w(c), 0);
   if (!ts.length)
     return empty(

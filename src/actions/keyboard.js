@@ -1,10 +1,10 @@
 /* ---------- keyboard ---------- */
 import { $, $$ } from '../core/utils.js';
-import { STATUSES } from '../core/constants.js';
-import { S } from '../core/store.js';
+import { colsOf } from '../core/constants.js';
+import { S, proj } from '../core/store.js';
 import { go, render } from '../shell/render.js';
 import { closeModal } from '../overlays/modals.js';
-import { closePop } from '../overlays/popovers.js';
+import { closePop, tgt } from '../overlays/popovers.js';
 import { A, KEY } from './actions.js';
 
 export let gPending = 0;
@@ -180,8 +180,9 @@ document.addEventListener('keydown', e => {
   if (typing || mod || e.altKey) return;
   if (S.ui.auth) return;
   // number keys inside status popover
-  if (S.ui.pop?.type === 'status' && /^[1-5]$/.test(e.key)) {
-    A.popPick({ dataset: { v: STATUSES[+e.key - 1].id } });
+  if (S.ui.pop?.type === 'status' && /^[1-9]$/.test(e.key)) {
+    const c = colsOf(proj(tgt(S.ui.pop).project))[+e.key - 1];
+    if (c) A.popPick({ dataset: { v: c.id } });
     return;
   }
   const k = e.key;

@@ -1,12 +1,12 @@
 /* ---------- filter engine ---------- */
 import { DAY, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { PR, PRIOS, STATUSES } from '../core/constants.js';
-import { D, S, canSee, isOver, mem, pColor, proj, visibleProjects } from '../core/store.js';
+import { PR, PRIOS, colOf, colsOf } from '../core/constants.js';
+import { D, S, canSee, colPatch, isOver, mem, pColor, proj, projectFromKey, visibleProjects } from '../core/store.js';
 import { av, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 
 export const FIELDS = {
-  status: { name: 'Status', icon: 'circle-dot', opts: () => STATUSES.map(s => ({ id: s.id, name: s.name, html: stIcon(s.id) })) },
+  status: { name: 'Status', icon: 'circle-dot', opts: p => colsOf(p).map(c => ({ id: c.id, name: c.name, html: stIcon(c.status) })) },
   assignee: {
     name: 'Assignee',
     icon: 'user',
@@ -68,10 +68,12 @@ export function viewOf(key) {
     };
   return S.views[key];
 }
-export function matchF(t, f) {
+/* In a project (`p`) the status of a task is its board column; across projects it is one of the five statuses. */
+export function matchF(t, f, p) {
   if (!f.v || !f.v.length) return true;
   let hit;
-  if (f.f === 'labels') hit = f.v.some(v => t.labels.includes(v));
+  if (f.f === 'status') hit = f.v.includes(colOf(p, t).id);
+  else if (f.f === 'labels') hit = f.v.some(v => t.labels.includes(v));
   else if (f.f === 'assignee') hit = f.v.includes(t.assignee || 'none');
   else if (f.f === 'due') {
     hit = f.v.some(v => {
@@ -86,15 +88,15 @@ export function matchF(t, f) {
   } else hit = f.v.includes(t[f.f]);
   return f.op === 'not' ? !hit : hit;
 }
-export function applyView(ts, v) {
-  let out = ts.filter(t => v.filters.every(f => matchF(t, f)));
+export function applyView(ts, v, p) {
+  let out = ts.filter(t => v.filters.every(f => matchF(t, f, p)));
   if (v.q) {
     const q = v.q.toLowerCase();
     out = out.filter(t => t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q));
   }
-  return sortTasks(out, v.sort);
+  return sortTasks(out, v.sort, p);
 }
-export function sortTasks(ts, s) {
+export function sortTasks(ts, s, p) {
   const d = s.dir || 1;
   const a = [...ts];
   const key =
@@ -104,7 +106,7 @@ export function sortTasks(ts, s) {
       due: t => t.due || '9999',
       start: t => t.start || '9999',
       priority: t => -PR[t.priority || 'none'].w,
-      status: t => STATUSES.findIndex(x => x.id === t.status),
+      status: t => colsOf(p).indexOf(colOf(p, t)),
       assignee: t => mem(t.assignee)?.name || 'zzz',
       created: t => -t.created,
       updated: t => -t.updated,
@@ -112,15 +114,15 @@ export function sortTasks(ts, s) {
       project: t => proj(t.project)?.name,
     }[s.f] || (t => t.order);
   return a.sort((x, y) => {
-    const p = key(x),
-      q = key(y);
-    return (p > q ? 1 : p < q ? -1 : 0) * d;
+    const a = key(x),
+      b = key(y);
+    return (a > b ? 1 : a < b ? -1 : 0) * d;
   });
 }
-export function groupTasks(ts, g) {
+export function groupTasks(ts, g, p) {
   if (g === 'none') return [{ key: 'all', name: 'All tasks', html: '', tasks: ts }];
   let groups;
-  if (g === 'status') groups = STATUSES.map(s => ({ key: s.id, name: s.name, html: stIcon(s.id), set: { status: s.id } }));
+  if (g === 'status') groups = colsOf(p).map(c => ({ key: c.id, name: c.name, html: stIcon(c.status), set: colPatch(p, c) }));
   else if (g === 'priority') groups = PRIOS.map(p => ({ key: p.id, name: p.name, html: prIcon(p.id), set: { priority: p.id } }));
   else if (g === 'assignee')
     groups = [
@@ -141,6 +143,7 @@ export function groupTasks(ts, g) {
     ].map(x => ({ ...x, html: ic('calendar', 14) }));
   groups.forEach(G => {
     G.tasks = ts.filter(t => {
+      if (g === 'status') return colOf(p, t).id === G.key;
       if (g === 'assignee') return (t.assignee || 'none') === G.key;
       if (g === 'due') return matchF(t, { f: 'due', op: 'is', v: [G.key] });
       return t[g] === G.key;
@@ -154,7 +157,7 @@ export function filterChips(key) {
   const chips = v.filters
     .map((f, i) => {
       const F = FIELDS[f.f];
-      const opts = F.opts();
+      const opts = F.opts(proj(projectFromKey(key)));
       const names = f.v.map(id => opts.find(o => o.id === id)?.name || id);
       const val = names.length ? (names.length > 2 ? `${names.length} selected` : names.join(', ')) : 'any';
       return `${i ? '<span>and</span>' : ''}<span class="chip"><button data-a="pop" data-pop="fvals" data-key="${key}" data-i="${i}" style="display:inline-flex;gap:5px;align-items:center">${ic(F.icon, 12)}<b>${F.name}</b> ${f.op === 'not' ? 'is not' : 'is'} <span>${esc(val)}</span></button><button class="ibtn" data-a="rmFilter" data-key="${key}" data-i="${i}" aria-label="Remove filter">${ic('x', 12)}</button></span>`;

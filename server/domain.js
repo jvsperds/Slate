@@ -11,8 +11,10 @@ import {
   PSTAT,
   RECURS,
   STATUSES,
-  ST,
   TEAMS_SEED,
+  colOf,
+  colsOf,
+  columnsError,
   fmtMins,
   nextDue,
 } from '../src/core/constants.js';
@@ -78,11 +80,13 @@ const FIELDS = {
     milestones: list(shape({ name: str(200, 1), date }, ['name', 'date'])),
     archived: bool,
     archivedAt: nil(num),
+    columns: list(shape({ id, name: str(40, 1), status: oneOf(STATUSES.map(s => s.id)) }, ['id', 'name', 'status']), 30),
   },
   tasks: {
     project: id,
     title: str(500, 1),
     status: oneOf(STATUSES.map(s => s.id)),
+    col: nil(id),
     assignee: nil(id),
     priority: oneOf(PRIOS.map(p => p.id)),
     start: nil(date),
@@ -147,11 +151,13 @@ export const DEFAULTS = {
     access: 'workspace',
     desc: '',
     milestones: [],
+    columns: [],
     archived: false,
     archivedAt: null,
   },
   tasks: {
     status: 'todo',
+    col: null,
     assignee: null,
     priority: 'none',
     start: null,
@@ -398,6 +404,9 @@ export function createDomain(db, onNotifs = () => {}) {
   }
 
   function setTask(cx, old, set) {
+    const was = colOf(db.row('projects', old.project), old);
+    const p = db.row('projects', set.project || old.project);
+    if (p && (set.status || set.project)) set.status = colOf(p, { ...old, ...set }).status;
     const ch = changes(old, set);
     if (ch.project) {
       need(cx.u, ch.project, EDIT);
@@ -417,10 +426,11 @@ export function createDomain(db, onNotifs = () => {}) {
         cx.touch('files', f.id);
       }
 
+    const now = colOf(p, t);
+    const moved = ch.status || (!ch.project && was.id !== now.id);
     if (ch.status === 'done') cx.log('completed', t);
-    else if (ch.status) cx.log('moved', t, null, `from ${ST[old.status].name} to ${ST[ch.status].name}`);
-    if (ch.status)
-      for (const m of new Set([t.assignee, ...followers(t)])) cx.notify(m, 'status', ch.status === 'done' ? 'completed' : `moved to ${ST[ch.status].name}`, t);
+    else if (moved) cx.log('moved', t, null, `from ${was.name} to ${now.name}`);
+    if (moved) for (const m of new Set([t.assignee, ...followers(t)])) cx.notify(m, 'status', ch.status === 'done' ? 'completed' : `moved to ${now.name}`, t);
     if ('assignee' in ch) {
       cx.log('assigned', t, null, ch.assignee ? `to ${memberName(ch.assignee)}` : '(unassigned)');
       cx.notify(ch.assignee, 'assign', 'assigned you', t, t.due ? `Due ${t.due}` : '');
@@ -573,6 +583,8 @@ export function createDomain(db, onNotifs = () => {}) {
           return { key, lead, perms, members: [...new Set([u.id, lead, ...(set.members || [])])] };
         },
       );
+      const problem = r.set?.columns && columnsError(r.set.columns);
+      if (problem) throw new HttpError(400, problem);
       if (r.kind === 'added') {
         checkPeople(...r.row.members);
         cx.log('created project', null, o.id);
@@ -583,9 +595,19 @@ export function createDomain(db, onNotifs = () => {}) {
         delete ch.key; // task keys are built from it
         need(u, o.id, ['members', 'perms', 'access', 'archived', 'lead'].some(k => k in ch) ? FULL : EDIT);
         checkPeople(ch.lead, ...(ch.members || []).filter(m => !p.members.includes(m)));
+        if (ch.columns?.some(c => (colsOf(p).find(x => x.id === c.id) || c).status !== c.status))
+          throw new HttpError(400, 'The status of a column cannot change. Add another column instead');
         if (ch.lead) ch.members = [...new Set([...(ch.members || p.members), ch.lead])];
         db.update('projects', o.id, ch);
         cx.touch('projects', o.id);
+        // Tasks whose status no longer has a column take the status of the column they are now in.
+        if (ch.columns)
+          for (const t of db.all('SELECT id, status, col FROM tasks WHERE project = ? AND deleted IS NULL', o.id)) {
+            const { status } = colOf(ch, t);
+            if (status === t.status) continue;
+            db.update('tasks', t.id, { status, updated: cx.now });
+            cx.touch('tasks', t.id);
+          }
         if (ch.status) cx.log('changed status of project', null, o.id, 'to ' + PSTAT[ch.status].name);
       }
       setFav(cx, o, 'projects');
@@ -616,7 +638,10 @@ export function createDomain(db, onNotifs = () => {}) {
           if (prev) need(u, prev.project, EDIT);
           if (set.project) need(u, set.project, EDIT);
           useLabels(set);
-          if (!prev) checkTask(set);
+          if (!prev) {
+            checkTask(set);
+            set.status = colOf(live('projects', set.project), set).status;
+          }
         },
         set => ({
           key: takeKey(need(u, set.project, EDIT).id),
