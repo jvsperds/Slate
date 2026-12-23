@@ -106,9 +106,20 @@ export function progressOf(pid) {
   if (!ts.length) return 0;
   return Math.round((ts.filter(t => t.status === 'done').length / ts.length) * 100);
 }
+/* The tasks that are "Part of" this one. Archived ones count only if they were finished.
+   shortcut: looks through every task for each parent shown; index by parent if big workspaces get slow. */
+export const childrenOf = t =>
+  D().tasks.filter(x => x.rels.length && (!x.archived || x.status === 'done') && x.rels.some(r => r.type === 'part' && r.task === t.id));
+/* What a task is made of, checklist and child tasks together. */
+export function stepsOf(t) {
+  const all = [...t.subtasks.map(s => s.done), ...childrenOf(t).map(x => x.status === 'done')];
+  const done = all.filter(Boolean).length;
+  return { done, total: all.length, pct: all.length ? Math.round((done / all.length) * 100) : 0 };
+}
 export function taskProg(t) {
   if (t.status === 'done') return 100;
-  if (t.subtasks.length) return Math.round((t.subtasks.filter(s => s.done).length / t.subtasks.length) * 100);
+  const steps = stepsOf(t);
+  if (steps.total) return steps.pct;
   return { backlog: 0, todo: 5, progress: 45, review: 80 }[t.status] || 0;
 }
 
