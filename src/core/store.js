@@ -85,6 +85,8 @@ export const canSee = p => !!p;
 export const tasksOf = pid => D().tasks.filter(t => t.project === pid && !t.archived);
 export const allTasks = () => D().tasks.filter(t => !t.archived && canSee(proj(t.project)));
 export const isOver = t => t.due && t.status !== 'done' && diffD(parse(t.due), TODAY) < 0;
+export const timesOf = tid => D().times.filter(e => e.task === tid);
+export const minsOf = tid => timesOf(tid).reduce((n, e) => n + e.mins, 0);
 export const commentsOf = tid => D().comments.filter(c => c.task === tid);
 export function progressOf(pid) {
   const ts = tasksOf(pid);

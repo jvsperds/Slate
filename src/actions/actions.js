@@ -2,7 +2,7 @@
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, plainText, uid } from '../core/utils.js';
-import { PR, PSTAT, nextDue } from '../core/constants.js';
+import { PR, PSTAT, fmtMins, nextDue, parseMins } from '../core/constants.js';
 import { D, S, allTasks, canSee, commentsOf, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { api, flush, load, poll, restore, signOut, snapshot, startPolling, upload } from '../core/sync.js';
 import { fileType, fsize } from '../ui/helpers.js';
@@ -143,7 +143,7 @@ A.go = el => {
   if (el.dataset.tab) p.tab = el.dataset.tab;
   else if (r === 'project') p.tab = S.prefs.defaultTab || 'board';
   if (el.dataset.sec) p.sec = el.dataset.sec;
-  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = null;
+  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = null;
   S.ui.palette = null;
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
@@ -453,7 +453,7 @@ export function deleteTasks(ids) {
   const set = new Set(ids);
   D().tasks = D().tasks.filter(t => !set.has(t.id));
   D().tasks.forEach(t => (t.deps = t.deps.filter(d => !set.has(d))));
-  D().comments = D().comments.filter(c => !set.has(c.task));
+  for (const c of ['comments', 'times']) D()[c] = D()[c].filter(x => !set.has(x.task));
   D().files.forEach(f => set.has(f.task) && (f.task = null)); // files stay in the project
   if (set.has(S.ui.drawer)) S.ui.drawer = null;
   ids.forEach(i => S.ui.sel.delete(i));
@@ -727,6 +727,26 @@ KEY.addSub = el => {
 A.expandRow = el => {
   S.ui.openTasks[el.dataset.id] = !S.ui.openTasks[el.dataset.id];
   render();
+};
+
+/* time */
+A.logTime = () => {
+  const el = $('#tm-dur');
+  const mins = parseMins(el.value);
+  if (!mins || mins > 10000) {
+    toast('Enter a time such as 1h 30m, 45m or 1:30', { kind: 'err' });
+    return el.focus();
+  }
+  const date = $('#tm-date').value || iso(TODAY);
+  mutate(() => D().times.push({ id: uid('e'), task: el.dataset.id, by: D().me, at: Date.now(), date, mins, note: $('#tm-note').value.trim() }));
+  toast(`Logged ${fmtMins(mins)}`);
+};
+A.delTime = el => {
+  const snap = snapshot();
+  mutate(() => {
+    D().times = D().times.filter(e => e.id !== el.dataset.id);
+  });
+  toast('Time entry deleted', { action: 'Undo', onAction: () => restore(snap) });
 };
 
 /* attachments */
@@ -1928,6 +1948,32 @@ A.revokeKey = el => {
       }),
   });
 };
+/* import from Kaneo */
+async function runImport(apply) {
+  const k = S.ui.kaneo;
+  const result = await api('POST', '/api/import/kaneo', { url: k.url, key: k.key, map: k.map, apply, tz: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  if (S.ui.kaneo !== k) return; // they left the page
+  k.result = { ...result, applied: apply };
+  k.cols = [...new Set([...k.cols, ...result.unmatched])];
+  if (apply) k.key = '';
+  render();
+}
+A.kaneoPreview = () => {
+  S.ui.kaneo = { map: {}, cols: [], ...S.ui.kaneo, url: $('#kn-url').value.trim(), key: $('#kn-key').value.trim() };
+  busy('kn-preview', () => runImport(false));
+};
+IN.kaneoMap = el => {
+  const k = S.ui.kaneo;
+  if (el.value) k.map[k.cols[el.dataset.i]] = el.value;
+  else delete k.map[k.cols[el.dataset.i]];
+};
+A.kaneoImport = () =>
+  busy('kn-import', async () => {
+    await runImport(true);
+    await poll();
+    render();
+  });
+
 /* two-factor sign-in */
 A.totpStart = () =>
   busy('tf-start', async () => {

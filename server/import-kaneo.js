@@ -138,6 +138,7 @@ export async function importKaneo({ db, url, key, apply = false, workspace, map 
   const made = { projects: 0, tasks: 0, labels: 0, comments: 0 };
   const kept = { projects: 0, tasks: 0, comments: 0 };
   const notes = new Map();
+  const unmatched = new Set();
   const note = (text, what) => notes.set(text, [...(notes.get(text) || []), what].filter(Boolean));
   const cut = (v, max, what) => {
     if (v.length <= max) return v;
@@ -239,11 +240,9 @@ export async function importKaneo({ db, url, key, apply = false, workspace, map 
             if (archived) note('Archived tasks do not say which column they were in; they become Done and archived', label);
             if (!status) {
               status = 'todo';
+              unmatched.add(col?.name || t.status);
               labels.push(labelFor(col?.name || t.status, 'gray', col?.columnId || t.status));
-              note(
-                `Column “${col?.name || t.status}” has no match: its tasks go to To Do with a label of that name. Choose another with --map "${col?.name || t.status}=review"`,
-                label,
-              );
+              note(`Column “${col?.name || t.status}” has no match: its tasks go to To Do with a label of that name`, label);
             }
             const assignee = people.get(t.userId) || null;
             const due = date(t.dueDate);
@@ -341,7 +340,7 @@ export async function importKaneo({ db, url, key, apply = false, workspace, map 
   } catch (e) {
     if (e !== undo) throw e;
   }
-  return { made, kept, notes };
+  return { made, kept, notes, unmatched: [...unmatched] };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
@@ -354,12 +353,21 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
     if (!fs.existsSync(path.join(DATA_DIR, 'slate.db'))) throw new Error(`No Slate database in ${path.resolve(DATA_DIR)}. Start Slate once, or set DATA_DIR`);
     const map = Object.fromEntries((o.map || []).map(m => [m.slice(0, m.lastIndexOf('=')), m.slice(m.lastIndexOf('=') + 1)]));
     const db = openDb(path.resolve(DATA_DIR));
-    const { made, kept, notes } = await importKaneo({ db, url: KANEO_URL, key: KANEO_API_KEY, apply: o.apply, workspace: o.workspace, map, tz: o.tz });
+    const { made, kept, notes, unmatched } = await importKaneo({
+      db,
+      url: KANEO_URL,
+      key: KANEO_API_KEY,
+      apply: o.apply,
+      workspace: o.workspace,
+      map,
+      tz: o.tz,
+    });
     db.close();
     const list = x => Object.entries(x).map(([k, n]) => `${n} ${k}`).join(', '); // prettier-ignore
     console.log(`${o.apply ? 'Imported' : 'Would import'}: ${list(made)}\nAlready here: ${list(kept)}`);
     for (const [text, items] of notes)
       console.log(`\n${text} (${items.length}):\n  ${items.slice(0, 10).join('\n  ')}${items.length > 10 ? `\n  and ${items.length - 10} more` : ''}`);
+    if (unmatched.length) console.log(`\nTo send a column somewhere else, add for example: --map "${unmatched[0]}=review"`);
     if (!o.apply) console.log('\nNothing was saved. Run it again with --apply to import.');
   } catch (e) {
     console.error(e.message);

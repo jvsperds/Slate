@@ -89,7 +89,10 @@ describe('accounts', { concurrency: true }, () => {
 
     const again = (await eve.call('POST', '/api/totp/new', {})).body.secret;
     await eve.call('POST', '/api/totp', { secret: again, code: totp(again, Math.floor(Date.now() / 30000)), password: PW });
-    for (let i = 0; i < 10; i++) assert.equal((await off({ password: PW, code: 'x' })).status, 400);
+    for (let i = 0; i < 2; i++) {
+      const five = await Promise.all(Array.from({ length: 5 }, () => off({ password: PW, code: 'x' })));
+      assert.deepEqual(five.map(x => x.status), [400, 400, 400, 400, 400]); // prettier-ignore
+    }
     assert.equal((await off({ password: PW, code: totp(again, Math.floor(Date.now() / 30000) + 1) })).status, 429, 'even with a good code');
   });
 });

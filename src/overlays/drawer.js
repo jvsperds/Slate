@@ -1,10 +1,11 @@
 /* =====================================================================
    OVERLAYS: drawer, modals, popovers, context menus, command palette
    ===================================================================== */
-import { MOD, TODAY, ago, diffD, esc, fmtDate, parse, relDate } from '../core/utils.js';
+import { MOD, TODAY, ago, diffD, esc, fmtDate, iso, parse, relDate } from '../core/utils.js';
 import { descHtml } from '../core/markdown.js';
 import { ic } from '../core/icons.js';
-import { D, S, commentsOf, isOver, mem, pColor, proj, task } from '../core/store.js';
+import { fmtMins } from '../core/constants.js';
+import { D, S, commentsOf, isOver, mem, minsOf, pColor, proj, task, timesOf } from '../core/store.js';
 import { FT, av, filePrev, fileType, fmtComment, lbl, progBar } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 import { cellAssignee, cellDue, cellPrio, cellProject, cellStatus } from '../components/task-list.js';
@@ -100,6 +101,16 @@ export function drawerHtml(t) {
       <div class="dsec"><div class="dsec-h"><h3>Attachments</h3><span class="cnt">${t.attachments.length}</span><div class="acts"><label class="btn btn-sm btn-ghost" style="cursor:pointer">${ic('upload', 13)}Upload<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label></div></div>
         ${ups.map(x => `<div class="upl" style="margin-bottom:6px"><span class="ftype" style="--c:${FT[fileType(x.name)].c}">${ic(FT[fileType(x.name)].i, 14)}</span><div class="grow"><div class="row"><span class="trunc">${esc(x.name)}</span><span class="sp"></span><span class="faint num" id="upct-${x.id}" style="font-size:11px">${x.pct}%</span></div><div class="prog" style="margin-top:5px"><i id="upbar-${x.id}" style="--p:${x.pct / 100}"></i></div></div></div>`).join('')}
         ${t.attachments.length ? `<div class="att">${t.attachments.map(f => `<div class="attc" data-a="filePreview" data-tid="${t.id}" data-aid="${f.id}" role="button" tabindex="0">${filePrev(f)}<div class="fi"><div class="trunc" style="font-weight:500">${esc(f.name)}</div><div class="faint">${FT[f.type]?.n || 'File'} · ${f.size}</div></div><button class="ibtn ibtn-xs x" data-a="rmAttach" data-id="${t.id}" data-aid="${f.id}" aria-label="Remove attachment">${ic('x', 12)}</button></div>`).join('')}</div>` : !ups.length ? `<label class="dropzone" style="padding:12px" data-dropzone-task="${t.id}">${ic('paperclip', 15)}<span>Drop files or click to attach</span><input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label>` : ''}
+      </div>
+
+      <div class="dsec"><div class="dsec-h"><h3>Time</h3><span class="cnt num">${fmtMins(minsOf(t.id))}${t.estimate ? ` of ${esc(t.estimate)}` : ''}</span></div>
+        ${timesOf(t.id)
+          .map(
+            e =>
+              `<div class="subt">${av(e.by, 'sm')}<b class="num" style="font-weight:600;white-space:nowrap">${fmtMins(e.mins)}</b><span class="grow" style="min-width:0;overflow-wrap:anywhere">${esc(e.note)}</span><span class="faint" style="font-size:12px;white-space:nowrap">${fmtDate(e.date)}</span>${e.by === D().me ? `<button class="ibtn ibtn-xs" data-a="delTime" data-id="${e.id}" aria-label="Delete ${fmtMins(e.mins)} entry">${ic('trash-2', 12)}</button>` : ''}</div>`,
+          )
+          .join('')}
+        <form class="row" data-submit="logTime" style="gap:6px;flex-wrap:wrap;margin-top:4px"><input class="input" id="tm-dur" data-id="${t.id}" placeholder="1h 30m" aria-label="Time spent" style="width:86px"><input class="input grow" id="tm-note" placeholder="What did you do? (optional)" aria-label="Note" maxlength="500" style="min-width:140px"><input type="date" class="input" id="tm-date" value="${iso(TODAY)}" aria-label="Date" style="width:136px"><button class="btn btn-secondary" data-a="logTime">Log time</button></form>
       </div>
 
       <div class="dsec">

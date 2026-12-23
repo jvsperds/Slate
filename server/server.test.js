@@ -228,6 +228,36 @@ test('labels: old ones keep working, people add their own, admins manage them', 
   assert.deepEqual((await v1(ownerKey, 'GET', '/tasks/WS-1')).body.labels, ['Bug']);
 });
 
+test('time is logged as yourself, checked, and leaves with its task', async () => {
+  const mate = await join('Member', 'tim@example.com', 'Tim');
+  const add = (id, set) => op('times', 'add', id, { task: 'tt', date: '2026-01-05', mins: 90, ...set });
+  assert.equal(
+    (
+      await owner.sync(
+        op('projects', 'add', 'pt', { name: 'Timed' }),
+        op('tasks', 'add', 'tt', { project: 'pt', title: 'Timed' }),
+        add('e1', { by: 'someone' }),
+      )
+    ).status,
+    200,
+  );
+  const mine = (await owner.state()).times.find(e => e.id === 'e1');
+  assert.deepEqual([mine.by, mine.mins], [(await owner.state()).me, 90]);
+  for (const bad of [{ mins: 0 }, { mins: 1.5 }, { mins: '90' }, { mins: 10001 }, { date: 'soon' }])
+    assert.equal((await owner.sync(add('e2', bad))).status, 400);
+  assert.equal((await owner.sync(add('e2', { task: 'nope' }))).status, 404);
+  assert.equal((await mate.sync(op('times', 'set', 'e1', { mins: 5 }))).status, 403, 'not your entry');
+  assert.equal((await mate.sync(op('times', 'del', 'e1'))).status, 403);
+  const key = (await v1(ownerKey, 'GET', '/projects')).body.find(p => p.name === 'Timed').key + '-1';
+  const made = (await v1(ownerKey, 'POST', `/tasks/${key}/time`, { minutes: 30, note: 'Calls' })).body;
+  assert.deepEqual((await v1(ownerKey, 'GET', `/tasks/${key}`)).body.time.map(e => e.minutes).sort(), [30, 90]);
+  assert.equal((await v1(ownerKey, 'DELETE', `/time/${made.id}`)).status, 200);
+  await owner.sync(op('projects', 'set', 'pt', { access: 'private' }));
+  assert.ok(!(await mate.state()).times.some(e => e.id === 'e1'), 'a private project hides its time');
+  await owner.sync(op('tasks', 'del', 'tt'));
+  assert.ok(!(await owner.state()).times.some(e => e.id === 'e1'));
+});
+
 test('completing a repeating task schedules the next one', async () => {
   await owner.sync(op('tasks', 'add', 'tr', { project: 'p1', title: 'Report', due: '2027-01-31', start: '2027-01-29', recur: 'Monthly' }));
   await owner.sync(op('tasks', 'set', 'tr', { status: 'done' }));

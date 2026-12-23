@@ -3,6 +3,7 @@
    ===================================================================== */
 import { ago, dOff, esc, fmtDate } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
+import { STATUSES } from '../core/constants.js';
 import { D, S, me } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
 import { toast } from '../ui/toast.js';
@@ -29,6 +30,7 @@ export const SET_NAV = [
       ['labels', 'Labels', 'tag'],
       ['projects', 'Projects', 'folder-kanban'],
       ['permissions', 'Permissions', 'shield'],
+      ['import', 'Import', 'import'],
     ],
   ],
   [
@@ -71,7 +73,7 @@ export function pageSettings() {
     <nav class="set-nav" aria-label="Settings">${SET_NAV.map(
       ([g, items]) =>
         `<div class="gh">${g}</div>${items
-          .filter(([k]) => k !== 'signins' || admin)
+          .filter(([k]) => (k !== 'signins' || admin) && (k !== 'import' || me().role === 'Owner'))
           .map(
             ([k, n, i]) =>
               `<button class="sitem ${sec === k ? 'on' : ''}" data-a="go" data-r="settings" data-sec="${k}">${ic(i, 15)}<span>${n}</span></button>`,
@@ -210,6 +212,9 @@ export function settingsBody(sec, title) {
         `<div class="sblock"><h2>Archived projects</h2>${arch.length ? arch.map(p => `<div class="srow"><div class="row">${pIcon(p, '', 14)}<b style="font-weight:500">${esc(p.name)}</b></div><div class="row"><button class="btn btn-secondary btn-sm" data-a="restoreProject" data-id="${p.id}">Restore</button><button class="btn btn-danger-ghost btn-sm" data-a="delProject" data-id="${p.id}">Delete</button></div></div>`).join('') : `<p class="faint" style="padding:12px 0">No archived projects. Archived projects are hidden from the sidebar but keep all their tasks.</p>`}<div style="margin-top:12px"><button class="btn btn-secondary btn-sm" data-a="go" data-r="archive">${ic('archive', 13)}Open archive</button></div></div>`
       );
     }
+    case 'import':
+      if (me().role !== 'Owner') return page404();
+      return H('Copy projects, tasks, labels and comments from Kaneo. Nothing in Kaneo changes.') + importPane();
     case 'permissions':
       return H("What each role can do. Change a person's role on the Members page.") + `${permsTable()}`;
     case 'notifications':
@@ -354,6 +359,33 @@ export function settingsBody(sec, title) {
     }
   }
   return page404();
+}
+function importPane() {
+  const k = S.ui.kaneo || {};
+  const r = k.result;
+  const list = x => Object.entries(x).map(([n, c]) => `<b class="num">${c}</b> ${n}`).join(', '); // prettier-ignore
+  const form = `<form data-submit="kaneoPreview" class="col" style="gap:14px;max-width:440px">
+      <div class="field"><label class="label" for="kn-url">Kaneo address</label><input class="input" id="kn-url" value="${esc(k.url || '')}" placeholder="https://kaneo.example.com" inputmode="url"></div>
+      <div class="field"><label class="label" for="kn-key">Kaneo API key</label><input class="input" type="password" id="kn-key" value="${esc(k.key || '')}" autocomplete="off"><span class="hint">Used for this import only. Slate does not store it.</span></div>
+      <div><button class="btn ${r ? 'btn-secondary' : 'btn-primary'}" data-a="kaneoPreview" id="kn-preview">${r ? 'Preview again' : 'Preview'}</button></div></form>
+      <p class="muted" style="font-size:13px;margin-top:14px;max-width:520px">Invite people first: tasks are assigned by email address. Importing again adds only what is new and keeps your edits.</p>`;
+  if (!r) return form;
+  if (r.applied)
+    return `<div class="alert ok" role="status">${ic('circle-check', 15)}<span>Imported ${list(r.made)}. Each project is private to you and its people; change that under Share.</span></div><button class="btn btn-primary" data-a="go" data-r="projects" style="margin-top:14px">Open projects</button>`;
+  const any = Object.values(r.made).some(Boolean);
+  return `${form}<div class="sblock" role="status"><h2>Preview</h2><p style="font-size:13.5px">${any ? `Will add ${list(r.made)}.` : 'Nothing new to import.'} <span class="muted">Already here: ${list(r.kept)}.</span></p>
+    ${
+      k.cols.length
+        ? `<div class="col" style="gap:8px;margin:12px 0"><span class="label">Columns without a match</span>${k.cols
+            .map(
+              (c, i) =>
+                `<label class="row" style="gap:10px;font-size:13px"><span style="width:160px" class="trunc">${esc(c)}</span><select class="select" data-in="kaneoMap" data-i="${i}" style="width:220px"><option value="">To Do, with a label</option>${STATUSES.map(s => `<option value="${s.id}" ${k.map[c] === s.id ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>`,
+            )
+            .join('')}</div>`
+        : ''
+    }
+    ${r.notes.map(n => `<details style="font-size:13px;padding:7px 0;border-top:1px solid var(--divider)"><summary style="cursor:pointer">${esc(n.text)} <span class="faint num">(${n.n})</span></summary><div class="muted" style="padding:6px 0 0 16px">${n.items.map(esc).join('<br>')}${n.n > n.items.length ? `<br>and ${n.n - n.items.length} more` : ''}</div></details>`).join('')}
+    ${any ? '<button class="btn btn-primary" data-a="kaneoImport" id="kn-import" style="margin-top:16px">Import</button>' : ''}</div>`;
 }
 const SIGNIN = {
   ok: ['Signed in', 'green'],

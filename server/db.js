@@ -71,6 +71,13 @@ const MIGRATIONS = [
   CREATE INDEX signins_at ON signins(at);
   `,
   'ALTER TABLE comments ADD COLUMN edited INTEGER;',
+  `
+  CREATE TABLE times (
+    id TEXT PRIMARY KEY, task TEXT NOT NULL REFERENCES tasks(id), by TEXT NOT NULL REFERENCES members(id), at INTEGER NOT NULL,
+    date TEXT NOT NULL, mins INTEGER NOT NULL, note TEXT NOT NULL, deleted INTEGER
+  );
+  CREATE INDEX times_task ON times(task);
+  `,
 ];
 const BACKUPS = 7;
 
@@ -135,7 +142,7 @@ export function openDb(dataDir) {
     purge(before = Date.now() - 864e5) {
       db.tx(() => {
         const old = 'deleted < ?';
-        db.run(`DELETE FROM comments WHERE ${old} OR task IN (SELECT id FROM tasks WHERE ${old})`, before, before);
+        for (const c of ['comments', 'times']) db.run(`DELETE FROM ${c} WHERE ${old} OR task IN (SELECT id FROM tasks WHERE ${old})`, before, before);
         db.run(`DELETE FROM files WHERE ${old}`, before);
         db.run(`UPDATE files SET task = NULL WHERE task IN (SELECT id FROM tasks WHERE ${old})`, before);
         db.run(`DELETE FROM tasks WHERE ${old}`, before);
