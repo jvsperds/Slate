@@ -1,7 +1,7 @@
 /* ---------- TIMELINE ---------- */
 import { $, $$, MON, MONL, TODAY, addD, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, allTasks, pColor, phaseProgress, phaseStart, proj, stepsOf, task, taskProg, tasksOf } from '../core/store.js';
+import { S, allTasks, pColor, phaseProgress, phaseStart, proj, stepsOf, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
 import { av, empty, stIcon } from '../ui/helpers.js';
 import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { startOfWeek } from './calendar.js';
@@ -112,10 +112,30 @@ export function tlControls(p) {
       : ''
   }`;
 }
+/* From a month before the first date to a month after the last, in whole weeks, and always some time around today.
+   shortcut: stops 5 years from today, as every day is drawn; draw only the visible days if plans get longer. */
+export function timelineRange(dates) {
+  const at = dates.filter(Boolean).map(d => diffD(parse(d), TODAY));
+  const [before, after] = S.ui.tlZoom === 'week' ? [-21, 70] : [-56, 182];
+  const from = Math.max(
+    -1826,
+    at.reduce((a, n) => Math.min(a, n - 30), before),
+  );
+  const to = Math.min(
+    1826,
+    at.reduce((a, n) => Math.max(a, n + 30), after),
+  );
+  const rs = startOfWeek(addD(TODAY, from));
+  return { rs, nDays: Math.ceil((diffD(addD(TODAY, to), rs) + 1) / 7) * 7 };
+}
 export function timelineHtml(ts, key, p) {
   const dw = S.ui.tlZoom === 'week' ? 32 : 11;
-  const rs = startOfWeek(addD(TODAY, S.ui.tlZoom === 'week' ? -21 : -56));
-  const nDays = S.ui.tlZoom === 'week' ? 7 * 13 : 7 * 34;
+  // Every task counts, also those a filter hides, so filtering does not move the view.
+  const { rs, nDays } = timelineRange([
+    ...(p ? tasksOf(p.id) : allTasks()).flatMap(t => (t.due ? [barStart(t), t.due] : [])),
+    ...(p ? [p] : visibleProjects()).flatMap(q => [q.start, q.due, ...q.phases.flatMap(f => [f.start, f.end])]),
+    ...((p && shownBaseline(p.id)?.items) || []).flatMap(i => [i.start, i.due]),
+  ]);
   const X = ds => diffD(parse(ds), rs) * dw;
   const g = tlGroupOf(p);
   const groups = groupTasks(
@@ -241,17 +261,17 @@ export function tlAfter() {
   const r = $('#tl-right'),
     l = $('#tl-rows');
   if (!r || !l) return;
+  // Kept as the distance from today: the first day moves when the plan does.
+  const k = $('.tl').dataset.tlKey + S.ui.tlZoom;
+  const today = +$('.tl').dataset.tlToday;
+  S.ui.tlAt ||= {};
+  r.scrollLeft = today + (S.ui.tlAt[k] ?? -160);
   r.onscroll = () => {
     l.scrollTop = r.scrollTop;
+    S.ui.tlAt[k] = r.scrollLeft - today;
   };
   l.scrollTop = r.scrollTop;
   showLink();
-  const k = $('.tl').dataset.tlKey + S.ui.tlZoom;
-  S.ui.tlInit = S.ui.tlInit || {};
-  if (!S.ui.tlInit[k]) {
-    S.ui.tlInit[k] = 1;
-    r.scrollLeft = Math.max(0, +$('.tl').dataset.tlToday - 160);
-  }
 }
 export function pageWsTimeline() {
   const key = 'tl';

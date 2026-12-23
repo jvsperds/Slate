@@ -16,9 +16,9 @@ const vite = await createServer({
   ],
 });
 after(() => vite.close());
-const { barStart, dragDates, linkProblem, monthLabel, timelineHtml } = await vite.ssrLoadModule('/src/views/timeline.js');
+const { barStart, dragDates, linkProblem, monthLabel, timelineHtml, timelineRange } = await vite.ssrLoadModule('/src/views/timeline.js');
 const { S } = await vite.ssrLoadModule('/src/core/store.js');
-const { dOff } = await vite.ssrLoadModule('/src/core/utils.js');
+const { TODAY, addD, diffD, dOff } = await vite.ssrLoadModule('/src/core/utils.js');
 
 const task = (id, project, phase, more) => ({ id, title: id, project, phase, status: 'todo', assignee: null, start: dOff(0), due: dOff(2), deps: [], rels: [], subtasks: [], custom: {}, ...more }); // prettier-ignore
 const project = (id, phases) => ({ id, name: id.toUpperCase(), color: 'indigo', columns: [], fields: [], phases });
@@ -46,6 +46,23 @@ test('a phase is a bar from its start to its end, also without tasks', () => {
 test('across projects, phases with the same id stay apart', () => {
   S.ui.tlGroup = 'phase';
   assert.deepEqual(groups(timelineHtml(tasks, 'tl', null)), ['Beta · WEB', 'Store · APP', 'Launch · WEB', 'No phase']);
+});
+test('the timeline runs from a month before the first date to a month after the last', () => {
+  const span = dates => {
+    const { rs, nDays } = timelineRange(dates);
+    assert.equal(nDays % 7, 0);
+    return [rs, addD(rs, nDays - 1)].map(d => diffD(d, TODAY));
+  };
+  const near = (n, want, side) => assert.ok(side * (n - want) >= 0 && Math.abs(n - want) < 14, `${n} is not near ${want}`);
+  const [a, b] = span([dOff(-200), null, dOff(300)]);
+  near(a, -230, -1);
+  near(b, 330, 1);
+  const [c, d] = span([]);
+  near(c, -21, -1);
+  near(d, 70, 1);
+  const [e, f] = span(['0001-01-01', '9999-12-31']);
+  near(e, -1826, -1);
+  near(f, 1826, 1);
 });
 test('month labels shrink with the room they have', () => {
   const d = new Date(2026, 10, 1);
