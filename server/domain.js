@@ -1,6 +1,21 @@
 /* The only write path. The app, the REST API and MCP all call apply(), so validation, permissions,
    activity and notifications are decided here once. */
-import { EMOJIS, FILE_TYPES, LABEL_COLORS, PCOLORS, PERMS, PRIOS, PR, PSTAT, RECURS, STATUSES, ST, TEAMS_SEED, nextDue } from '../src/core/constants.js';
+import {
+  EMOJIS,
+  FILE_TYPES,
+  LABEL_COLORS,
+  PCOLORS,
+  PERMS,
+  PRIOS,
+  PR,
+  PSTAT,
+  RECURS,
+  STATUSES,
+  ST,
+  TEAMS_SEED,
+  fmtMins,
+  nextDue,
+} from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
 
 const VIEW = 0,
@@ -83,6 +98,7 @@ const FIELDS = {
     archivedAt: nil(num),
   },
   comments: { task: id, text: str(10000, 1), re: v => !!v && typeof v === 'object' && Object.values(v).every(list(id)) },
+  times: { task: id, date, mins: v => Number.isInteger(v) && v > 0 && v <= 10000, note: str(500) },
   files: { project: id, task: nil(id), name: str(255, 1), type: oneOf(FILE_TYPES), blob: id },
   savedViews: {
     project: id,
@@ -148,6 +164,7 @@ export const DEFAULTS = {
     archivedAt: null,
   },
   comments: { re: {} },
+  times: { note: '' },
   savedViews: { filters: [] },
 };
 const REQUIRED = {
@@ -156,11 +173,12 @@ const REQUIRED = {
   projects: ['name'],
   tasks: ['project', 'title'],
   comments: ['task', 'text'],
+  times: ['task', 'date', 'mins'],
   files: ['project', 'name', 'type', 'blob'],
   savedViews: ['project', 'name', 'type'],
 };
 /* Parents before children, so one batch can add a project and its tasks. */
-const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'files', 'savedViews', 'notifs'];
+const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'times', 'files', 'savedViews', 'notifs'];
 const PHASE = { add: 0, set: 1, del: 2 };
 
 export function clean(c, set) {
@@ -465,7 +483,8 @@ export function createDomain(db) {
       if (o.t === 'del') {
         if (!live('projects', o.id)) return;
         need(u, o.id, FULL);
-        for (const t of db.all('SELECT id FROM tasks WHERE project = ? AND deleted IS NULL', o.id)) softDelete(cx, 'comments', 'task = ?', t.id);
+        for (const t of db.all('SELECT id FROM tasks WHERE project = ? AND deleted IS NULL', o.id))
+          for (const c of ['comments', 'times']) softDelete(cx, c, 'task = ?', t.id);
         for (const c of ['tasks', 'files', 'savedViews']) softDelete(cx, c, 'project = ?', o.id);
         softDelete(cx, 'projects', 'id = ?', o.id);
         return;
@@ -514,7 +533,7 @@ export function createDomain(db) {
         const t = live('tasks', o.id);
         if (!t) return;
         need(u, t.project, EDIT);
-        softDelete(cx, 'comments', 'task = ?', t.id);
+        for (const c of ['comments', 'times']) softDelete(cx, c, 'task = ?', t.id);
         softDelete(cx, 'tasks', 'id = ?', t.id);
         for (const d of db.all('SELECT id, deps FROM tasks WHERE project = ? AND deleted IS NULL', t.project))
           if (d.deps.includes(t.id)) {
@@ -608,6 +627,37 @@ export function createDomain(db) {
         }
         db.update('comments', c.id, ch);
         cx.touch('comments', c.id);
+      }
+    },
+    times(cx, o) {
+      const { u } = cx;
+      if (o.t === 'del') {
+        const e = live('times', o.id);
+        if (!e) return;
+        need(u, db.row('tasks', e.task).project, e.by === u.id ? VIEW : FULL);
+        return softDelete(cx, 'times', 'id = ?', o.id);
+      }
+      const r = upsert(
+        cx,
+        o,
+        'times',
+        (prev, set) => {
+          const t = live('tasks', prev?.task || set.task);
+          if (!t) throw new HttpError(404, 'Task not found');
+          need(u, t.project, EDIT);
+          if (prev) for (const k of Object.keys(set)) set[k] = prev[k];
+        },
+        () => ({ by: u.id, at: cx.now }),
+      );
+      if (r.kind === 'added') cx.log('logged time on', db.row('tasks', r.row.task), null, fmtMins(r.row.mins));
+      if (r.kind === 'set') {
+        const ch = changes(r.old, r.set);
+        delete ch.task;
+        if (!Object.keys(ch).length) return;
+        need(u, db.row('tasks', r.old.task).project, EDIT);
+        if (r.old.by !== u.id) deny('You can only change your own time entries');
+        db.update('times', o.id, ch);
+        cx.touch('times', o.id);
       }
     },
     files(cx, o) {
@@ -756,6 +806,10 @@ export function createDomain(db) {
       comments: db
         .all('SELECT * FROM comments WHERE deleted IS NULL ORDER BY at')
         .filter(c => taskIds.has(c.task))
+        .map(drop),
+      times: db
+        .all('SELECT * FROM times WHERE deleted IS NULL ORDER BY date, at')
+        .filter(e => taskIds.has(e.task))
         .map(drop),
       files,
       savedViews: db

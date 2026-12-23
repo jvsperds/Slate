@@ -106,7 +106,10 @@ To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put t
 
 ### Import from Kaneo
 
-Create an API key in Kaneo, start Slate once so the owner account exists, then on the server:
+The owner can do this in Settings → Import: paste the address and an API key, check the preview, then import. If the request
+is cut off by a reverse proxy's time limit, the import still finishes. Run it again to check: it adds only what is missing.
+
+To do it from a terminal, create an API key in Kaneo, start Slate once so the owner account exists, then on the server:
 
 ```bash
 export KANEO_URL=https://kaneo.example.com KANEO_API_KEY=…
@@ -154,13 +157,15 @@ are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
 | `PATCH /projects/:project`   | `update_project` | Change a project. Only the fields you send change.                         |
 | `DELETE /projects/:project`  | `delete_project` | Delete a project with all its tasks, files and comments. Prefer archiving. |
 | `GET /tasks`                 | `list_tasks`     | Find tasks. Filters combine. Sorted by last update, newest first.          |
-| `GET /tasks/:task`           | `get_task`       | One task with its description, subtasks, attachments and comments.         |
+| `GET /tasks/:task`           | `get_task`       | One task with its description, subtasks, attachments, comments and time.   |
 | `POST /tasks`                | `create_task`    | Create a task.                                                             |
 | `PATCH /tasks/:task`         | `update_task`    | Change a task. Only the fields you send change; project moves it.          |
 | `DELETE /tasks/:task`        | `delete_task`    | Delete a task and its comments. Prefer archiving.                          |
 | `POST /tasks/:task/comments` | `add_comment`    | Comment on a task. Write @Full Name to notify someone.                     |
 | `PATCH /comments/:comment`   | `update_comment` | Change the text of a comment you wrote.                                    |
 | `DELETE /comments/:comment`  | `delete_comment` | Delete a comment.                                                          |
+| `POST /tasks/:task/time`     | `log_time`       | Log time you spent on a task.                                              |
+| `DELETE /time/:entry`        | `delete_time`    | Delete a time entry.                                                       |
 | `GET /activity`              | `list_activity`  | Recent changes, newest first.                                              |
 
 Paths start with `/api/v1`. `GET` options go in the query string, everything else in a JSON body. The MCP tool list

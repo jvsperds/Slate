@@ -135,8 +135,10 @@ export function createApi(domain, urlOf) {
       created: new Date(t.created).toISOString(),
       completed: t.completedAt ? new Date(t.completedAt).toISOString() : null,
       comments: cx.s.comments.filter(c => c.task === t.id).map(c => outComment(cx, c)),
+      time: cx.s.times.filter(e => e.task === t.id).map(e => outTime(cx, e)),
     };
   };
+  const outTime = (cx, e) => ({ id: e.id, by: person(cx, e.by), date: e.date, minutes: e.mins, note: e.note });
   const outComment = (cx, c) => ({ id: c.id, by: person(cx, c.by), at: new Date(c.at).toISOString(), text: c.text });
 
   const taskSet = (cx, a) => {
@@ -423,6 +425,41 @@ export function createApi(domain, urlOf) {
         if (!ctx(u).s.comments.some(c => c.id === a.comment)) throw new HttpError(404, 'Comment not found');
         save(u, 'comments', 'del', a.comment);
         return { deleted: a.comment };
+      },
+    },
+    {
+      name: 'log_time',
+      http: 'POST /tasks/:task/time',
+      desc: 'Log time you spent on a task.',
+      props: {
+        ...TASK_ID,
+        minutes: { type: 'integer', description: 'Minutes spent, 1 to 10000' },
+        date: D('Day it was spent, default today'),
+        note: S('What was done'),
+      },
+      required: ['task', 'minutes'],
+      run(u, a) {
+        const id = newId('e');
+        const date = a.date || new Date().toISOString().slice(0, 10);
+        save(u, 'times', 'add', id, { task: ctx(u).task(a.task).id, date, mins: a.minutes, note: a.note || '' });
+        const now = ctx(u);
+        return outTime(
+          now,
+          now.s.times.find(e => e.id === id),
+        );
+      },
+    },
+    {
+      name: 'delete_time',
+      http: 'DELETE /time/:entry',
+      desc: 'Delete a time entry.',
+      destroys: true,
+      props: { entry: S('Time entry id') },
+      required: ['entry'],
+      run(u, a) {
+        if (!ctx(u).s.times.some(e => e.id === a.entry)) throw new HttpError(404, 'Time entry not found');
+        save(u, 'times', 'del', a.entry);
+        return { deleted: a.entry };
       },
     },
     {

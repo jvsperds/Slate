@@ -5,6 +5,7 @@ import { openDb } from './db.js';
 import { HttpError, checkPassword, createAuth, hashPassword, limiter, newTotpSecret, secret, sha } from './auth.js';
 import { createDomain } from './domain.js';
 import { createApi } from './api.js';
+import { importKaneo } from './import-kaneo.js';
 
 const MB = 1024 * 1024;
 const MAX_FILE = 25 * MB;
@@ -66,6 +67,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   const setupCode = isSetUp() ? null : secret();
   const byIp = limiter(10, 15 * 6e4);
   const byEmail = limiter(100, 60 * 6e4);
+  let importing = false;
   const byCode = limiter(10, 60 * 6e4);
   const backup = () => {
     try {
@@ -181,6 +183,24 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       if (id === 'others') db.run('DELETE FROM sessions WHERE user = ? AND id <> ?', user.id, sid);
       else db.run('DELETE FROM sessions WHERE id = ? AND user = ?', id, user.id);
       return { ok: true };
+    },
+    /* Owner only: imported projects start private to the owner. The Kaneo key is used for this request and not stored.
+       shortcut: one long request, so a proxy that gives up after a minute hides the result of a big import; make it a job then. */
+    'POST /api/import/kaneo': async (req, { user }) => {
+      if (user.role !== 'Owner') throw new HttpError(403, 'Only the owner can import');
+      const { url, key, apply = false, map = {}, tz } = await readJson(req);
+      if (![url, key].every(x => typeof x === 'string' && x.trim())) throw new HttpError(400, 'Enter the address and an API key');
+      if (typeof apply !== 'boolean' || !map || typeof map !== 'object') throw new HttpError(400, 'Malformed import');
+      if (importing) throw new HttpError(409, 'An import is already running');
+      importing = true;
+      try {
+        const r = await importKaneo({ db, url, key: key.trim(), apply, map, tz });
+        return { ...r, notes: [...r.notes].map(([text, items]) => ({ text, n: items.length, items: items.slice(0, 10) })) };
+      } catch (e) {
+        throw new HttpError(400, e.message);
+      } finally {
+        importing = false;
+      }
     },
     'POST /api/invites': async (req, { user }) => {
       const b = await readJson(req);

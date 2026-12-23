@@ -7,6 +7,7 @@ import path from 'node:path';
 import { openDb } from './db.js';
 import { createDomain } from './domain.js';
 import { importKaneo, labelColor } from './import-kaneo.js';
+import { harness } from './harness.js';
 
 const task = (id, number, status, o = {}) => ({
   id,
@@ -154,4 +155,24 @@ test('columns can be mapped by name, and colours find their nearest match', asyn
   const r = await run({ map: { waiting: 'review' } });
   assert.ok(![...r.notes.keys()].some(n => n.includes('Waiting')));
   assert.deepEqual(['#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6', '#EC4899', '#64748B', 'pink', 'x'].map(labelColor), ['red', 'amber', 'green', 'blue', 'violet', 'rose', 'gray', 'rose', 'gray']); // prettier-ignore
+});
+
+test('the owner can import from a running app; nobody else can', async () => {
+  const h = harness();
+  await h.start();
+  try {
+    await h.setup();
+    const go = (who, o) => who.call('POST', '/api/import/kaneo', { url: `http://127.0.0.1:${kaneo.address().port}`, key: 'secret', ...o });
+    assert.equal((await go(await h.join('Admin', 'ada@example.com', 'Ada'))).status, 403);
+    assert.equal((await go(h.owner, { key: 'wrong' })).status, 400);
+    assert.equal((await go(h.owner, { url: 'not a url' })).status, 400);
+    const dry = (await go(h.owner)).body;
+    assert.deepEqual([dry.made.tasks, dry.unmatched], [6, ['Waiting']]);
+    assert.equal((await h.owner.state()).tasks.length, 0);
+    assert.equal((await go(h.owner, { apply: true, map: { Waiting: 'review' } })).status, 200);
+    const s = await h.owner.state();
+    assert.deepEqual([s.tasks.length, s.tasks.find(t => t.id === 'k_b').status], [6, 'review']);
+  } finally {
+    await h.end();
+  }
 });

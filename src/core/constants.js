@@ -63,6 +63,15 @@ export const TEAMS_SEED = [
 /* ---------- shared with the server ---------- */
 export const PERMS = ['Can view', 'Can comment', 'Can edit', 'Full access'];
 export const RECURS = ['Daily', 'Weekly', 'Every 2 weeks', 'Monthly'];
+/* Minutes in “1h 30m”, “90m”, “1.5h” or “1:30”; null when it is none of these. */
+export function parseMins(text) {
+  const v = text.trim().toLowerCase();
+  const clock = /^(\d{1,3}):([0-5]\d)$/.exec(v);
+  if (clock) return +clock[1] * 60 + +clock[2] || null;
+  const m = /^(?:(\d+(?:[.,]\d+)?)\s*h)?\s*(?:(\d+)\s*m)?$/.exec(v);
+  return (m && Math.round((m[1] || '0').replace(',', '.') * 60) + +(m[2] || 0)) || null;
+}
+export const fmtMins = n => [n >= 60 && `${Math.floor(n / 60)}h`, n % 60 && `${n % 60}m`].filter(Boolean).join(' ') || '0m';
 export const EMOJIS = ['👍', '🎉', '❤️', '👀', '🚀', '✅'];
 export const FILE_TYPES = ['fig', 'pdf', 'zip', 'img', 'sheet', 'doc', 'code', 'other'];
 /* Next due date (yyyy-mm-dd) of a repeating task. Monthly keeps the day, clamped to shorter months. */
