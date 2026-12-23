@@ -5,12 +5,17 @@ import { $$ } from '../core/utils.js';
 import { S } from '../core/store.js';
 import { render } from '../shell/render.js';
 import { A, BLUR, DBL, IN } from './actions.js';
+import { clickLink } from './links.js';
 
 document.addEventListener(
   'click',
   e => {
     if (S.ui.suppressClick) {
       e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (S.ui.linking && clickLink(e)) {
       e.stopPropagation();
       return;
     }

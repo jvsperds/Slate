@@ -16,7 +16,7 @@ const vite = await createServer({
   ],
 });
 after(() => vite.close());
-const { barStart, dragDates, monthLabel, timelineHtml } = await vite.ssrLoadModule('/src/views/timeline.js');
+const { barStart, dragDates, linkProblem, monthLabel, timelineHtml } = await vite.ssrLoadModule('/src/views/timeline.js');
 const { S } = await vite.ssrLoadModule('/src/core/store.js');
 const { dOff } = await vite.ssrLoadModule('/src/core/utils.js');
 
@@ -34,7 +34,7 @@ test('the timeline groups by milestone, by date, with the rest last', () => {
   const html = timelineHtml(tasks.slice(0, 3), 'p:web', web);
   assert.deepEqual(groups(html), ['Beta', 'Launch', 'No milestone']);
   // Rows: milestone lane, Beta, beta, Launch, launch, ... of 36px each; the line joins the middles of the two bars.
-  const [x1, y1, x2, y2] = html.match(/data-from="beta" data-to="launch" data-at="([^"]+)"/)[1].split(' ').map(Number); // prettier-ignore
+  const [x1, y1, x2, y2] = html.match(/data-from="beta" data-to="launch"[^>]* data-at="([^"]+)"/)[1].split(' ').map(Number); // prettier-ignore
   assert.deepEqual([y1, y2, x1 - x2], [2.5 * 36, 4.5 * 36, 3 * 32]);
   assert.match(html, new RegExp(`top:${4 * 36 + 7}px;width:96px" data-bar="launch"`));
 });
@@ -60,4 +60,12 @@ test('a task with only a due date stretches from either edge', () => {
   assert.deepEqual(dragDates(t, 'due', 2), { start: '2026-03-02', due: '2026-03-04' });
   assert.deepEqual(dragDates(t, 'start', -2), { start: '2026-02-28', due: '2026-03-02' });
   assert.deepEqual(dragDates(t, undefined, 1), { start: null, due: '2026-03-03' });
+});
+test('a task can block another unless they are linked, looped or in different projects', () => {
+  const [a, b, c, other] = [task('a', 'web'), task('b', 'web', null, { deps: ['a'] }), task('c', 'web', null, { deps: ['b'] }), task('other', 'app')];
+  S.data.tasks = [a, b, c, other];
+  assert.equal(linkProblem(a, c), '');
+  assert.match(linkProblem(a, b), /already blocks/);
+  assert.match(linkProblem(c, a), /block each other/, 'also through a task between them');
+  assert.match(linkProblem(a, other), /own project/);
 });

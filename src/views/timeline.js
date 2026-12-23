@@ -24,7 +24,8 @@ export function monthLabel(d, w) {
 }
 const depPath = (x1, y1, x2, y2) => {
   const mx = Math.max(x1 + 10, x2 - 10);
-  return `<path d="M${x1} ${y1} C ${mx} ${y1}, ${Math.min(x1 + 10, x2 - 10)} ${y2}, ${x2 - 1} ${y2}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-dasharray="${x2 < x1 ? '3 3' : ''}"/><path d="M${x2 - 6} ${y2 - 3.5} L${x2 - 1} ${y2} L${x2 - 6} ${y2 + 3.5}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const line = `M${x1} ${y1} C ${mx} ${y1}, ${Math.min(x1 + 10, x2 - 10)} ${y2}, ${x2 - 1} ${y2}`;
+  return `<path class="hit" d="${line}"/><path d="${line}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-dasharray="${x2 < x1 ? '3 3' : ''}"/><path d="M${x2 - 6} ${y2 - 3.5} L${x2 - 1} ${y2} L${x2 - 6} ${y2 + 3.5}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
 };
 /* Places a bar while it is dragged, with its label and its dependency lines. */
 export function placeBar(b, left, width) {
@@ -32,11 +33,48 @@ export function placeBar(b, left, width) {
   b.style.width = width + 'px';
   const lbl = b.nextElementSibling;
   if (lbl?.matches('.bar-lbl')) lbl.style.left = left + width + 8 + 'px';
-  for (const g of $$('.tl-deps g')) {
+  for (const g of $$('.tl-deps [data-at]')) {
     const [x1, y1, x2, y2] = g.dataset.at.split(' ').map(Number);
     const from = g.dataset.from === b.dataset.bar;
     if (from || g.dataset.to === b.dataset.bar) g.innerHTML = from ? depPath(left + width, y1, x2, y2) : depPath(x1, y1, left, y2);
   }
+}
+/* Why `from` cannot block `to`; empty if it can. */
+export function linkProblem(from, to) {
+  if (from.project !== to.project) return 'A task can only block tasks in its own project';
+  if (to.deps.includes(from.id)) return `“${from.title}” already blocks “${to.title}”`;
+  const next = [from.id];
+  const seen = new Set(next);
+  for (const i of next) {
+    if (i === to.id) return 'These tasks would block each other';
+    for (const d of task(i)?.deps || [])
+      if (!seen.has(d)) {
+        seen.add(d);
+        next.push(d);
+      }
+  }
+  return '';
+}
+/* Shows on the timeline which task is being linked, if any, and which ones it can block. */
+export function showLink() {
+  const tl = $('.tl');
+  if (!tl) return;
+  const from = S.ui.linking && $(`[data-bar="${CSS.escape(S.ui.linking)}"]`) && task(S.ui.linking);
+  if (!from) S.ui.linking = null;
+  tl.classList.toggle('linking', !!from);
+  for (const el of $$('.tl [data-id]')) {
+    el.classList.toggle('link-from', el.dataset.id === from?.id);
+    el.classList.toggle('no-link', !!from && el.dataset.id !== from.id && !!linkProblem(from, task(el.dataset.id)));
+  }
+  $('.tl-hint').textContent = from ? `“${from.title}” blocks… Click a task, or press Esc to cancel.` : '';
+  $('.tl-aim').innerHTML = '';
+}
+/* Draws the unfinished link from its task to the pointer. */
+export function aimLink(x, y) {
+  const b = $('.bar.link-from');
+  if (!b) return;
+  const grid = $('.tl-grid').getBoundingClientRect();
+  $('.tl-aim').innerHTML = depPath(b.offsetLeft + b.offsetWidth, b.offsetTop + b.offsetHeight / 2, x - grid.left, y - grid.top);
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -151,7 +189,7 @@ export function timelineHtml(ts, key, p) {
       const w = Math.max(dw, (diffD(parse(t.due), parse(s)) + 1) * dw);
       const c = g === 'status' || g === 'none' ? pColor(pp) : `var(--st-${t.status})`;
       const inside = w > 110;
-      return `<div class="tl-rowbg" style="top:${y}px"></div><div class="bar ${t.status === 'done' ? 'done' : ''}" style="--c:${c};left:${x}px;top:${y + 7}px;width:${w}px" data-bar="${t.id}" data-dw="${dw}" data-a="openTask" data-id="${t.id}" data-ctx="task" title="${esc(t.title)} · ${fmtDate(s)} → ${fmtDate(t.due)}${t.auto ? ' · scheduled automatically' : ''}"><span class="pf" style="--p:${taskProg(t)}%"></span>${inside ? `${av(t.assignee, 'sm', false)}<span class="trunc">${esc(t.title)}</span>` : ''}<i class="bar-h" data-edge="start"></i><i class="bar-h" data-edge="due"></i></div>${inside ? '' : `<div class="bar-lbl" style="left:${x + w + 8}px;top:${y + 10}px">${esc(t.title)}</div>`}${wasBar(t, y)}`;
+      return `<div class="tl-rowbg" style="top:${y}px"></div><div class="bar ${t.status === 'done' ? 'done' : ''}" style="--c:${c};left:${x}px;top:${y + 7}px;width:${w}px" data-bar="${t.id}" data-dw="${dw}" data-a="openTask" data-id="${t.id}" data-ctx="task" title="${esc(t.title)} · ${fmtDate(s)} → ${fmtDate(t.due)}${t.auto ? ' · scheduled automatically' : ''}"><span class="pf" style="--p:${taskProg(t)}%"></span>${inside ? `${av(t.assignee, 'sm', false)}<span class="trunc">${esc(t.title)}</span>` : ''}<i class="bar-h" data-edge="start"></i><i class="bar-h" data-edge="due"></i><i class="bar-dot" data-link title="Drag or click to block another task"></i></div>${inside ? '' : `<div class="bar-lbl" style="left:${x + w + 8}px;top:${y + 10}px">${esc(t.title)}</div>`}${wasBar(t, y)}`;
     })
     .join('');
   // dependency paths
@@ -165,7 +203,7 @@ export function timelineHtml(ts, key, p) {
           const y1 = rowY[d];
           const x2 = X(barStart(t));
           const y2 = rowY[t.id];
-          return `<g data-from="${d}" data-to="${t.id}" data-at="${x1} ${y1} ${x2} ${y2}">${depPath(x1, y1, x2, y2)}</g>`;
+          return `<g data-from="${d}" data-to="${t.id}" data-a="depMenu" data-ctx="dep" data-id="${t.id}" data-vid="${d}" tabindex="-1" data-at="${x1} ${y1} ${x2} ${y2}">${depPath(x1, y1, x2, y2)}</g>`;
         }),
     )
     .join('');
@@ -194,9 +232,10 @@ export function timelineHtml(ts, key, p) {
         ${weekend}${glines}
         <div class="tl-today" style="left:${todayX + dw / 2}px" title="Today"></div>
         ${bars}
-        <svg class="tl-deps" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${deps}</svg>
+        <svg class="tl-deps" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${deps}<g class="tl-aim"></g></svg>
       </div>
     </div>
+    <div class="tl-hint" role="status"></div>
   </div>`;
 }
 /* Milestone lane: one diamond per date (same-day milestones merge), and each label may only use
@@ -227,6 +266,7 @@ export function tlAfter() {
     l.scrollTop = r.scrollTop;
   };
   l.scrollTop = r.scrollTop;
+  showLink();
   const k = $('.tl').dataset.tlKey + S.ui.tlZoom;
   S.ui.tlInit = S.ui.tlInit || {};
   if (!S.ui.tlInit[k]) {
