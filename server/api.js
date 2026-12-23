@@ -61,6 +61,10 @@ const TASK_FIELDS = {
       'How this task relates to others; replaces the list. part means this task is part of the other one. Relations set on the other task are listed as related_from',
     items: { type: 'object', properties: { type: E(Object.keys(RELS), 'Kind of relation'), task: S('Task id or key') }, required: ['type', 'task'] },
   },
+  auto: {
+    type: 'boolean',
+    description: 'Schedule automatically: start on the first working day after the last blocker ends, keeping the length. Setting start turns it off',
+  },
   subtasks: {
     type: 'array',
     description: 'Replaces the whole list; keep the id of subtasks that stay',
@@ -195,6 +199,7 @@ export function createApi(domain, urlOf) {
       estimate: t.estimate,
       recur: t.recur,
       subtasks: t.subtasks,
+      auto: t.auto,
       blocked_by: t.deps.map(d => cx.s.tasks.find(x => x.id === d)?.key).filter(Boolean),
       blocks: cx.s.tasks.filter(x => x.deps.includes(t.id)).map(x => x.key),
       relations: t.rels.map(r => ({ type: r.type, task: cx.s.tasks.find(x => x.id === r.task)?.key })).filter(r => r.task),

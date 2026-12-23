@@ -5,7 +5,7 @@ import { newDay } from './utils.js';
 
 const POLL_MS = 5000;
 /* Computed by the server: never sent, always taken from it. */
-const SERVER_FIELDS = ['updated', 'completedAt', 'prevStatus', 'attachments', 'last', 'seq', 'private', 'prs'];
+const SERVER_FIELDS = ['updated', 'completedAt', 'prevStatus', 'attachments', 'last', 'seq', 'private', 'prs', 'used'];
 const USER_FIELDS = ['projOrder', 'recentSearches', 'notifPrefs'];
 
 let base = null; // the workspace as the server last confirmed it
@@ -38,7 +38,7 @@ function putUser(u) {
   for (const k of USER_FIELDS) S.data[k] = u[k];
 }
 function sortFeeds() {
-  for (const c of ['activity', 'files', 'notifs']) S.data[c].sort((a, b) => b.at - a.at);
+  for (const c of ['activity', 'files', 'baselines', 'notifs']) S.data[c].sort((a, b) => b.at - a.at);
   S.data.comments.sort((a, b) => a.at - b.at);
 }
 /* Brings local state up to `next` without losing edits that are not saved yet. */
@@ -152,8 +152,9 @@ function withRows(rows) {
   return next;
 }
 /* Applies the rows a write returned. */
-export function accept({ v, rows }) {
+export function accept({ v, used, rows }) {
   const next = withRows(rows);
+  next.ws = { ...next.ws, used };
   if (v === version + 1) version = v; // otherwise someone else wrote too; the next poll fetches it
   merge(next);
   refresh();
@@ -210,9 +211,9 @@ export function restore(snap) {
 }
 
 /* Uploads one file with progress, after saving anything it depends on. */
-export async function upload(file, { project, task, type }, onProgress) {
+export async function upload(file, { project, task, type, folder }, onProgress) {
   if (!(await flush())) throw new Error("You're offline");
-  const q = new URLSearchParams({ project, name: file.name, type, ...(task && { task }) });
+  const q = new URLSearchParams({ project, name: file.name, type, ...(task && { task }), ...(folder && { folder }) });
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('POST', '/api/files?' + q);

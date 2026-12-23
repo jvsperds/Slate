@@ -152,6 +152,9 @@ export function parseMins(text) {
 }
 export const fmtMins = n => [n >= 60 && `${Math.floor(n / 60)}h`, n % 60 && `${n % 60}m`].filter(Boolean).join(' ') || '0m';
 export const EMOJIS = ['👍', '🎉', '❤️', '👀', '🚀', '✅'];
+/* Storage limits are in megabytes. No file may be larger than this, whatever the workspace allows. */
+export const MAX_FILE = 2048;
+export const fmtMb = n => (n < 1024 ? `${n} MB` : `${+(n / 1024).toFixed(1)} GB`);
 export const FILE_TYPES = ['fig', 'pdf', 'zip', 'img', 'sheet', 'doc', 'code', 'other'];
 /* How one task relates to another, as stored on the first; `back` is how the other task shows it. */
 export const RELS = {
