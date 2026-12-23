@@ -8,6 +8,35 @@ Node.js with its built-in SQLite database. Neither has a runtime dependency.
 
 ![Slate home dashboard](docs/preview.png)
 
+## Walk through the workspace
+
+1. **Start at Home.** Use the left sidebar to move between personal work and workspace pages.
+   Collapse it for more room. On small screens, use the navigation menu and bottom navigation.
+2. **Plan your day.** Open My tasks for assigned work, Inbox for task notifications, and Favorites
+   for saved items. Search finds work across projects you can access.
+3. **Open Projects.** Choose a project, then switch its view without leaving the project.
+
+| Project view | Use it for                          |
+| ------------ | ----------------------------------- |
+| Overview     | Project context and progress        |
+| Board        | Move tasks between workflow columns |
+| List         | Scan tasks in compact rows          |
+| Table        | Compare task properties in columns  |
+| Calendar     | Plan work by date                   |
+| Timeline     | See work across a date range        |
+| Files        | Find project attachments            |
+
+4. **Open a task.** The task panel brings its description, properties, subtasks, attachments,
+   comments, and time entries together. Use the follow control to receive updates.
+5. **Coordinate the workspace.** Use Members and Teams for people, Activity for recent changes,
+   and the workspace Calendar and Timeline for planning across projects.
+6. **Configure integrations.** Settings contains account options, notifications, calendar feeds,
+   API keys and MCP. Administrative options depend on your role.
+
+Custom project columns and eight custom field types are implemented in
+[PR #42](https://github.com/jvsperds/slate/pull/42). They are pending merge into `main`;
+this guide does not assume they are included in the published `1.2.0` image.
+
 ## Run it
 
 Requires Node.js 22.13 or newer (`.nvmrc` pins 22).
@@ -35,29 +64,94 @@ passwords and API keys travel in the requests.
 
 ### Docker Compose
 
-Requires Docker with Compose v2. Node.js is not needed. From a clone of this repository:
+Requires Docker with Compose v2. The checked-in `compose.yaml` builds from source:
 
 ```bash
 docker compose up -d --build
-docker compose logs slate      # shows the one-time setup link
+docker compose logs slate
 ```
 
-Open the link to create the owner account. Slate is then at http://localhost:3000 and starts again with Docker.
+Open the one-time setup link from the logs to create the owner account.
+The default address is http://localhost:3000.
 
-Data is in the `slate-data` volume and survives rebuilds and `docker compose down`.
-**`docker compose down -v` deletes it.**
+#### Compose YAML conventions
 
-| To do this                 | Run                                                                         |
-| -------------------------- | --------------------------------------------------------------------------- |
-| Update                     | Back up, then `git pull` and `docker compose up -d --build`                 |
-| Stop, start                | `docker compose stop`, `docker compose start`                               |
-| Reset the owner's password | `docker compose exec slate node server/index.js reset-link you@example.com` |
+- Use `compose.yaml`, two spaces for indentation, and no tabs. Compose v2 does not need a top-level `version`.
+- `slate` is the service name. Use it in `logs`, `exec`, `stop`, and `start` commands.
+- Quote port mappings and string environment values, especially `'1'` for `TRUST_PROXY`.
+- A mapping such as `'127.0.0.1:8080:3000'` means host address, host port, then container port.
+  Keep the container port at `3000` unless you also change `PORT` inside the container.
+- The image sets `HOST=0.0.0.0` and `DATA_DIR=/data`. Keep these defaults in containers.
+  The host binding in `ports` controls access from outside Docker.
+- `slate-data:/data` stores the database and uploads in a named volume. Keep it across updates.
+  `docker compose down` preserves it; **`docker compose down -v` deletes it**.
 
-Settings are in `compose.yaml`; run `docker compose up -d` after a change:
+#### Environment configuration
 
-- **Another port:** change the first `3000` in `ports`, as in `'127.0.0.1:8080:3000'`, and `APP_URL` to match.
-- **Reverse proxy on the same machine:** set `APP_URL` to the public `https` address and add `TRUST_PROXY: '1'`.
-- **Other machines:** remove `127.0.0.1:` from `ports`, only behind HTTPS.
+The supplied file sets `APP_URL` directly. To configure it through a local `.env`, change its
+`ports` and `environment` entries to:
+
+```yaml
+ports:
+  - '${SLATE_BIND:-127.0.0.1}:${SLATE_PORT:-3000}:3000'
+environment:
+  APP_URL: '${APP_URL:-http://localhost:3000}'
+  TRUST_PROXY: '${TRUST_PROXY:-0}'
+```
+
+Create `.env` beside `compose.yaml`:
+
+```dotenv
+SLATE_BIND=127.0.0.1
+SLATE_PORT=8080
+APP_URL=http://localhost:8080
+TRUST_PROXY=0
+```
+
+Compose uses `.env` for YAML substitution. It does not pass every variable into the container:
+only the values referenced by `environment` (or an explicit `env_file`) go there.
+Shell variables override `.env` values. `.env` files are ignored by Git; keep credentials out of YAML.
+For a direct Node.js launch, set the process environment yourself; the server does not load `.env`.
+
+For HTTPS behind a trusted reverse proxy, set `APP_URL=https://slate.example.com` and `TRUST_PROXY=1`.
+The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto`. A proxy in another container cannot reach
+this service through its own localhost: put both services on a shared Docker network and route to
+`slate:3000`. Publish a host port only if your deployment needs it.
+
+After changes, run `docker compose config --quiet` to check the file, then `docker compose up -d`.
+Avoid sharing full `docker compose config` output if your configuration contains secrets.
+
+#### Use a published image
+
+A package exists at [GitHub Container Registry](https://github.com/users/jvsperds/packages/container/package/slate),
+with `1.2.0` and `latest` tags verified on December 23, 2026. It is currently **private** and does not
+have a repository association. You may need to open the package directly rather than the repository's Packages panel.
+The `main` branch has no GitHub Actions publishing workflow, so a source merge does not publish an image.
+
+To use the existing package, replace `build: .` with:
+
+```yaml
+image: ghcr.io/jvsperds/slate:1.2.0
+```
+
+Keep the remaining service settings and volume. Authenticate with a GitHub account that has package access;
+use a classic personal access token with `read:packages`, supplied through standard input:
+
+```bash
+printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
+docker compose pull
+docker compose up -d
+```
+
+Pin a version for predictable updates. `latest` can change, and the existing image is not evidence that
+unmerged features are available. Package visibility and repository association are managed in GitHub's package settings.
+
+| Operation                  | Command                                                                                |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| Update a source build      | Back up, then `git pull` and `docker compose up -d --build`                            |
+| Update an image            | Back up, select the desired tag, then `docker compose pull` and `docker compose up -d` |
+| Stop or start              | `docker compose stop` or `docker compose start`                                        |
+| Reset the owner's password | `docker compose exec slate node server/index.js reset-link you@example.com`            |
 
 Back up while it runs:
 
