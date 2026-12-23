@@ -6,6 +6,7 @@ import { mutate, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
 import { applyPatch, updateTask } from './actions.js';
+import { barStart, dragDates, placeBar } from '../views/timeline.js';
 import { handleFiles } from '../features/uploads.js';
 
 export let DRAG = null;
@@ -204,7 +205,7 @@ document.addEventListener('drop', e => {
   }
 });
 
-/* timeline bar drag + table column resize (pointer events) */
+/* timeline bar drag and resize + table column resize (pointer events) */
 document.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
   const rz = e.target.closest?.('[data-rsz]');
@@ -245,32 +246,45 @@ document.addEventListener('pointerdown', e => {
   const x0 = e.clientX;
   const l0 = parseFloat(b.style.left);
   const dw = +b.dataset.dw;
+  const edge = e.target.closest('[data-edge]')?.dataset.edge;
+  const { start, due } = task(b.dataset.bar);
+  const daysAt = ev => Math.round((ev.clientX - x0) / dw);
   let moved = false;
   const mv = ev => {
-    const dx = ev.clientX - x0;
-    if (Math.abs(dx) > 4) {
+    if (ev.pointerId !== e.pointerId) return;
+    if (!moved && Math.abs(ev.clientX - x0) > 4) {
       moved = true;
       b.classList.add('dragging');
+      if (edge) b.classList.add('resizing');
+      b.setPointerCapture(e.pointerId); // keeps the cursor while the pointer is off the bar
     }
-    if (moved) b.style.left = l0 + Math.round(dx / dw) * dw + 'px';
+    if (!moved) return;
+    const to = dragDates({ start, due }, edge, daysAt(ev));
+    const s = parse(barStart(to));
+    placeBar(b, l0 + diffD(s, parse(barStart({ start, due }))) * dw, (diffD(parse(to.due), s) + 1) * dw);
   };
   const up = ev => {
+    if (ev.pointerId !== e.pointerId) return;
     removeEventListener('pointermove', mv);
     removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
     if (!moved) return;
     S.ui.suppressClick = true;
     setTimeout(() => {
       S.ui.suppressClick = false;
     }, 60);
-    const days = Math.round((ev.clientX - x0) / dw);
+    const days = daysAt(ev);
     const t = task(b.dataset.bar);
-    if (!days) {
+    const to = t?.due && dragDates(t, edge, days);
+    if (ev.type === 'pointercancel' || !to || !days || (edge && to.due === t.due && to.start === barStart(t))) {
       render();
       return;
     }
-    updateTask(t.id, { due: iso(addD(parse(t.due), days)), start: t.start ? iso(addD(parse(t.start), days)) : null });
-    toast(`Moved “${t.title}” ${Math.abs(days)} day${Math.abs(days) > 1 ? 's' : ''} ${days > 0 ? 'later' : 'earlier'}`, { ms: 2200 });
+    updateTask(t.id, to);
+    if (edge) toast(`“${t.title}” now runs ${fmtDate(to.start)} → ${fmtDate(to.due)}`, { ms: 2200 });
+    else toast(`Moved “${t.title}” ${Math.abs(days)} day${Math.abs(days) > 1 ? 's' : ''} ${days > 0 ? 'later' : 'earlier'}`, { ms: 2200 });
   };
   addEventListener('pointermove', mv);
   addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
 });

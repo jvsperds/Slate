@@ -224,7 +224,9 @@ copied `files` folder back too if the current one is lost.
 
 - **Scheduling: Automatic** on a task starts it on the first working day (Monday to Friday) after its last blocker ends and
   keeps its length in working days. It moves again, later or earlier, when a blocker does. Auto-schedule on the timeline
-  turns this on for every open task that has a blocker. Picking a start date or dragging the bar turns it off for that task.
+  turns this on for every open task that has a blocker. Picking a start date, or dragging the bar
+  or its left edge, turns it off for that task.
+- **Timeline bars** move when you drag them, and get longer or shorter when you drag the left edge (start) or the right edge (due).
 - **Baselines** save the title, status, assignee and dates of every task in a project. Choose one on the timeline to see the
   old dates under the bars and a list of what changed. A project can have 20.
 
