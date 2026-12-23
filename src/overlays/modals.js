@@ -46,6 +46,16 @@ export function modalHtml(m) {
         'sm',
         `${H(m.title)}<form class="modal-b" data-submit="promptSubmit"><div class="field"><label class="label" for="prompt-in">${esc(m.label)}</label><input class="input" id="prompt-in" value="${esc(m.value || '')}" autofocus></div></form><div class="modal-f"><span class="sp"></span><button class="btn btn-secondary" data-a="closeModal">Cancel</button><button class="btn btn-primary" data-a="promptSubmit">${esc(m.ok || 'Save')}</button></div>`,
       );
+    case 'milestone': {
+      const e = S.ui.errors;
+      return wrap(
+        'sm',
+        `${H(m.old ? 'Edit milestone' : 'New milestone', esc(proj(m.pid)?.name))}<form class="modal-b" data-submit="saveMilestone">
+        <div class="field"><label class="label" for="ms-name">Name</label><input class="input ${e.msName ? 'is-error' : ''}" id="ms-name" data-in="msForm" data-f="name" maxlength="200" value="${esc(m.name)}" placeholder="e.g. Beta launch" autofocus>${e.msName ? `<span class="err" role="alert">${ic('circle-alert', 12)}${e.msName}</span>` : ''}</div>
+        <div class="field"><label class="label" for="ms-date">Date</label><input type="date" class="input ${e.msDate ? 'is-error' : ''}" id="ms-date" data-in="msForm" data-f="date" value="${m.date}">${e.msDate ? `<span class="err" role="alert">${ic('circle-alert', 12)}${e.msDate}</span>` : ''}</div>
+        </form><div class="modal-f">${m.old ? '<button class="btn btn-danger-ghost" data-a="delMilestone">Delete</button>' : ''}<span class="sp"></span><button class="btn btn-secondary" data-a="closeModal">Cancel</button><button class="btn btn-primary" data-a="saveMilestone">${m.old ? 'Save changes' : 'Add milestone'}</button></div>`,
+      );
+    }
     case 'shortcuts':
       return wrap('lg', shortcutsModal(H));
     case 'team':
@@ -285,11 +295,20 @@ export const SHORTCUTS = [
 export function shortcutsModal(H) {
   return `${H('Keyboard shortcuts')}<div class="modal-b" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px">${SHORTCUTS.map(([g, list]) => `<div><div class="eyebrow" style="margin-bottom:6px">${g}</div>${list.map(([n, k]) => `<div class="row" style="height:30px;font-size:13px;border-bottom:1px solid var(--divider)"><span class="grow">${n}</span>${k.map((x, i) => `${i && k[0] === 'G' ? '<span class="faint" style="font-size:11px">then</span>' : ''}<kbd>${x}</kbd>`).join('')}</div>`).join('')}</div>`).join('')}</div>`;
 }
+function shown(f) {
+  const src = `/api/files/${f.id}?inline`;
+  if (/\.(png|jpe?g|gif|webp|svg)$/i.test(f.name))
+    return `<img src="${src}" alt="${esc(f.name)}" style="display:block;width:100%;height:60vh;object-fit:contain;background:var(--sunken)">`;
+  // Phones often can't show a PDF inside a page, so there is always a way to open it.
+  if (/\.pdf$/i.test(f.name))
+    return `<iframe src="${src}" title="${esc(f.name)}" style="display:block;width:100%;height:60vh;border:0"></iframe><a class="link" href="${src}" target="_blank" rel="noopener" style="display:block;padding:8px 12px;font-size:12.5px">Open in a new tab</a>`;
+  return filePrev(f).replace('class="fprev"', 'class="fprev" style="aspect-ratio:16/9"');
+}
 export function filePreviewModal(m, H) {
   const f = m.file;
   const t = FT[f.type] || FT.other;
   return `${H(esc(f.name), `${t.n} · ${f.size} · Uploaded by ${esc(mem(f.by)?.name || 'you')} ${ago(f.at)}`)}
-  <div class="modal-b"><div style="border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden">${filePrev(f).replace('class="fprev"', 'class="fprev" style="aspect-ratio:16/9"')}</div>
+  <div class="modal-b"><div style="border:1px solid var(--border);border-radius:var(--r-lg);overflow:hidden;flex-shrink:0">${shown(f)}</div>
   ${m.tid ? `<div class="row faint" style="font-size:12.5px">${ic('link', 13)}Attached to <button class="link" data-a="openTask" data-id="${m.tid}">${esc(task(m.tid)?.title)}</button></div>` : ''}</div>
   <div class="modal-f"><button class="btn btn-secondary" data-a="copyLink" data-fid="${f.id}">${ic('link', 14)}Copy link</button><span class="sp"></span><a class="btn btn-secondary" href="/api/files/${f.id}" download>${ic('download', 14)}Download</a><button class="btn btn-primary" data-a="closeModal">Close</button></div>`;
 }

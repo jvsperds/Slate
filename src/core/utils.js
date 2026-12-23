@@ -32,6 +32,14 @@ const RICH = new Set([
   'CODE',
   'PRE',
   'A',
+  'HR',
+  'DEL',
+  'TABLE',
+  'THEAD',
+  'TBODY',
+  'TR',
+  'TH',
+  'TD',
 ]);
 export function safeHtml(html) {
   if (!html) return '';
@@ -51,6 +59,11 @@ export function safeHtml(html) {
     }
   }
   return body.innerHTML;
+}
+/* Text of a description, with its line breaks. */
+export function plainText(html) {
+  const lines = (html || '').replace(/<\/p>/gi, '\n\n').replace(/<br[^>]*>|<\/(li|h\d|div|ul|ol)>/gi, '\n');
+  return new DOMParser().parseFromString(lines, 'text/html').body.textContent.trim();
 }
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);

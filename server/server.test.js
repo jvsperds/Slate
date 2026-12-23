@@ -162,6 +162,33 @@ test('files: upload, download as attachment, access check, survive undo of a pro
   assert.equal(back.tasks.find(t => t.id === 't1').attachments.length, 1);
 });
 
+test('files: images and PDFs can be shown in the app, nothing else', async () => {
+  const put = async (name, type) =>
+    (await owner.call('POST', `/api/files?project=p1&type=${type}&name=${name}`, Buffer.from('x'))).body.rows.find(r => r.c === 'files').id;
+  const get = async (id, q = '?inline') => {
+    const { headers } = await owner.call('GET', `/api/files/${id}${q}`);
+    return [headers.get('content-disposition').split(';')[0], headers.get('content-type'), !!headers.get('content-security-policy')?.includes('sandbox')];
+  };
+  const svg = await put('a.SVG', 'img');
+  assert.deepEqual(await get(svg), ['inline', 'image/svg+xml', true]);
+  assert.deepEqual(await get(svg, ''), ['attachment', 'application/octet-stream', false]);
+  assert.deepEqual(await get(await put('a.pdf', 'pdf')), ['inline', 'application/pdf', false]);
+  assert.deepEqual(await get(await put('a.html', 'img')), ['attachment', 'application/octet-stream', false]);
+});
+
+test('comments can be edited by their author, and new mentions are told', async () => {
+  const c = (await v1(beaKey, 'POST', '/tasks/WS-1/comments', { text: 'one' })).body;
+  const mentions = async () => (await owner.state()).notifs.filter(n => n.type === 'mention').length;
+  const n = await mentions();
+  assert.equal((await v1(ownerKey, 'PATCH', `/comments/${c.id}`, { text: 'no' })).status, 403);
+  assert.equal((await v1(beaKey, 'PATCH', `/comments/${c.id}`, { text: 'hi @Olive Owner' })).body.text, 'hi @Olive Owner');
+  await bea.sync(op('comments', 'set', c.id, { text: 'hello @Olive Owner', edited: 1 }));
+  assert.equal(await mentions(), n + 1, 'once, not on every edit');
+  const row = (await owner.state()).comments.find(x => x.id === c.id);
+  assert.ok(row.text === 'hello @Olive Owner' && row.edited > 1);
+  await bea.sync(op('comments', 'del', c.id));
+});
+
 test('labels: old ones keep working, people add their own, admins manage them', async () => {
   assert.equal((await owner.state()).labels.length, 8);
   await owner.sync(op('tasks', 'set', 't1', { labels: ['bug'] }));
@@ -229,7 +256,10 @@ test('REST: task lifecycle by key', async () => {
   assert.equal((await v1(ownerKey, 'PATCH', `/tasks/${key}`, { nope: 1 })).status, 400);
   assert.equal((await v1(ownerKey, 'DELETE', `/tasks/${key}`)).status, 200);
   assert.equal((await v1(ownerKey, 'GET', `/tasks/${key}`)).status, 404);
-  assert.equal((await v1(ownerKey, 'POST', '/projects', { name: 'Web Store' })).body.key, 'WS2');
+  const store = await v1(ownerKey, 'POST', '/projects', { name: 'Web Store', milestones: [{ name: 'Beta', date: '2027-01-05' }] });
+  assert.deepEqual([store.body.key, store.body.milestones[0].name], ['WS2', 'Beta']);
+  await owner.sync(op('tasks', 'set', 't1', { desc: '<h4>Plan</h4><ul><li><b>Bold</b> <a href="https://e.com" target="_blank">x</a></li></ul>' }));
+  assert.equal((await v1(ownerKey, 'GET', '/tasks/WS-1')).body.description, '#### Plan\n- **Bold** [x](https://e.com)');
   assert.equal((await req('POST', '/api/keys', { name: 'x' }, { Authorization: `Bearer ${ownerKey}` })).status, 404, 'keys cannot mint keys');
 });
 

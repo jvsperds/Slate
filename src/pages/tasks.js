@@ -18,7 +18,7 @@ export function pageTasks() {
   ]
     .map(
       ([k, n, i]) =>
-        `<button class="${v.mode === k ? 'on' : ''}" data-a="setViewMode" data-key="${key}" data-v="${k}">${ic(i, 13)}<span class="hide-m">${n}</span></button>`,
+        `<button class="${v.mode === k ? 'on' : ''}" data-a="setViewMode" data-key="${key}" data-v="${k}" aria-label="${n}" aria-pressed="${v.mode === k}">${ic(i, 13)}<span class="hide-m">${n}</span></button>`,
     )
     .join('')}</div>`;
   let body;

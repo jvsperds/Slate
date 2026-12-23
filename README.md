@@ -131,7 +131,7 @@ here, so edits made in Slate stay. Task numbers, dates, priorities, labels and c
 
 - Invite people first. Tasks are assigned by matching email addresses.
 - Each project starts private to you and the people of its Kaneo workspace. Change that under Share.
-- Files, images, custom fields, time entries and “related” links are not imported. Descriptions are kept as plain text.
+- Files, images, custom fields, time entries and “related” links are not imported. Descriptions keep their Markdown.
 
 ## REST API
 
@@ -159,6 +159,7 @@ are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
 | `PATCH /tasks/:task`         | `update_task`    | Change a task. Only the fields you send change; project moves it.          |
 | `DELETE /tasks/:task`        | `delete_task`    | Delete a task and its comments. Prefer archiving.                          |
 | `POST /tasks/:task/comments` | `add_comment`    | Comment on a task. Write @Full Name to notify someone.                     |
+| `PATCH /comments/:comment`   | `update_comment` | Change the text of a comment you wrote.                                    |
 | `DELETE /comments/:comment`  | `delete_comment` | Delete a comment.                                                          |
 | `GET /activity`              | `list_activity`  | Recent changes, newest first.                                              |
 

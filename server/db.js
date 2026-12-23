@@ -70,6 +70,7 @@ const MIGRATIONS = [
   CREATE TABLE signins (id TEXT PRIMARY KEY, at INTEGER NOT NULL, email TEXT NOT NULL, result TEXT NOT NULL, dev TEXT NOT NULL, ip TEXT NOT NULL);
   CREATE INDEX signins_at ON signins(at);
   `,
+  'ALTER TABLE comments ADD COLUMN edited INTEGER;',
 ];
 const BACKUPS = 7;
 

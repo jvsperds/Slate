@@ -17,6 +17,11 @@ export const toHtml = text =>
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' };
 const toText = html =>
   html
+    .replace(/<(b|strong)>(.*?)<\/\1>/gis, '**$2**')
+    .replace(/<(i|em)>(.*?)<\/\1>/gis, '*$2*')
+    .replace(/<code>(.*?)<\/code>/gis, '`$1`')
+    .replace(/<a [^>]*?href="([^"]*)"[^>]*>(.*?)<\/a>/gis, '[$2]($1)')
+    .replace(/<h\d[^>]*>/gi, '#### ')
     .replace(/<li[^>]*>/gi, '- ')
     .replace(/<\/p>/gi, '\n\n')
     .replace(/<br[^>]*>|<\/(li|h\d|div|ul|ol)>/gi, '\n')
@@ -26,7 +31,7 @@ const toText = html =>
 
 const TASK_FIELDS = {
   title: S('Task title'),
-  description: S('Plain text description; blank lines separate paragraphs'),
+  description: S('Description, as text or Markdown'),
   status: E(
     STATUSES.map(s => s.id),
     'Workflow status',
@@ -56,6 +61,11 @@ const PROJECT_FIELDS = {
   start: nullable(D('Start date')),
   due: nullable(D('Target date')),
   access: E(['workspace', 'private'], 'private limits the project to its members'),
+  milestones: {
+    type: 'array',
+    description: 'Replaces the whole list',
+    items: { type: 'object', properties: { name: S('Name'), date: D('Date') }, required: ['name', 'date'] },
+  },
 };
 const LABEL_ID = { label: S('Label name or id') };
 const LABEL_FIELDS = { name: S('Label name, unique in the workspace'), color: E(LABEL_COLORS, 'Colour') };
@@ -376,7 +386,7 @@ export function createApi(domain, urlOf) {
       name: 'add_comment',
       http: 'POST /tasks/:task/comments',
       desc: 'Comment on a task. Write @Full Name to notify someone.',
-      props: { ...TASK_ID, text: S('Comment text') },
+      props: { ...TASK_ID, text: S('Comment text; Markdown works') },
       required: ['task', 'text'],
       run(u, a) {
         const id = newId('c');
@@ -386,6 +396,20 @@ export function createApi(domain, urlOf) {
           now,
           now.s.comments.find(c => c.id === id),
         );
+      },
+    },
+    {
+      name: 'update_comment',
+      http: 'PATCH /comments/:comment',
+      desc: 'Change the text of a comment you wrote.',
+      props: { comment: S('Comment id'), text: S('Comment text; Markdown works') },
+      required: ['comment', 'text'],
+      run(u, a) {
+        const find = cx => cx.s.comments.find(c => c.id === a.comment);
+        if (!find(ctx(u))) throw new HttpError(404, 'Comment not found');
+        save(u, 'comments', 'set', a.comment, { text: a.text });
+        const now = ctx(u);
+        return outComment(now, find(now));
       },
     },
     {

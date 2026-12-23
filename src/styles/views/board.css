@@ -215,6 +215,7 @@
   padding: 8px var(--gutter);
   border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
+  flex-shrink: 0; /* a wrapped second row must push the list down, not cover it */
   min-height: 44px;
 }
 .toolbar .btn-ghost {
