@@ -1,4 +1,4 @@
-/* OAuth 2.1 for MCP clients that can't send an API key, such as claude.ai connectors: dynamic client registration, an
+/* OAuth 2.1 for MCP clients that sign people in instead of using an API key: Claude, ChatGPT, Codex, Gemini. Dynamic client registration, an
    authorization code with PKCE, and refresh tokens. An access token is an API key that lasts an hour and only opens /mcp. */
 import crypto from 'node:crypto';
 import { HttpError, newId, secret, sha } from './auth.js';
@@ -56,6 +56,7 @@ export function createOauth(db) {
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
+      authorization_response_iss_parameter_supported: true,
     }),
     register(b) {
       const redirects = b.redirect_uris;
@@ -75,8 +76,8 @@ export function createOauth(db) {
       };
     },
     check,
-    /* The person's answer. Returns where to send the browser. */
-    answer(user, q, allow, readonly) {
+    /* The person's answer. Returns where to send the browser. `iss` proves which server answered (RFC 9207). */
+    answer(user, q, allow, readonly, site) {
       check(q);
       const to = new URL(q.redirect_uri);
       if (allow) {
@@ -85,6 +86,7 @@ export function createOauth(db) {
         codes.set(sha(code), { client: q.client_id, redirect: q.redirect_uri, challenge: q.code_challenge, user, readonly, expires: Date.now() + 5 * 6e4 });
         to.searchParams.set('code', code);
       } else to.searchParams.set('error', 'access_denied');
+      to.searchParams.set('iss', site);
       if (typeof q.state === 'string') to.searchParams.set('state', q.state);
       return to.href;
     },
@@ -102,6 +104,7 @@ export function createOauth(db) {
         if (!g || g.expires < Date.now() || g.client !== c.id || g.redirect !== f.redirect_uri || g.challenge !== proof)
           throw new OauthError('invalid_grant', 'The code is wrong, used or expired');
         if (db.row('members', g.user)?.status !== 'active') throw new OauthError('invalid_grant', 'This person has no access');
+        db.update('oauth_clients', c.id, { used: true });
         return tokens({ user: g.user, name: c.name, readonly: g.readonly, client: c.id });
       }
       if (f.grant_type === 'refresh_token') {

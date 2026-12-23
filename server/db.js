@@ -87,7 +87,7 @@ const MIGRATIONS = [
   `,
   // Apps connected with OAuth, and GitHub pull requests.
   `
-  CREATE TABLE oauth_clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, redirects TEXT NOT NULL, created INTEGER NOT NULL);
+  CREATE TABLE oauth_clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, redirects TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
   ALTER TABLE api_keys ADD COLUMN client TEXT;
   ALTER TABLE api_keys ADD COLUMN refresh TEXT;
   ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
@@ -174,9 +174,9 @@ export function openDb(dataDir) {
         db.run('DELETE FROM blobs WHERE id NOT IN (SELECT blob FROM files)');
         db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
         db.run('DELETE FROM tokens WHERE expires < ?', Date.now());
-        // Connected apps unused for 90 days, then registrations nobody uses.
+        // Access unused for 90 days, and registrations that never led to any. The rest stay: apps keep using theirs to reconnect.
         db.run('DELETE FROM api_keys WHERE client IS NOT NULL AND expires < ?', Date.now() - 90 * 864e5);
-        db.run('DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT client FROM api_keys WHERE client IS NOT NULL)', Date.now() - 30 * 864e5);
+        db.run('DELETE FROM oauth_clients WHERE used = 0 AND created < ?', Date.now() - 864e5);
         db.run('DELETE FROM signins WHERE at < ?', Date.now() - 90 * 864e5);
       });
     },

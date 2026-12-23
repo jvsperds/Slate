@@ -115,11 +115,13 @@ test('OAuth: register, consent, code with PKCE, MCP only, refresh, revoke', asyn
   ])
     assert.equal((await ask({ query: { ...query, ...bad }, allow: true })).status, 400);
   assert.equal((await ask({ query: { ...query, redirect_uri: 'http://127.0.0.1:5123/cb' } })).status, 200, 'any port on their own machine');
-  assert.equal(new URL((await ask({ allow: false })).body.to).searchParams.get('error'), 'access_denied');
+  const no = new URL((await ask({ allow: false })).body.to).searchParams;
+  assert.deepEqual([no.get('error'), no.get('iss')], ['access_denied', server.issuer]);
 
   const grant = async o => {
     const to = new URL((await ask({ allow: true, ...o })).body.to);
     assert.deepEqual([to.origin, to.searchParams.get('x'), to.searchParams.get('state')], ['https://claude.example', '1', 's&1']);
+    assert.equal(to.searchParams.get('iss'), server.issuer, 'ChatGPT, Codex and Gemini CLI compare these exactly');
     return { grant_type: 'authorization_code', client_id, redirect_uri: redirect, code: to.searchParams.get('code'), code_verifier: verifier };
   };
   assert.equal((await form({ ...(await grant()), code_verifier: 'wrong' })).body.error, 'invalid_grant');
@@ -146,6 +148,53 @@ test('OAuth: register, consent, code with PKCE, MCP only, refresh, revoke', asyn
   for (const k of keys) await owner.call('DELETE', `/api/keys/${k.id}`);
   assert.equal((await rpc(third.access_token)).status, 401);
   assert.equal((await renew(third.refresh_token)).body.error, 'invalid_grant');
+});
+
+test('OAuth accepts the requests ChatGPT, the Gemini app and local apps make', async () => {
+  const google = ['oauth-redirect', 'oauth-redirect-sandbox', 'oauth-redirect-test'].flatMap(x =>
+    ['r', 'a'].map(y => `https://${x}.googleusercontent.com/${y}/user_bound_custom-mcp`),
+  );
+  const callers = [
+    { name: 'ChatGPT', uris: ['https://chatgpt.com/connector_platform_oauth_redirect'], method: 'client_secret_post' },
+    { name: 'Gemini', uris: google, state: 's'.repeat(1400) },
+    { name: 'Local', uris: ['http://localhost:1234/callback'] },
+  ];
+  assert.equal((await h.req('HEAD', '/mcp')).status, 401, 'Gemini asks with HEAD first');
+  for (const { name, uris, method, state = 'x' } of callers) {
+    const reg = await h.req('POST', '/oauth/register', {
+      client_name: name,
+      redirect_uris: uris,
+      token_endpoint_auth_method: method,
+      grant_types: ['authorization_code', 'refresh_token'],
+      scope: 'offline_access',
+    });
+    assert.deepEqual([reg.status, reg.body.token_endpoint_auth_method], [201, 'none'], name);
+    const query = {
+      client_id: reg.body.client_id,
+      redirect_uri: uris[0],
+      response_type: 'code',
+      state,
+      resource: h.base + '/mcp',
+      scope: 'offline_access',
+      code_challenge_method: 'S256',
+      code_challenge: crypto.createHash('sha256').update('v'.repeat(43)).digest('base64url'),
+    };
+    const to = new URL((await owner.call('POST', '/api/oauth/authorize', { query, allow: true })).body.to);
+    assert.deepEqual([to.origin + to.pathname, to.searchParams.get('state')], [uris[0], state]);
+    const form = new URLSearchParams({
+      grant_type: 'authorization_code',
+      client_id: query.client_id,
+      redirect_uri: uris[0],
+      code: to.searchParams.get('code'),
+      code_verifier: 'v'.repeat(43),
+      resource: query.resource,
+    });
+    const got = await h.req('POST', '/oauth/token', Buffer.from(form.toString()), { 'Content-Type': 'application/x-www-form-urlencoded' });
+    assert.equal(got.status, 200, name);
+    h.app.db.run('UPDATE oauth_clients SET created = 1');
+    h.app.db.purge();
+    assert.ok(h.app.db.row('oauth_clients', query.client_id), 'a registration in use is kept');
+  }
 });
 
 test('GitHub: a merged pull request completes the tasks it names, once', async () => {

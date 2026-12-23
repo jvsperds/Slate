@@ -196,15 +196,18 @@ curl -H "Authorization: Bearer $SLATE_KEY" -H "Content-Type: application/json" \
 
 ## MCP
 
-The same operations are MCP tools at `/mcp` (Streamable HTTP, bearer key). For Claude Code:
+The same operations are MCP tools at `/mcp` (Streamable HTTP). Any MCP client works, with any model. Settings → API keys &
+MCP has the exact steps for each app.
 
-```bash
-claude mcp add --transport http slate http://localhost:3000/mcp --header "Authorization: Bearer $SLATE_KEY"
-```
+| App                               | Connects with    | Slate can be on localhost |
+| --------------------------------- | ---------------- | ------------------------- |
+| Claude Code, Gemini CLI           | API key or OAuth | Yes                       |
+| Codex                             | OAuth or API key | Yes                       |
+| LM Studio, Open WebUI with Ollama | API key          | Yes                       |
+| claude.ai, ChatGPT, Gemini app    | OAuth            | No: needs public HTTPS    |
 
-Clients that use OAuth, such as claude.ai connectors, need only the address `https://your-server/mcp`. They send you to
-Slate to sign in and allow them, and then appear in Settings → API keys & MCP, where you can revoke them. Set `APP_URL` to
-the public `https` address first.
+With OAuth the app needs only the address. It sends you to Slate to sign in and allow it, and then appears in Settings →
+API keys & MCP, where you can revoke it. For the apps on the web, set `APP_URL` to the public `https` address first.
 
 ## Develop
 
@@ -226,7 +229,7 @@ docs/preview.png        README screenshot
 server/
   index.js              production entry: settings, start, reset-link command
   changes.js            the rows that changed for a person since a version
-  oauth.js              sign-in for MCP clients such as claude.ai
+  oauth.js              sign-in for MCP clients
   github.js             reads pull request webhooks
   calendar.js           due dates as an iCalendar feed
   webhook.js            posts notifications to a member's webhook

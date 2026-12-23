@@ -216,7 +216,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     'POST /api/oauth/authorize': async (req, { user }) => {
       const { query, allow, readonly } = await readJson(req);
       if (!query || typeof query !== 'object') throw new HttpError(400, 'Malformed request');
-      return typeof allow === 'boolean' ? { to: oauth.answer(user.id, query, allow, readonly === true) } : oauth.check(query);
+      return typeof allow === 'boolean' ? { to: oauth.answer(user.id, query, allow, readonly === true, siteOf(req)) } : oauth.check(query);
     },
     'POST /api/github/secret': (req, { user }) => {
       if (!domain.isAdmin(user)) throw new HttpError(403, 'Only admins can connect GitHub');
