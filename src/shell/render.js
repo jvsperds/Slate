@@ -2,7 +2,7 @@
    SHELL: render loop, router, sidebar, topbar, skeletons, filter engine
    ===================================================================== */
 import { $, $$ } from '../core/utils.js';
-import { D, S, mem, proj, team } from '../core/store.js';
+import { D, S, hashFor, mem, proj, team } from '../core/store.js';
 import { applyPrefs } from '../core/theme.js';
 import { enhanceSelects, selectMenu } from '../ui/select.js';
 import { renderShell } from './layout.js';
@@ -62,7 +62,9 @@ export const ROUTE_ICONS = {
 
 export function go(route, params = {}, opt = {}) {
   if (route === 'project' && !params.tab) params.tab = 'board';
-  if (!opt.back) S.ui.history.push({ route: S.ui.route, params: S.ui.params });
+  const hash = hashFor(route, params);
+  if (location.hash !== hash) history[opt.replace ? 'replaceState' : 'pushState'](null, '', hash);
+  if (route === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = S.ui.calUrl = S.ui.ghSecret = null;
   const same = S.ui.route === route && JSON.stringify(S.ui.params) === JSON.stringify(params);
   S.ui.route = route;
   S.ui.params = params;
@@ -93,8 +95,12 @@ export function focusKey(el) {
   if (!el || el === document.body || !el.tagName) return null;
   if (el.id) return '#' + CSS.escape(el.id);
   const d = el.dataset || {};
-  const parts = FKEYS.filter(k => d[k] != null).map(k => `[data-${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}="${CSS.escape(d[k])}"]`);
-  return parts.length ? el.tagName.toLowerCase() + parts.join('') : null;
+  // A [data-mouse] row can't take focus: point at the control inside it that does the same.
+  const row = d.mouse != null;
+  const parts = (row ? ['a', 'id'] : FKEYS)
+    .filter(k => d[k] != null)
+    .map(k => `[data-${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}="${CSS.escape(d[k])}"]`);
+  return parts.length ? (row ? '' : el.tagName.toLowerCase()) + parts.join('') + ':not([data-mouse])' : null;
 }
 export function tryFocus(key) {
   if (!key) return false;
@@ -119,12 +125,38 @@ export function pageTitle() {
   if (u.route === 'team' && team(u.params.id)) t = team(u.params.id).name;
   return `${t} · ${D().ws.name}`;
 }
-/* Anything clickable is keyboard-reachable: non-native [data-a] controls get a role and a tab stop. */
-export function makeFocusable() {
-  for (const el of document.querySelectorAll('[data-a]:not(button):not(a):not(input):not(label):not(select):not(textarea):not([tabindex])')) {
+/* What the templates leave out for the keyboard and screen readers.
+   Anything clickable is reachable: non-native [data-a] controls get a role and a tab stop.
+   A row that holds other controls is marked [data-mouse]: a click anywhere on it works, and a control inside it does the same for everyone else. */
+export function annotate() {
+  for (const el of document.querySelectorAll('[data-a]:not(button):not(a):not(input):not(label):not(select):not(textarea):not([tabindex]):not([data-mouse])')) {
     if (el.matches('.scrim,.modal-wrap,.drawer-scrim,.side-scrim')) continue;
     el.tabIndex = 0;
     if (!el.hasAttribute('role')) el.setAttribute('role', el.dataset.a === 'go' ? 'link' : 'button');
+  }
+  for (const el of document.querySelectorAll(':is(.seg, .tabs) > button[data-v]')) el.setAttribute('aria-pressed', el.classList.contains('on'));
+  for (const el of document.querySelectorAll('input:not([autocomplete])')) el.autocomplete = 'off';
+  for (const err of document.querySelectorAll('.field > .err')) {
+    const input = err.parentElement.querySelector('.input, .textarea');
+    if (!input) continue;
+    err.id ||= input.id + '-err';
+    input.setAttribute('aria-invalid', 'true');
+    input.setAttribute('aria-describedby', err.id);
+  }
+  // A popover is a menu only if it holds nothing but menu items.
+  const pop = document.querySelector('.pop.floating');
+  if (!pop) return;
+  if ([...pop.querySelectorAll('button, input, select, label')].every(x => x.matches('button.mi'))) {
+    pop.setAttribute('role', 'menu');
+    for (const el of pop.querySelectorAll('.mi:not([role])')) el.setAttribute('role', 'menuitem');
+    return;
+  }
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', pop.querySelector('.mh')?.firstChild.textContent || 'Options');
+  for (const el of pop.querySelectorAll('[role="menuitemradio"]')) {
+    el.setAttribute('aria-pressed', el.getAttribute('aria-checked'));
+    el.removeAttribute('aria-checked');
+    el.removeAttribute('role');
   }
 }
 export function render() {
@@ -158,7 +190,7 @@ export function render() {
   $('#app').innerHTML = S.ui.auth ? renderAuth() : renderShell();
   $('#layer').innerHTML = renderLayer();
   mountDocx();
-  makeFocusable();
+  annotate();
   keep.forEach(([k, t, l]) => {
     const el = document.querySelector(`[data-keep="${CSS.escape(k)}"]`);
     if (el) {

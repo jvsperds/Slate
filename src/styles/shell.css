@@ -190,14 +190,22 @@
   margin-left: 4px;
 }
 .sitem .hov {
-  margin-left: auto;
-  display: none;
-}
-.sitem:hover .hov {
+  /* transparent, not display: none, so Tab can move into it */
+  position: absolute;
+  right: 4px;
   display: flex;
+  opacity: 0;
+  pointer-events: none;
+  background: inherit;
 }
-.sitem:hover .sdot {
-  display: none;
+.sitem:hover .hov,
+.sitem:has(:focus-visible) .hov {
+  opacity: 1;
+  pointer-events: auto;
+}
+.sitem:hover .sdot,
+.sitem:has(:focus-visible) .sdot {
+  opacity: 0;
 }
 .sitem.drop-before::before {
   content: '';
@@ -242,7 +250,6 @@
 }
 .side-brand .logo {
   color: inherit;
-  opacity: 0.8;
 }
 .collapsed .side-brand {
   justify-content: center;
@@ -306,7 +313,7 @@
   color: var(--text-2);
 }
 /* No padding or hover fill: the first crumb starts exactly on the content gutter; hover is shown with colour only. */
-.crumbs button {
+.crumbs > :not(.sep) {
   padding: 3px 0;
   white-space: nowrap;
   display: inline-flex;
@@ -314,7 +321,7 @@
   gap: 6px;
   transition: color var(--dur);
 }
-.crumbs button:hover {
+.crumbs a:hover {
   color: var(--text);
 }
 .crumbs .cur {
@@ -354,6 +361,7 @@
   min-width: 0;
 }
 .content {
+  overscroll-behavior: contain;
   flex: 1;
   overflow: auto;
   min-height: 0;

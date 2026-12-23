@@ -144,8 +144,8 @@
   height: var(--h-sm);
 }
 .ibtn-xs {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--r-xs);
 }
 .ibtn:disabled {
@@ -309,7 +309,7 @@
   width: 15px;
   height: 15px;
   border-radius: 4px;
-  border: 1.5px solid var(--border-strong);
+  border: 1.5px solid var(--text-4);
   background: var(--surface);
   display: inline-grid;
   place-content: center;
@@ -321,7 +321,7 @@
   margin: 0;
 }
 .check:hover {
-  border-color: var(--text-4);
+  border-color: var(--text-2);
 }
 .check:checked,
 .check:indeterminate {
@@ -352,7 +352,7 @@
   width: 30px;
   height: 18px;
   border-radius: 9px;
-  background: var(--border-strong);
+  background: var(--text-4);
   position: relative;
   cursor: pointer;
   transition: background var(--dur);

@@ -85,8 +85,25 @@ table.tbl {
 .tbl th.sticky {
   z-index: 5;
 }
-.tbl td.cellbtn {
+/* The whole cell is the target, so the padding moves from the cell to the control in it. */
+.tbl td.cell {
+  padding: 0;
+}
+.tbl .cellbtn {
+  display: flow-root;
+  height: 35px;
+  line-height: 35px;
+  padding: 0 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
+}
+.tbl .cellbtn > .row {
+  height: 100%;
+  line-height: 1.45;
+}
+.tbl .cellbtn:focus-visible {
+  outline-offset: -2px;
 }
 .tbl .grow-row td {
   background: var(--sunken);

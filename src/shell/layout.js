@@ -2,7 +2,7 @@
 import { MOD, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { LOGO, ic, wsLogo } from '../core/icons.js';
 import { PSTAT } from '../core/constants.js';
-import { D, S, allTasks, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, hashFor, mem, pColor, proj, team, teamsList, visibleProjects } from '../core/store.js';
 import { av } from '../ui/helpers.js';
 import { ROUTE_NAMES } from './render.js';
 import { skeleton } from './skeletons.js';
@@ -77,7 +77,7 @@ export function renderPage() {
 
 export function sItem(route, label, icon, opt = {}) {
   const on = S.ui.route === route && (!opt.id || S.ui.params.id === opt.id);
-  return `<button class="sitem ${on ? 'on' : ''}" data-a="${opt.act || 'go'}" data-r="${route}" ${opt.id ? `data-id="${opt.id}"` : ''} ${S.ui.collapsed ? `data-tip="${esc(label)}" data-tip-pos="right"` : ''} ${on ? 'aria-current="page"' : ''}>${ic(icon, 16)}<span class="trunc">${esc(label)}</span>${opt.ct ? `<span class="ct ${opt.dot ? 'dotc' : ''}">${opt.ct}</span>` : ''}${opt.kbd ? `<span class="ct hide-m"><kbd>${opt.kbd}</kbd></span>` : ''}</button>`;
+  return `<a class="sitem ${on ? 'on' : ''}" href="${hashFor(route, opt)}" data-a="go" data-r="${route}" ${opt.id ? `data-id="${opt.id}"` : ''} ${S.ui.collapsed ? `data-tip="${esc(label)}" data-tip-pos="right"` : ''} ${on ? 'aria-current="page"' : ''}>${ic(icon, 16)}<span class="trunc">${esc(label)}</span>${opt.ct ? `<span class="ct ${opt.dot ? 'dotc' : ''}">${opt.ct}</span>` : ''}${opt.kbd ? `<span class="ct hide-m"><kbd>${opt.kbd}</kbd></span>` : ''}</a>`;
 }
 export function renderSidebar() {
   const u = S.ui,
@@ -90,7 +90,7 @@ export function renderSidebar() {
   return `<nav class="side" aria-label="Main">
     <div class="side-top">
       <div class="row" style="gap:2px">
-        <button class="ws grow" data-a="pop" data-pop="ws" aria-haspopup="menu" aria-label="Workspace menu">
+        <button class="ws grow" data-a="pop" data-pop="ws" aria-haspopup="menu" aria-label="${esc(d.ws.name)}, workspace menu">
           ${wsLogo(d.ws, 22)}
           <span class="ws-name trunc">${esc(d.ws.name)}</span>
           <span class="chev-d faint">${ic('chevrons-up-down', 13)}</span>
@@ -124,13 +124,13 @@ export function renderSidebar() {
             const open = !!u.expanded[p.id];
             const on = inProj === p.id;
             return `<div class="sproj" data-proj-drop="${p.id}">
-            <div class="sitem ${on ? 'on' : ''}" draggable="true" data-drag-proj="${p.id}" data-a="go" data-r="project" data-id="${p.id}" data-ctx="project" role="link" tabindex="0" ${u.collapsed ? `data-tip="${esc(p.name)}" data-tip-pos="right"` : ''}>
-              <span class="pico" style="--c:${pColor(p)}" data-a="toggleExpand" data-id="${p.id}" aria-label="Toggle sub-pages">${ic(p.icon, 12)}</span>
-              <span class="trunc">${esc(p.name)}</span>
+            <div class="sitem ${on ? 'on' : ''}" draggable="true" data-drag-proj="${p.id}" data-a="go" data-r="project" data-id="${p.id}" data-ctx="project" ${u.collapsed ? `role="link" tabindex="0" aria-label="${esc(p.name)}" data-tip="${esc(p.name)}" data-tip-pos="right"` : 'data-mouse'}>
+              <span class="pico" style="--c:${pColor(p)}" ${u.collapsed ? '' : `data-a="toggleExpand" data-id="${p.id}" data-mouse`}>${ic(p.icon, 12)}</span>
+              <a class="trunc" href="${hashFor('project', { id: p.id })}" draggable="false" data-a="go" data-r="project" data-id="${p.id}" ${on ? 'aria-current="page"' : ''}>${esc(p.name)}</a>
               ${p.fav ? `<span class="fav">${ic('star', 11)}</span>` : ''}
               ${p.private ? `<span class="faint" style="margin-left:4px">${ic('lock', 11)}</span>` : ''}
               <span class="sdot" style="background:${PSTAT[p.status].c}" title="${PSTAT[p.status].name}"></span>
-              <span class="hov"><span class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="project" data-id="${p.id}" aria-label="Project options">${ic('ellipsis', 14)}</span><span class="ibtn ibtn-xs" data-a="toggleExpand" data-id="${p.id}" aria-label="Expand">${ic('chevron-right', 13, 'chev ' + (open ? 'open' : ''))}</span></span>
+              <span class="hov"><span class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="project" data-id="${p.id}" aria-label="Options for ${esc(p.name)}">${ic('ellipsis', 14)}</span><span class="ibtn ibtn-xs" data-a="toggleExpand" data-id="${p.id}" aria-label="Views of ${esc(p.name)}" aria-expanded="${open}">${ic('chevron-right', 13, 'chev ' + (open ? 'open' : ''))}</span></span>
             </div>
             <div class="subnav ${open && !u.collapsed ? 'open' : ''}">
               ${[
@@ -141,7 +141,7 @@ export function renderSidebar() {
               ]
                 .map(
                   ([tab, n, i]) =>
-                    `<button class="sitem ${on && u.params.tab === tab ? 'on' : ''}" data-a="go" data-r="project" data-id="${p.id}" data-tab="${tab}">${ic(i, 14)}<span>${n}</span></button>`,
+                    `<a class="sitem ${on && u.params.tab === tab ? 'on' : ''}" href="${hashFor('project', { id: p.id, tab })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="${tab}">${ic(i, 14)}<span>${n}</span></a>`,
                 )
                 .join('')}
             </div>
@@ -170,24 +170,25 @@ export function crumbs() {
   const u = S.ui,
     r = u.route,
     out = [];
-  const c = (label, act = '', cur = false, icon = '') => `<button class="${cur ? 'cur' : ''}" ${act}>${icon}${esc(label)}</button>`;
+  const c = (label, act = '', cur = false, icon = '') =>
+    act ? `<a class="${cur ? 'cur' : ''}" ${act}>${icon}${esc(label)}</a>` : `<span class="cur" aria-current="page">${esc(label)}</span>`;
   if (r === 'project') {
     const p = proj(u.params.id);
-    out.push(c('Projects', 'data-a="go" data-r="projects"'));
+    out.push(c('Projects', 'href="#projects" data-a="go" data-r="projects"'));
     if (p)
       out.push(
         c(
           p.name,
-          `data-a="go" data-r="project" data-id="${p.id}" data-tab="overview"`,
+          `href="${hashFor('project', { id: p.id, tab: 'overview' })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="overview"`,
           true,
           `<span class="pico" style="--c:${pColor(p)};width:16px;height:16px;border-radius:4px;display:grid;place-items:center;color:${pColor(p)}">${ic(p.icon, 11)}</span>`,
         ),
       );
   } else if (r === 'member') {
-    out.push(c('Members', 'data-a="go" data-r="members"'));
+    out.push(c('Members', 'href="#members" data-a="go" data-r="members"'));
     out.push(c(mem(u.params.id)?.name || 'Member', '', true));
   } else if (r === 'team') {
-    out.push(c('Teams', 'data-a="go" data-r="teams"'));
+    out.push(c('Teams', 'href="#teams" data-a="go" data-r="teams"'));
     out.push(c(team(u.params.id)?.name || 'Team', '', true));
   } else if (r === 'settings') {
     out.push(c('Settings', '', true));
@@ -200,17 +201,17 @@ export function renderTopbar() {
     <style>@media(max-width:900px){#mnav-btn{display:inline-flex!important}}</style>
     <nav class="crumbs trunc" aria-label="Breadcrumb">${crumbs()}</nav>
     <span class="sp"></span>
-    <button class="topsearch" data-a="openPalette" aria-label="Search and commands">${ic('search', 14)}<span class="lbltxt">Search or jump to…</span><span class="kbd">${MOD}K</span></button>
+    <button class="topsearch" data-a="openPalette" aria-label="Search or jump to… (command menu)">${ic('search', 14)}<span class="lbltxt">Search or jump to…</span><span class="kbd">${MOD}K</span></button>
     <button class="ibtn" data-a="go" data-r="notifications" data-tip="Notifications" aria-label="Notifications">${ic('bell', 16)}${D().notifs.some(n => !n.read) ? '<span style="position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)"></span>' : ''}</button>
-    <button class="btn btn-secondary btn-sm" data-a="pop" data-pop="create" aria-haspopup="menu" aria-label="Create new">${ic('plus', 14)}<span class="hide-m">New</span>${ic('chevron-down', 12, 'hide-m')}</button>
-    <button class="ibtn hide-m" data-a="pop" data-pop="user" aria-label="Account menu" style="width:auto;padding:0 2px">${av(D().me, 'md', false)}</button>
+    <button class="btn btn-secondary btn-sm" data-a="pop" data-pop="create" aria-haspopup="menu" aria-label="New…">${ic('plus', 14)}<span class="hide-m">New</span>${ic('chevron-down', 12, 'hide-m')}</button>
+    <button class="ibtn hide-m" data-a="pop" data-pop="user" aria-label="Account menu, ${esc(mem(D().me).name)}" style="width:auto;padding:0 2px">${av(D().me, 'md', false)}</button>
   </header>`;
 }
 export function renderBottomNav() {
   const r = S.ui.route;
   const unread = D().notifs.some(n => !n.read && n.type !== 'update');
   const b = (route, label, icon, extra = '') =>
-    `<button class="${r === route ? 'on' : ''}" data-a="go" data-r="${route}">${ic(icon, 19)}<span>${label}</span>${extra}</button>`;
+    `<a class="${r === route ? 'on' : ''}" href="#${route}" ${r === route ? 'aria-current="page"' : ''} data-a="go" data-r="${route}">${ic(icon, 19)}<span>${label}</span>${extra}</a>`;
   return `<nav class="bottomnav" aria-label="Primary">
     ${b('home', 'Home', 'house')}${b('mytasks', 'My Tasks', 'circle-check')}${b('projects', 'Projects', 'folder-kanban')}${b('inbox', 'Inbox', 'inbox', unread ? '<span class="bdot"></span>' : '')}
     <button data-a="openMnav">${ic('ellipsis', 19)}<span>More</span></button>

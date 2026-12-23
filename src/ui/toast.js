@@ -23,7 +23,8 @@ export function toast(msg, opt = {}) {
     };
   el.querySelector('.ibtn').onclick = kill;
   host.appendChild(el);
-  setTimeout(kill, opt.ms || 4200);
+  const wait = () => setTimeout(() => (el.matches(':hover, :focus-within') ? wait() : kill()), opt.ms || 4200);
+  wait();
 }
 /* Every change to workspace data goes through here: apply it, save it, show it. */
 export function mutate(fn) {
