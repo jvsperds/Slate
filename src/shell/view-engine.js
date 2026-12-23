@@ -1,9 +1,9 @@
 /* ---------- filter engine ---------- */
 import { DAY, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { PR, PRIOS, colOf, colsOf } from '../core/constants.js';
-import { D, S, canSee, colPatch, isOver, mem, pColor, proj, projectFromKey, visibleProjects } from '../core/store.js';
-import { av, labelDot, prIcon, stIcon } from '../ui/helpers.js';
+import { FTYPES, PR, PRIOS, colOf, colsOf } from '../core/constants.js';
+import { D, S, canSee, colPatch, fieldVal, isOver, mem, pColor, proj, projectFromKey, visibleProjects } from '../core/store.js';
+import { av, fieldText, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 
 export const FIELDS = {
   status: { name: 'Status', icon: 'circle-dot', opts: p => colsOf(p).map(c => ({ id: c.id, name: c.name, html: stIcon(c.status) })) },
@@ -55,6 +55,23 @@ export const FIELDS = {
     ],
   },
 };
+const EMPTY = { id: 'none', name: 'Empty' };
+const customOpts = f =>
+  FTYPES[f.type].options
+    ? [...f.options, EMPTY]
+    : f.type === 'person'
+      ? FIELDS.assignee.opts().map(o => (o.id === 'none' ? { ...o, name: 'Empty' } : o))
+      : f.type === 'check'
+        ? [{ id: 'any', name: 'Ticked' }, { id: 'none', name: 'Not ticked' }] // prettier-ignore
+        : [{ id: 'any', name: 'Has a value' }, EMPTY];
+/* What a project's views can filter on. Its own fields have the key `cf:<id>`. */
+export const filterFields = p => ({
+  ...FIELDS,
+  ...Object.fromEntries((p?.fields || []).map(f => ['cf:' + f.id, { name: esc(f.name), icon: FTYPES[f.type].icon, opts: () => customOpts(f) }])),
+});
+/* A filter can outlive its field. It then lets every task through. */
+export const filterField = (p, f) => filterFields(p)[f] || { name: 'Deleted field', icon: 'circle-help', opts: () => [] };
+const customField = (p, key) => key.startsWith('cf:') && p?.fields.find(f => 'cf:' + f.id === key);
 export function viewOf(key) {
   if (!S.views[key])
     S.views[key] = {
@@ -72,7 +89,13 @@ export function viewOf(key) {
 export function matchF(t, f, p) {
   if (!f.v || !f.v.length) return true;
   let hit;
-  if (f.f === 'status') hit = f.v.includes(colOf(p, t).id);
+  if (f.f.startsWith('cf:')) {
+    const F = customField(p, f.f);
+    if (!F) return true;
+    const v = fieldVal(t, F);
+    const ids = v === null ? ['none'] : FTYPES[F.type].options || F.type === 'person' ? [v].flat() : ['any'];
+    hit = f.v.some(x => ids.includes(x));
+  } else if (f.f === 'status') hit = f.v.includes(colOf(p, t).id);
   else if (f.f === 'labels') hit = f.v.some(v => t.labels.includes(v));
   else if (f.f === 'assignee') hit = f.v.includes(t.assignee || 'none');
   else if (f.f === 'due') {
@@ -99,7 +122,11 @@ export function applyView(ts, v, p) {
 export function sortTasks(ts, s, p) {
   const d = s.dir || 1;
   const a = [...ts];
+  const F = customField(p, s.f);
+  // Empty values go last. A pick-one field sorts in the order of its options.
+  const rank = v => (F.type === 'select' ? F.options.findIndex(o => o.id === v) : F.type === 'number' ? v : String(fieldText(F, v)).toLowerCase());
   const key =
+    (F && (t => (fieldVal(t, F) === null ? (['select', 'number'].includes(F.type) ? Infinity : '\uffff') : rank(fieldVal(t, F))))) ||
     {
       manual: t => t.order,
       title: t => t.title.toLowerCase(),
@@ -112,7 +139,8 @@ export function sortTasks(ts, s, p) {
       updated: t => -t.updated,
       estimate: t => t.estimate || 'zzz',
       project: t => proj(t.project)?.name,
-    }[s.f] || (t => t.order);
+    }[s.f] ||
+    (t => t.order);
   return a.sort((x, y) => {
     const a = key(x),
       b = key(y);
@@ -156,9 +184,10 @@ export function filterChips(key) {
   if (!v.filters.length) return '';
   const chips = v.filters
     .map((f, i) => {
-      const F = FIELDS[f.f];
-      const opts = F.opts(proj(projectFromKey(key)));
-      const names = f.v.map(id => opts.find(o => o.id === id)?.name || id);
+      const p = proj(projectFromKey(key));
+      const F = filterField(p, f.f);
+      const opts = F.opts(p);
+      const names = f.v.map(id => opts.find(o => o.id === id)?.name || 'Deleted');
       const val = names.length ? (names.length > 2 ? `${names.length} selected` : names.join(', ')) : 'any';
       return `${i ? '<span>and</span>' : ''}<span class="chip"><button data-a="pop" data-pop="fvals" data-key="${key}" data-i="${i}" style="display:inline-flex;gap:5px;align-items:center">${ic(F.icon, 12)}<b>${F.name}</b> ${f.op === 'not' ? 'is not' : 'is'} <span>${esc(val)}</span></button><button class="ibtn" data-a="rmFilter" data-key="${key}" data-i="${i}" aria-label="Remove filter">${ic('x', 12)}</button></span>`;
     })
@@ -167,19 +196,21 @@ export function filterChips(key) {
 }
 export function viewToolbar(key, opt = {}) {
   const v = viewOf(key);
-  const sortName = {
-    manual: 'Manual',
-    title: 'Title',
-    due: 'Due date',
-    priority: 'Priority',
-    status: 'Status',
-    created: 'Created',
-    updated: 'Updated',
-    assignee: 'Assignee',
-    start: 'Start date',
-    estimate: 'Estimate',
-    project: 'Project',
-  }[v.sort.f];
+  const F = customField(proj(projectFromKey(key)), v.sort.f);
+  const sortName =
+    {
+      manual: 'Manual',
+      title: 'Title',
+      due: 'Due date',
+      priority: 'Priority',
+      status: 'Status',
+      created: 'Created',
+      updated: 'Updated',
+      assignee: 'Assignee',
+      start: 'Start date',
+      estimate: 'Estimate',
+      project: 'Project',
+    }[F ? '' : v.sort.f] || (F ? esc(F.name) : 'Manual');
   return `<div class="toolbar" role="toolbar">
     <div class="inwrap">${ic('search', 13)}<input class="input search-sm" id="vq-${key}" data-in="viewQ" data-key="${key}" placeholder="Search tasks" value="${esc(v.q)}" aria-label="Search tasks"></div>
     <button class="btn btn-ghost ${v.filters.length ? 'on' : ''}" data-a="pop" data-pop="filter" data-key="${key}">${ic('list-filter', 14)}Filter${v.filters.length ? ` <span class="badge accent" style="height:16px;padding:0 5px">${v.filters.length}</span>` : ''}</button>

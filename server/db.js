@@ -98,6 +98,11 @@ const MIGRATIONS = [
   ALTER TABLE projects ADD COLUMN columns TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE tasks ADD COLUMN col TEXT;
   `,
+  // Custom fields per project, and their values on tasks.
+  `
+  ALTER TABLE projects ADD COLUMN fields TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN custom TEXT NOT NULL DEFAULT '{}';
+  `,
 ];
 const BACKUPS = 7;
 
@@ -115,6 +120,8 @@ const JSON_COLS = new Set([
   'redirects',
   'prs',
   'columns',
+  'fields',
+  'custom',
 ]);
 const BOOL_COLS = new Set(['archived', 'read', 'readonly']);
 const decode = row => {

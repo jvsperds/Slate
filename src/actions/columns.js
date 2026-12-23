@@ -9,40 +9,41 @@ import { render } from '../shell/render.js';
 import { openModal } from '../overlays/modals.js';
 import { A, IN } from './actions.js';
 
-const cols = () => S.ui.modals.at(-1).cols;
+/* The rows of the open list dialog: columns here, custom fields in fields.js. */
+export const rows = () => S.ui.modals.at(-1).rows;
 
 A.editColumns = el => {
   const p = proj(el.dataset.id);
   S.ui.errors = {};
-  openModal({ type: 'columns', pid: p.id, cols: colsOf(p).map(c => ({ ...c, saved: true })) });
+  openModal({ type: 'columns', pid: p.id, rows: colsOf(p).map(c => ({ ...c, saved: true })) });
 };
-IN.colName = el => {
-  cols()[el.dataset.i].name = el.value;
+IN.rowName = el => {
+  rows()[el.dataset.i].name = el.value;
 };
 IN.colStatus = el => {
-  cols()[el.dataset.i].status = el.value;
+  rows()[el.dataset.i].status = el.value;
   render();
 };
-A.colMove = el => {
+A.rowMove = el => {
   const i = +el.dataset.i;
-  const [c] = cols().splice(i, 1);
-  cols().splice(i + +el.dataset.v, 0, c);
+  const [c] = rows().splice(i, 1);
+  rows().splice(i + +el.dataset.v, 0, c);
   render();
 };
-A.colDel = el => {
-  cols().splice(+el.dataset.i, 1);
+A.rowDel = el => {
+  rows().splice(+el.dataset.i, 1);
   render();
 };
 A.colNew = () => {
   const c = { id: uid('cl'), name: '', status: 'progress' };
-  const done = cols().findIndex(x => x.status === 'done');
-  cols().splice(done < 0 ? cols().length : done, 0, c); // before Done, where new work goes
+  const done = rows().findIndex(x => x.status === 'done');
+  rows().splice(done < 0 ? rows().length : done, 0, c); // before Done, where new work goes
   render();
-  $('#col-' + c.id)?.focus();
+  $('#row-' + c.id)?.focus();
 };
 A.saveColumns = () => {
   const { pid } = S.ui.modals.at(-1);
-  const list = cols().map(({ id, name, status }) => ({ id, name: name.trim(), status }));
+  const list = rows().map(({ id, name, status }) => ({ id, name: name.trim(), status }));
   // An empty list would mean the five standard columns.
   S.ui.errors.columns = list.length ? columnsError(list) : 'Keep at least one column for open tasks and one for Done';
   if (S.ui.errors.columns) return render();

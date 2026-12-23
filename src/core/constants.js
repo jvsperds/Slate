@@ -25,14 +25,66 @@ export function colOf(p, t) {
     open[0]
   );
 }
+function listError(list, what) {
+  const names = list.map(x => x.name.trim().toLowerCase());
+  if (names.some(n => !n)) return `Give every ${what} a name`;
+  if (new Set(names).size < names.length) return `Two ${what}s have the same name`;
+  if (new Set(list.map(x => x.id)).size < list.length) return `Two ${what}s have the same id`;
+}
 /* What is wrong with a list of columns, or nothing. */
 export function columnsError(cols) {
-  const names = cols.map(c => c.name.trim().toLowerCase());
-  if (names.some(n => !n)) return 'Give every column a name';
-  if (new Set(names).size < names.length) return 'Two columns have the same name';
-  if (new Set(cols.map(c => c.id)).size < cols.length) return 'Two columns have the same id';
+  const problem = listError(cols, 'column');
+  if (problem) return problem;
   if (cols.length && !(cols.some(c => c.status === 'done') && cols.some(c => c.status !== 'done')))
     return 'Keep at least one column for open tasks and one for Done';
+}
+
+/* Custom fields. A project lists its own; a task keeps the values in `custom`, by field id. */
+export const FTYPES = {
+  text: { name: 'Text', icon: 'type' },
+  number: { name: 'Number', icon: 'hash' },
+  date: { name: 'Date', icon: 'calendar' },
+  select: { name: 'Pick one', icon: 'circle-dot', options: true },
+  multi: { name: 'Pick several', icon: 'list-checks', options: true },
+  check: { name: 'Checkbox', icon: 'square-check' },
+  person: { name: 'Person', icon: 'user' },
+  link: { name: 'Link', icon: 'link' },
+};
+export function fieldsError(fields) {
+  const problem = listError(fields, 'field');
+  if (problem) return problem;
+  for (const f of fields) {
+    if (!FTYPES[f.type].options) continue;
+    if (!f.options?.length) return `Add at least one option to ${f.name}`;
+    const wrong = listError(f.options, 'option');
+    if (wrong) return `${f.name}: ${wrong}`;
+  }
+}
+export const isDate = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+/* A value as it is stored: null when empty, undefined when it does not fit the field. Options that are gone are left out. */
+export function fieldValue(f, v) {
+  if (v === null || (typeof v === 'string' && !v.trim())) return null;
+  const s = typeof v === 'string' && v.length <= 2000 ? v.trim() : undefined;
+  switch (f.type) {
+    case 'text':
+    case 'person':
+      return s;
+    case 'number':
+      return Number.isFinite(v) ? v : undefined;
+    case 'date':
+      return isDate(v) ? v : undefined;
+    case 'check':
+      return typeof v === 'boolean' ? v || null : undefined;
+    case 'link':
+      return s && /^https?:\/\/[^\s/]\S*$/i.test(s) ? s : undefined;
+    case 'select':
+      return s && (f.options.some(o => o.id === s) ? s : null);
+    case 'multi': {
+      if (!Array.isArray(v)) return undefined;
+      const on = f.options.map(o => o.id).filter(i => v.includes(i));
+      return on.length ? on : null;
+    }
+  }
 }
 export const PRIOS = [
   { id: 'urgent', name: 'Urgent', w: 4 },

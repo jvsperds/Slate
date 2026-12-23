@@ -2,7 +2,7 @@
 import { esc, fmtDate, iso } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { S, isOver, mem, pColor, proj, task } from '../core/store.js';
-import { av, colPill, dueHtml, empty, lbl, prPill, stIcon } from '../ui/helpers.js';
+import { av, colPill, dueHtml, empty, fieldCtl, lbl, prPill, stIcon } from '../ui/helpers.js';
 import { groupTasks, viewOf } from '../shell/view-engine.js';
 
 export const TCOLS = [
@@ -18,6 +18,8 @@ export const TCOLS = [
   ['created', 'Created', 112],
   ['project', 'Project', 156],
 ];
+/* A project's custom fields come after the standard columns; the fourth item is the field. */
+export const tcols = p => [...TCOLS, ...(p?.fields || []).map(f => ['cf:' + f.id, esc(f.name), 150, f])];
 export function tcell(t, c) {
   const ed = S.ui.editCell && S.ui.editCell.id === t.id && S.ui.editCell.f === c;
   switch (c) {
@@ -55,7 +57,7 @@ export function tableHtml(ts, key, p) {
     v._projHidden = true;
     if (!v.hidden.includes('project')) v.hidden.push('project');
   }
-  const cols = TCOLS.filter(c => c[0] === 'title' || !v.hidden.includes(c[0]));
+  const cols = tcols(p).filter(c => c[0] === 'title' || !v.hidden.includes(c[0]));
   const w = c => v.colW[c[0]] || c[2];
   const groups = groupTasks(ts, v.group, p);
   const totalW = cols.reduce((a, c) => a + w(c), 0);
@@ -72,7 +74,7 @@ export function tableHtml(ts, key, p) {
     <tbody>${groups
       .map(
         g => `${v.group !== 'none' ? `<tr class="grow-row"><td class="sticky" colspan="${cols.length}"><span class="row" style="gap:6px">${g.html || ''}${esc(g.name)}<span class="faint" style="font-weight:500">${g.tasks.length}</span></span></td></tr>` : ''}
-      ${g.tasks.map(t => `<tr data-ctx="task" data-id="${t.id}">${cols.map(c => tcell(t, c[0])).join('')}</tr>`).join('')}`,
+      ${g.tasks.map(t => `<tr data-ctx="task" data-id="${t.id}">${cols.map(c => (c[3] ? `<td><span class="row" style="gap:2px">${fieldCtl(t, c[3], 'pillbtn')}</span></td>` : tcell(t, c[0]))).join('')}</tr>`).join('')}`,
       )
       .join('')}
       <tr><td class="sticky cellbtn" data-a="newTask" ${p ? `data-project="${p.id}"` : ''} colspan="${cols.length}" style="color:var(--text-3)"><span class="row" style="gap:6px">${ic('plus', 14)}New task</span></td></tr>

@@ -3,6 +3,7 @@
 import {
   EMOJIS,
   FILE_TYPES,
+  FTYPES,
   LABEL_COLORS,
   PCOLORS,
   PERMS,
@@ -15,7 +16,10 @@ import {
   colOf,
   colsOf,
   columnsError,
+  fieldValue,
+  fieldsError,
   fmtMins,
+  isDate as date,
   nextDue,
 } from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
@@ -45,7 +49,6 @@ const list =
 const bool = v => typeof v === 'boolean';
 const num = v => Number.isFinite(v);
 const id = re(ID);
-const date = v => re(/^\d{4}-\d\d-\d\d$/)(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 const shape = (fields, required) => v =>
   !!v && typeof v === 'object' && !Array.isArray(v) && required.every(k => k in v) && Object.keys(v).every(k => Object.hasOwn(fields, k) && fields[k](v[k]));
 const icon = re(/^[a-z0-9-]{1,40}$/);
@@ -81,6 +84,14 @@ const FIELDS = {
     archived: bool,
     archivedAt: nil(num),
     columns: list(shape({ id, name: str(40, 1), status: oneOf(STATUSES.map(s => s.id)) }, ['id', 'name', 'status']), 30),
+    fields: list(
+      shape({ id, name: str(40, 1), type: oneOf(Object.keys(FTYPES)), options: list(shape({ id, name: str(60, 1) }, ['id', 'name']), 100) }, [
+        'id',
+        'name',
+        'type',
+      ]),
+      50,
+    ),
   },
   tasks: {
     project: id,
@@ -97,6 +108,8 @@ const FIELDS = {
     desc: str(200000),
     estimate: nil(str(20)),
     recur: nil(oneOf(RECURS)),
+    // Each value is checked against its field in setCustom().
+    custom: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 200 && Object.keys(v).every(id),
     order: num,
     archived: bool,
     archivedAt: nil(num),
@@ -108,7 +121,7 @@ const FIELDS = {
     project: id,
     name: str(120, 1),
     type: oneOf(['list', 'board', 'table']),
-    filters: list(shape({ f: str(20, 1), op: oneOf(['is', 'not']), v: list(str(64)) }, ['f', 'op', 'v']), 50),
+    filters: list(shape({ f: str(80, 1), op: oneOf(['is', 'not']), v: list(str(64)) }, ['f', 'op', 'v']), 50),
   },
   notifs: { read: bool },
 };
@@ -152,6 +165,7 @@ export const DEFAULTS = {
     desc: '',
     milestones: [],
     columns: [],
+    fields: [],
     archived: false,
     archivedAt: null,
   },
@@ -168,6 +182,7 @@ export const DEFAULTS = {
     desc: '',
     estimate: null,
     recur: null,
+    custom: {},
     archived: false,
     archivedAt: null,
   },
@@ -403,10 +418,29 @@ export function createDomain(db, onNotifs = () => {}) {
     });
   }
 
+  /* Merges `set.custom` into the values a task has; null clears one. Values of fields the project no longer has stay as
+     they are, so undoing a deletion or moving the task back brings them back. New ones for such a field, or for a person
+     who left, are dropped quietly: the sender may not know yet. */
+  function setCustom(p, was, set) {
+    if (!set.custom) return;
+    const out = { ...was };
+    for (const [i, v] of Object.entries(set.custom)) {
+      const f = p.fields.find(x => x.id === i);
+      if (JSON.stringify(v) === JSON.stringify(was[i]) || (!f && v !== null)) continue;
+      let to = f ? fieldValue(f, v) : null;
+      if (to === undefined) throw new HttpError(400, `Invalid value for ${f.name}`);
+      if (f?.type === 'person' && to && !['active', 'invited'].includes(db.row('members', to)?.status)) to = null;
+      if (to === null) delete out[i];
+      else out[i] = to;
+    }
+    set.custom = out;
+  }
+
   function setTask(cx, old, set) {
     const was = colOf(db.row('projects', old.project), old);
     const p = db.row('projects', set.project || old.project);
     if (p && (set.status || set.project)) set.status = colOf(p, { ...old, ...set }).status;
+    if (p) setCustom(p, old.custom, set);
     const ch = changes(old, set);
     if (ch.project) {
       need(cx.u, ch.project, EDIT);
@@ -444,6 +478,10 @@ export function createDomain(db, onNotifs = () => {}) {
     if ('recur' in ch) cx.log('set repeat on', t, null, ch.recur ? ch.recur.toLowerCase() : 'off');
     if ('estimate' in ch) cx.log('estimated', t, null, ch.estimate || 'none');
     if (ch.deps) cx.log('updated dependencies of', t);
+    if (ch.custom) {
+      const names = p.fields.filter(f => JSON.stringify(old.custom[f.id]) !== JSON.stringify(t.custom[f.id])).map(f => f.name);
+      if (names.length) cx.log('updated fields of', t, null, `(${names.join(', ')})`);
+    }
     if ('archived' in ch) cx.log(ch.archived ? 'archived' : 'restored', t);
     if (ch.subtasks)
       for (const s of ch.subtasks) {
@@ -468,6 +506,7 @@ export function createDomain(db, onNotifs = () => {}) {
           desc: t.desc,
           estimate: t.estimate,
           recur: t.recur,
+          custom: t.custom,
           deps: [],
           due,
           start: t.start ? new Date(Date.parse(due) - shift).toISOString().slice(0, 10) : null,
@@ -583,7 +622,7 @@ export function createDomain(db, onNotifs = () => {}) {
           return { key, lead, perms, members: [...new Set([u.id, lead, ...(set.members || [])])] };
         },
       );
-      const problem = r.set?.columns && columnsError(r.set.columns);
+      const problem = (r.set?.columns && columnsError(r.set.columns)) || (r.set?.fields && fieldsError(r.set.fields));
       if (problem) throw new HttpError(400, problem);
       if (r.kind === 'added') {
         checkPeople(...r.row.members);
@@ -597,6 +636,8 @@ export function createDomain(db, onNotifs = () => {}) {
         checkPeople(ch.lead, ...(ch.members || []).filter(m => !p.members.includes(m)));
         if (ch.columns?.some(c => (colsOf(p).find(x => x.id === c.id) || c).status !== c.status))
           throw new HttpError(400, 'The status of a column cannot change. Add another column instead');
+        if (ch.fields?.some(f => (p.fields.find(x => x.id === f.id) || f).type !== f.type))
+          throw new HttpError(400, 'The type of a field cannot change. Add another field instead');
         if (ch.lead) ch.members = [...new Set([...(ch.members || p.members), ch.lead])];
         db.update('projects', o.id, ch);
         cx.touch('projects', o.id);
@@ -638,9 +679,11 @@ export function createDomain(db, onNotifs = () => {}) {
           if (prev) need(u, prev.project, EDIT);
           if (set.project) need(u, set.project, EDIT);
           useLabels(set);
+          const p = live('projects', set.project || prev.project);
+          if (p) setCustom(p, prev?.custom || {}, set);
           if (!prev) {
             checkTask(set);
-            set.status = colOf(live('projects', set.project), set).status;
+            set.status = colOf(p, set).status;
           }
         },
         set => ({

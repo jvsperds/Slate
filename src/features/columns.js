@@ -6,12 +6,12 @@ import { S, proj, tasksOf } from '../core/store.js';
 import { stIcon } from '../ui/helpers.js';
 
 /* Move up, move down and remove, for one row of an editable list. */
-export const rowButtons = (act, i, n, what) =>
-  `<button type="button" class="ibtn ibtn-sm" data-a="${act}Move" data-i="${i}" data-v="-1" aria-label="Move ${what} up" ${i ? '' : 'disabled'}>${ic('arrow-up', 14)}</button><button type="button" class="ibtn ibtn-sm" data-a="${act}Move" data-i="${i}" data-v="1" aria-label="Move ${what} down" ${i < n - 1 ? '' : 'disabled'}>${ic('arrow-down', 14)}</button><button type="button" class="ibtn ibtn-sm" data-a="${act}Del" data-i="${i}" aria-label="Delete ${what}">${ic('trash-2', 14)}</button>`;
+export const rowButtons = (i, n, what) =>
+  `<button type="button" class="ibtn ibtn-sm" data-a="rowMove" data-i="${i}" data-v="-1" aria-label="Move ${what} up" ${i ? '' : 'disabled'}>${ic('arrow-up', 14)}</button><button type="button" class="ibtn ibtn-sm" data-a="rowMove" data-i="${i}" data-v="1" aria-label="Move ${what} down" ${i < n - 1 ? '' : 'disabled'}>${ic('arrow-down', 14)}</button><button type="button" class="ibtn ibtn-sm" data-a="rowDel" data-i="${i}" aria-label="Delete ${what}">${ic('trash-2', 14)}</button>`;
 
 export function columnsModal(m, H) {
   const p = proj(m.pid);
-  const { cols } = m;
+  const cols = m.rows;
   const err = S.ui.errors.columns;
   const count = c => tasksOf(p.id).filter(t => colOf(p, t).id === c.id).length;
   return `${H('Board columns', esc(p.name))}
@@ -21,11 +21,11 @@ export function columnsModal(m, H) {
       .map((c, i) => {
         const what = esc(c.name || 'new column');
         const n = c.saved ? count(c) : 0;
-        return `<div class="row" style="gap:6px">${stIcon(c.status)}<input class="input grow" id="col-${c.id}" data-in="colName" data-i="${i}" maxlength="40" value="${esc(c.name)}" placeholder="Column name" aria-label="Column name" style="min-width:90px">${
+        return `<div class="row" style="gap:6px">${stIcon(c.status)}<input class="input grow" id="row-${c.id}" data-in="rowName" data-i="${i}" maxlength="40" value="${esc(c.name)}" placeholder="Column name" aria-label="Column name" style="min-width:90px">${
           c.saved
             ? `<span class="faint" style="font-size:12px;width:132px;flex-shrink:0" title="The status of a column stays as it is">${STATUSES.find(s => s.id === c.status).name}${n ? ` · ${n} task${n === 1 ? '' : 's'}` : ''}</span>`
             : `<select class="select" data-in="colStatus" data-i="${i}" aria-label="Status of ${what}" style="width:132px;flex-shrink:0">${STATUSES.map(s => `<option value="${s.id}" ${s.id === c.status ? 'selected' : ''}>${s.name}</option>`).join('')}</select>`
-        }${rowButtons('col', i, cols.length, what)}</div>`;
+        }${rowButtons(i, cols.length, what)}</div>`;
       })
       .join('')}
     ${err ? `<span class="err" role="alert">${ic('circle-alert', 12)}${esc(err)}</span>` : ''}

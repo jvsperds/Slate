@@ -111,6 +111,15 @@ add and delete. Every column belongs to a status, so several columns can share o
 Filters and reports across projects, the API's `status` and GitHub keep using the status. Tasks in a deleted column move to
 another one with the same status, or to the nearest open one.
 
+### Custom fields
+
+For data the standard fields don't cover, open the project's menu → Custom fields. A field is text, a number, a date, pick one,
+pick several, a checkbox, a person or a link. Set the values in a task or in the project's table. A project's views can filter
+and sort by them, and its CSV export and the API include them. The type of a field stays as it is once saved.
+
+Deleting a field hides its values. Undo brings them back, and so does moving a task back after it was moved to a project
+without that field. A duplicated project has the same fields, so values move along between the two.
+
 ### Notifications and calendar
 
 - **Follow a task** with the bell to hear about its comments and status changes.
@@ -261,7 +270,7 @@ src/
   pages/                one module per route
   views/                project views: board, table, calendar, timeline, files, overview
   overlays/             task drawer, modals, popovers, context menu, command palette
-  features/             teams, labels, columns, subtasks, archive (rendering)
+  features/             teams, labels, columns, custom fields, subtasks, archive (rendering)
   actions/              user actions, event wiring, keyboard shortcuts, drag and drop
 ```
 

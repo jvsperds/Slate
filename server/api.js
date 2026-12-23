@@ -1,5 +1,5 @@
 /* Public operations. One table serves both the REST API (/api/v1) and the MCP tools (/mcp). */
-import { LABEL_COLORS, PCOLORS, PRIOS, PSTAT, RECURS, STATUSES, colOf, colsOf } from '../src/core/constants.js';
+import { FTYPES, LABEL_COLORS, PCOLORS, PRIOS, PSTAT, RECURS, STATUSES, colOf, colsOf, fieldValue } from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
 
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
@@ -47,6 +47,12 @@ const TASK_FIELDS = {
   labels: { type: 'array', items: S('Label name or id'), description: 'Replaces all labels; they must exist, see list_labels' },
   estimate: nullable(S('Estimate such as 2h or 3d')),
   recur: nullable(E(RECURS, 'Repeat; completing the task creates the next one')),
+  fields: {
+    type: 'object',
+    description:
+      'Values of the project\'s custom fields, by field name or id. Only the fields you send change; null clears one. Pick fields take option names, person fields take a member id, email or "me", dates are YYYY-MM-DD',
+    additionalProperties: true,
+  },
   blocked_by: { type: 'array', items: S('Task id or key'), description: 'Tasks that block this one; replaces the list' },
   subtasks: {
     type: 'array',
@@ -77,6 +83,28 @@ const PROJECT_FIELDS = {
       required: ['name', 'status'],
     },
   },
+  fields: {
+    type: 'array',
+    description:
+      'Custom fields for tasks, in order; replaces the whole list. Fields and options are matched by id, then by name; send the id to rename one. The type of an existing field cannot change. The values of a field you leave out are hidden',
+    items: {
+      type: 'object',
+      properties: {
+        id: S('Existing field id'),
+        name: S('Name'),
+        type: E(
+          Object.entries(FTYPES).map(([k]) => k),
+          'select picks one option, multi picks several, check is a checkbox',
+        ),
+        options: {
+          type: 'array',
+          description: 'For select and multi',
+          items: { type: 'object', properties: { id: S('Existing option id'), name: S('Name') }, required: ['name'] },
+        },
+      },
+      required: ['name', 'type'],
+    },
+  },
 };
 const LABEL_ID = { label: S('Label name or id') };
 const LABEL_FIELDS = { name: S('Label name, unique in the workspace'), color: E(LABEL_COLORS, 'Colour') };
@@ -85,7 +113,7 @@ const PROJECT_ID = { project: S('Project id or key, for example WEB') };
 
 // Names win over ids: they are what this API returns.
 const byName = (list, v) => list.find(i => i.name.toLowerCase() === String(v).trim().toLowerCase()) || list.find(i => i.id === v);
-const idFor = (list, x, prefix) => x.id || byName(list, x.name)?.id || newId(prefix);
+const idFor = (list, x, prefix) => (list.find(i => i.id === x?.id) || byName(list, x?.name))?.id || newId(prefix);
 
 export function createApi(domain, urlOf) {
   /* One state per call: it is already limited to what the user may see. */
@@ -119,6 +147,12 @@ export function createApi(domain, urlOf) {
     const { desc, fav, last, seq, private: _p, ...r } = p;
     return { ...r, columns: colsOf(p), description: desc, url: urlOf('project', p.key) };
   };
+  const outField = (cx, f, v = null) => {
+    v = fieldValue(f, v) ?? null;
+    const name = i => f.options.find(o => o.id === i).name;
+    if (v === null) return f.type === 'check' ? false : null;
+    return f.type === 'select' ? name(v) : f.type === 'multi' ? v.map(name) : f.type === 'person' ? { id: v, name: person(cx, v) } : v;
+  };
   const outTask = (cx, t, full) => {
     const p = cx.project(t.project);
     const m = cx.s.members.find(x => x.id === t.assignee);
@@ -134,6 +168,7 @@ export function createApi(domain, urlOf) {
       due: t.due,
       start: t.start,
       labels: t.labels.map(i => cx.s.labels.find(l => l.id === i).name),
+      fields: Object.fromEntries(p.fields.map(f => [f.name, outField(cx, f, t.custom[f.id])])),
       archived: t.archived,
       updated: new Date(t.updated).toISOString(),
       url: urlOf('task', t.key),
@@ -157,6 +192,20 @@ export function createApi(domain, urlOf) {
   const outTime = (cx, e) => ({ id: e.id, by: person(cx, e.by), date: e.date, minutes: e.mins, note: e.note });
   const outComment = (cx, c) => ({ id: c.id, by: person(cx, c.by), at: new Date(c.at).toISOString(), text: c.text });
 
+  const customSet = (cx, fields, p) =>
+    Object.fromEntries(
+      Object.entries(fields).map(([k, v]) => {
+        const f = byName(p.fields, k);
+        if (!f) throw new HttpError(404, `Field not found in ${p.name}: ${k}`);
+        const pick = x => {
+          const o = byName(f.options, x);
+          if (!o) throw new HttpError(404, `Option not found in ${f.name}: ${x}`);
+          return o.id;
+        };
+        if (v === null) return [f.id, null];
+        return [f.id, f.type === 'select' ? pick(v) : f.type === 'multi' ? [].concat(v).map(pick) : f.type === 'person' ? cx.member(v) : v];
+      }),
+    );
   const taskSet = (cx, a, p) => {
     const set = {};
     for (const k of Object.keys(TASK_FIELDS)) {
@@ -168,6 +217,7 @@ export function createApi(domain, urlOf) {
         if (!c) throw new HttpError(404, `Column not found in ${p.name}: ${a[k]}`);
         Object.assign(set, { status: c.status, col: c.id });
       } else if (k === 'labels') set.labels = a[k].map(cx.label);
+      else if (k === 'fields') set.custom = customSet(cx, a[k], p);
       else if (k === 'blocked_by') set.deps = a[k].map(d => cx.task(d).id);
       else if (k === 'subtasks') set.subtasks = a[k].map(({ id, ...s }) => ({ id: id || newId('s'), done: false, ...s }));
       else set[k] = a[k];
@@ -177,6 +227,12 @@ export function createApi(domain, urlOf) {
   const projectSet = (a, old) => {
     const { project, description, ...set } = a;
     if (set.columns) set.columns = set.columns.map(c => ({ ...c, id: idFor(colsOf(old), c, 'cl') }));
+    if (set.fields)
+      set.fields = set.fields.map(f => {
+        const id = idFor(old?.fields || [], f, 'fl');
+        const had = old?.fields.find(x => x.id === id)?.options || [];
+        return { ...f, id, ...(Array.isArray(f.options) && { options: f.options.map(o => ({ ...o, id: idFor(had, o, 'op') })) }) };
+      });
     if (description !== undefined) set.desc = description;
     return set;
   };

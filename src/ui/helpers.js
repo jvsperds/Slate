@@ -1,9 +1,9 @@
 /* ---------- small render helpers ---------- */
-import { TODAY, diffD, esc, parse, relDate } from '../core/utils.js';
+import { TODAY, diffD, esc, fmtDate, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { mdHtml } from '../core/markdown.js';
-import { PR, PSTAT, ST } from '../core/constants.js';
-import { D, colOfTask, label, mem, pColor } from '../core/store.js';
+import { FTYPES, PR, PSTAT, ST } from '../core/constants.js';
+import { D, colOfTask, fieldVal, label, mem, pColor } from '../core/store.js';
 
 export function av(id, cls = '', tip = true) {
   const m = mem(id);
@@ -48,6 +48,42 @@ export function colPill(t) {
   return stPill(c.status, c.name);
 }
 export const prPill = p => `${prIcon(p)}<span>${PR[p || 'none'].name}</span>`;
+/* A custom field's value as text, or a number. */
+export function fieldText(f, v) {
+  const name = i => f.options.find(o => o.id === i)?.name;
+  if (v === null) return '';
+  return f.type === 'select'
+    ? name(v)
+    : f.type === 'multi'
+      ? v.map(name).join('; ')
+      : f.type === 'person'
+        ? mem(v)?.name || ''
+        : f.type === 'check'
+          ? 'Yes'
+          : v;
+}
+/* The same for the screen, with the control that changes it. `cls` styles the button. */
+export function fieldCtl(t, f, cls) {
+  const v = fieldVal(t, f);
+  const name = esc(f.name);
+  if (f.type === 'check')
+    return `<input type="checkbox" class="check" data-a="toggleField" data-id="${t.id}" data-field="${f.id}" ${v ? 'checked' : ''} aria-label="${name}">`;
+  const text = esc(f.type === 'date' && v ? fmtDate(v) : f.type === 'link' && v ? v.replace(/^https?:\/\//, '') : fieldText(f, v));
+  const html =
+    v === null
+      ? '<span class="faint">—</span>'
+      : FTYPES[f.type].options
+        ? [v]
+            .flat()
+            .map(i => `<span class="badge">${esc(f.options.find(o => o.id === i).name)}</span>`)
+            .join('')
+        : `${f.type === 'person' ? av(v, 'sm', false) : ''}<span class="trunc ${f.type === 'number' ? 'num' : ''}">${text}</span>`;
+  return `<button class="${cls}" data-a="pop" data-pop="field" data-id="${t.id}" data-field="${f.id}" aria-label="${name}: ${text || 'empty'}">${html}</button>${
+    f.type === 'link' && v
+      ? `<a class="ibtn ibtn-xs" data-a="openLink" href="${esc(v)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${name}">${ic('external-link', 13)}</a>`
+      : ''
+  }`;
+}
 export const labelDot = l => `<span class="pdot" style="--c:var(--${l.color})"></span>`;
 export function lbl(id) {
   const l = label(id);

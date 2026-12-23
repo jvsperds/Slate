@@ -38,6 +38,7 @@ export function ctxMenu(p) {
       I('toggleFavProj', 'star', pr.fav ? 'Remove from favorites' : 'Add to favorites') +
       I('editProject', 'pencil', 'Rename & edit') +
       I('editColumns', 'columns-3', 'Board columns…') +
+      I('editFields', 'list-plus', 'Custom fields…') +
       I('share', 'share-2', 'Share') +
       I('copyLink', 'link', 'Copy link') +
       I('dupProject', 'copy', 'Duplicate') +

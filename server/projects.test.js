@@ -68,3 +68,78 @@ test('columns: through the API', async () => {
   assert.equal((await h.v1(key, 'PATCH', '/tasks/' + t.key, { status: 'done' })).body.column, 'Done');
   assert.equal((await h.v1(key, 'PATCH', '/projects/' + p.key, { columns: [{ status: 'done' }] })).status, 400);
 });
+
+test('fields: values are checked, merged and kept when a field goes away', async () => {
+  const fields = [
+    { id: 'txt', name: 'Client', type: 'text' },
+    { id: 'num', name: 'Budget', type: 'number' },
+    { id: 'day', name: 'Launch', type: 'date' },
+    { id: 'one', name: 'Stage', type: 'select', options: [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }] }, // prettier-ignore
+    { id: 'few', name: 'Platforms', type: 'multi', options: [{ id: 'w', name: 'Web' }, { id: 'i', name: 'iOS' }] }, // prettier-ignore
+    { id: 'chk', name: 'Billable', type: 'check' },
+    { id: 'who', name: 'Reviewer', type: 'person' },
+    { id: 'url', name: 'Spec', type: 'link' },
+  ];
+  const { me } = await owner.state();
+  ok(await owner.sync(op('projects', 'add', 'f1', { name: 'Fields', fields }), op('projects', 'add', 'f2', { name: 'Plain' })));
+  const all = { txt: ' Acme ', num: 0, day: '2027-02-01', one: 'a', few: ['i', 'w', 'i'], chk: true, who: me, url: 'https://example.com/a' };
+  ok(await owner.sync(op('tasks', 'add', 'f', { project: 'f1', title: 'F', recur: 'Daily', due: '2027-01-01', custom: { ...all, gone: 'x' } })));
+  const stored = { ...all, txt: 'Acme', few: ['w', 'i'] };
+  assert.deepEqual((await task('f')).custom, stored);
+
+  const set = custom => owner.sync(op('tasks', 'set', 'f', { custom }));
+  const wrong = { txt: 5, num: '5', day: '2027-02-31', one: 7, few: 'w', chk: 'yes', who: 5, url: 'javascript:alert(1)//https://x' };
+  for (const [k, v] of Object.entries(wrong)) assert.equal((await set({ [k]: v })).status, 400, k);
+  ok(await set({ num: 12.5, chk: false, day: null }));
+  const now = { ...stored, num: 12.5 };
+  delete now.chk;
+  delete now.day;
+  assert.deepEqual((await task('f')).custom, now, 'the others stay');
+  assert.ok((await owner.state()).activity.some(x => x.task === 'f' && x.extra === '(Budget, Launch, Billable)'));
+  ok(await set({ who: 'nobody', url: ' ' }));
+  assert.deepEqual(Object.keys((await task('f')).custom).sort(), ['few', 'num', 'one', 'txt']);
+
+  ok(await owner.sync(op('projects', 'set', 'f1', { fields: fields.slice(1) })));
+  ok(await set({ num: 1 }));
+  assert.equal((await task('f')).custom.txt, 'Acme', 'kept for undo');
+  ok(await owner.sync(op('tasks', 'set', 'f', { project: 'f2' })));
+  ok(await owner.sync(op('tasks', 'set', 'f', { project: 'f1' })));
+  assert.equal((await task('f')).custom.num, 1);
+  ok(await owner.sync(op('tasks', 'set', 'f', { status: 'done' })));
+  assert.equal((await owner.state()).tasks.find(t => t.title === 'F' && t.id !== 'f').custom.num, 1, 'the next occurrence has them too');
+
+  const no = async list => assert.equal((await owner.sync(op('projects', 'set', 'f1', { fields: list }))).status, 400);
+  await no([{ id: 'num', name: 'Budget', type: 'text' }]);
+  await no([{ id: 'x', name: 'X', type: 'select' }]);
+  await no([{ id: 'x', name: 'X', type: 'nope' }]);
+  await no([fields[0], { ...fields[1], name: 'client' }]);
+});
+
+test('fields: through the API', async () => {
+  const fields = [
+    { name: 'Stage', type: 'select', options: [{ name: 'Alpha' }, { name: 'Beta' }] },
+    { name: 'Platforms', type: 'multi', options: [{ name: 'Web' }, { name: 'iOS' }] },
+    { name: 'Reviewer', type: 'person' },
+    { name: 'Billable', type: 'check' },
+    { name: 'Points', type: 'number' },
+  ];
+  const p = (await h.v1(key, 'POST', '/projects', { name: 'Api Fields', fields })).body;
+  const t = (await h.v1(key, 'POST', '/tasks', { project: p.key, title: 'T', fields: { stage: 'beta', Platforms: ['iOS'], Reviewer: 'me' } })).body;
+  assert.deepEqual(t.fields, { Stage: 'Beta', Platforms: ['iOS'], Reviewer: { id: p.lead, name: 'Olive Owner' }, Billable: false, Points: null });
+  const patch = f => h.v1(key, 'PATCH', '/tasks/' + t.key, { fields: f });
+  assert.equal((await patch({ Nope: 1 })).status, 404);
+  assert.equal((await patch({ Stage: 'Gamma' })).status, 404);
+  assert.equal((await patch({ Points: 'many' })).status, 400);
+  const after = (await patch({ Points: 3, Stage: null })).body.fields;
+  assert.deepEqual([after.Points, after.Stage, after.Platforms], [3, null, ['iOS']]);
+
+  // Rename an option by its id, and drop another field.
+  const [stage, platforms] = p.fields;
+  const ios = platforms.options[1];
+  const next = [stage, { ...platforms, options: [{ name: 'Web' }, { ...ios, name: 'iPhone' }] }];
+  const q = (await h.v1(key, 'PATCH', '/projects/' + p.key, { fields: next })).body;
+  assert.equal(q.fields[1].options[0].id, platforms.options[0].id);
+  assert.deepEqual((await h.v1(key, 'GET', '/tasks/' + t.key)).body.fields, { Stage: null, Platforms: ['iPhone'] });
+  for (const bad of [[{ type: 'text' }], [{ name: 'X', type: 'multi', options: [null] }], [{ name: 'X', type: 'multi', options: 'a' }]])
+    assert.equal((await h.v1(key, 'PATCH', '/projects/' + p.key, { fields: bad })).status, 400);
+});

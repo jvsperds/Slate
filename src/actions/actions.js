@@ -50,6 +50,7 @@ export function createTask(f) {
       order: maxO + 1,
       fav: false,
       recur: null,
+      custom: {},
     },
     f,
     { project: p.id },
@@ -95,6 +96,10 @@ export function updateTask(id, patch) {
     })
   )
     msgs.forEach(m => toast(m, { kind: 'info' }));
+}
+export function setField(id, field, v) {
+  const { [field]: _old, ...rest } = task(id).custom;
+  updateTask(id, { custom: v === null ? rest : { ...rest, [field]: v } });
 }
 export function confirmDlg(o) {
   S.ui.confirmText = '';
@@ -256,6 +261,10 @@ A.popPick = el => {
       sb[k] = v;
     });
     return;
+  }
+  if (p.type === 'field') {
+    S.ui.pop = null;
+    return setField(p.id, p.field, v || null);
   }
   if (p.type === 'pstatus') {
     const pr = proj(p.id);
@@ -1285,6 +1294,7 @@ export function createProject(f, tmplId) {
     members: [...new Set([D().me, f.lead])],
     desc: f.desc || '',
     columns: f.columns || [],
+    fields: f.fields || [],
     milestones: [],
     perms: {},
     access: 'workspace',

@@ -595,7 +595,14 @@
   color: var(--text);
   transition: background var(--dur);
   white-space: nowrap;
+  min-width: 0;
   max-width: 100%;
+}
+.tbl td .pillbtn {
+  margin-left: -7px;
+}
+.kv .check {
+  margin-left: 7px;
 }
 .pillbtn:hover {
   background: var(--surface-2);
@@ -605,6 +612,11 @@
 }
 .pillbtn.bordered {
   border: 1px solid var(--border);
+}
+.pillbtn.wrap {
+  height: auto;
+  min-height: var(--h-sm);
+  flex-wrap: wrap;
 }
 .pillbtn.over {
   color: var(--red);
