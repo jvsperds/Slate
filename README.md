@@ -104,6 +104,17 @@ To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put t
 - Passwords are hashed with scrypt. Session tokens, API keys, links and recovery codes are stored only as hashes. The
   two-factor setup key has to be stored as it is, so keep the database and its backups private.
 
+### Notifications and calendar
+
+- **Follow a task** with the bell to hear about its comments and status changes.
+- **Reminders** arrive from 8:00 in your own time zone, which the app takes from your browser: the day before a task
+  assigned to you is due, and once when it is overdue.
+- **Webhook:** Settings → Notifications can also send your notifications to Slack, Discord, Mattermost or your own
+  endpoint. The JSON has `text`, `content` (the same text, for Discord) and `items`. Each message is tried once. Only the
+  owner can use an address on a private network. Set `APP_URL` to get links in the messages.
+- **Calendar feed:** Settings → Calendar feed makes a private address that calendar apps can subscribe to. It shows your
+  open tasks that have a due date.
+
 ### Import from Kaneo
 
 The owner can do this in Settings → Import: paste the address and an API key, check the preview, then import. If the request
@@ -206,6 +217,8 @@ eslint.config.js        lint rules (ESLint flat config); formatting by Prettier 
 docs/preview.png        README screenshot
 server/
   index.js              production entry: settings, start, reset-link command
+  calendar.js           due dates as an iCalendar feed
+  webhook.js            posts notifications to a member's webhook
   import-kaneo.js       copies projects, tasks, labels and comments from Kaneo
   app.js                HTTP: routes, sessions, limits, security headers, static files
   domain.js             validation, permissions and every write; what each person may see

@@ -39,6 +39,7 @@ export const SET_NAV = [
       ['profile', 'Profile', 'user'],
       ['preferences', 'Preferences', 'sliders-horizontal'],
       ['notifications', 'Notifications', 'bell'],
+      ['calendar', 'Calendar feed', 'calendar'],
       ['shortcuts', 'Keyboard shortcuts', 'keyboard'],
     ],
   ],
@@ -222,9 +223,22 @@ export function settingsBody(sec, title) {
         H('What reaches your inbox.') +
         srow('Mentions', 'When someone @mentions you in a comment.', tog('mention', np.mention !== false, 'np')) +
         srow('Assignments', 'When someone assigns a task to you.', tog('assign', np.assign !== false, 'np')) +
-        srow('Comments', 'On tasks you created or are assigned.', tog('comment', np.comment !== false, 'np')) +
-        srow('Status changes', 'When someone else moves or completes a task assigned to you.', tog('status', np.status !== false, 'np'))
+        srow('Comments', 'On tasks you created, are assigned or follow.', tog('comment', np.comment !== false, 'np')) +
+        srow('Status changes', 'When someone else moves or completes a task you are assigned or follow.', tog('status', np.status !== false, 'np')) +
+        srow('Due dates', 'The morning before a task assigned to you is due, and when it is overdue.', tog('due', np.due !== false, 'np')) +
+        hookPane()
       );
+    case 'calendar': {
+      const a = account();
+      return (
+        H('See the due dates of your open tasks in Outlook, Google Calendar or Apple Calendar.') +
+        (!a
+          ? LOADING
+          : `${S.ui.calUrl ? `<div class="alert ok" style="display:block;margin-bottom:16px" role="status"><b>Copy the address now. It won't be shown again.</b><div style="margin-top:8px">${copyBox(S.ui.calUrl, 'Copy address')}</div></div>` : ''}
+      <p class="muted" style="font-size:13px;max-width:520px">${a.calendar ? 'Your feed is on.' : ''} In your calendar app, choose “add calendar from URL” or “subscribe”, and paste the address. Anyone who has it can see your due dates. Google and Outlook.com can only reach it if this server is on the internet, and may take hours to show a change.</p>
+      <div class="row" style="gap:8px"><button class="btn ${a.calendar ? 'btn-secondary' : 'btn-primary'}" data-a="newCalendar" id="cal-new">${a.calendar ? 'Replace address' : 'Create address'}</button>${a.calendar ? '<button class="btn btn-danger-ghost" data-a="delCalendar">Turn off</button>' : ''}</div>`)
+      );
+    }
     case 'profile': {
       const err = S.ui.errors.pname2;
       return (
@@ -331,8 +345,7 @@ export function settingsBody(sec, title) {
       const keys = account()?.keys;
       const key = S.ui.newKey;
       const cmd = `claude mcp add --transport http slate ${location.origin}/mcp --header "Authorization: Bearer ${key || 'YOUR_KEY'}"`;
-      const code = (text, label) =>
-        `<div class="row" style="gap:8px;align-items:flex-start"><code class="mono grow" style="font-size:12px;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);overflow-wrap:anywhere;user-select:all">${esc(text)}</code><button class="btn btn-secondary btn-sm" data-a="copyText" data-text="${esc(text)}" aria-label="${label}">${ic('copy', 13)}Copy</button></div>`;
+      const code = copyBox;
       return (
         H('Let scripts and AI clients work in this workspace as you.') +
         `<form class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;max-width:680px" data-submit="createKey"><div class="field grow" style="min-width:180px"><label class="label" for="key-name">New key name</label><input class="input" id="key-name" maxlength="80" placeholder="e.g. Claude on my laptop"></div>
@@ -359,6 +372,16 @@ export function settingsBody(sec, title) {
     }
   }
   return page404();
+}
+const copyBox = (text, label) =>
+  `<div class="row" style="gap:8px;align-items:flex-start"><code class="mono grow" style="font-size:12px;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);overflow-wrap:anywhere;user-select:all">${esc(text)}</code><button class="btn btn-secondary btn-sm" data-a="copyText" data-text="${esc(text)}" aria-label="${label}">${ic('copy', 13)}Copy</button></div>`;
+function hookPane() {
+  const a = account();
+  return `<div class="sblock"><h2>Send them to another app</h2><p class="muted" style="font-size:13px;max-width:520px">Slate posts each notification to a webhook address, such as one from Slack, Discord or Mattermost. A test message is sent when you save.</p>${
+    a
+      ? `<form class="row" data-submit="saveHook" style="gap:8px;flex-wrap:wrap;max-width:680px"><input class="input grow" id="hook-url" value="${esc(a.webhook || '')}" placeholder="https://" aria-label="Webhook address" inputmode="url" autocomplete="off" style="min-width:220px"><button class="btn btn-primary" data-a="saveHook" id="hook-save">Save</button>${a.webhook ? '<button type="button" class="btn btn-danger-ghost" data-a="delHook">Remove</button>' : ''}</form>`
+      : LOADING
+  }</div>`;
 }
 function importPane() {
   const k = S.ui.kaneo || {};

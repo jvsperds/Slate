@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { openDb } from './db.js';
 import { HttpError, checkPassword, createAuth, hashPassword, limiter, newTotpSecret, secret, sha } from './auth.js';
+import { toIcs } from './calendar.js';
 import { createDomain } from './domain.js';
 import { createApi } from './api.js';
 import { importKaneo } from './import-kaneo.js';
+import { message, post } from './webhook.js';
 
 const MB = 1024 * 1024;
 const MAX_FILE = 25 * MB;
@@ -60,8 +62,31 @@ const email = v => {
 export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   const db = openDb(dataDir);
   const auth = createAuth(db);
-  const domain = createDomain(db);
-  const api = createApi(domain, (kind, key) => `${appUrl}/#${kind}/${key}`);
+  const urlOf = (kind, key) => `${appUrl}/#${kind}/${key}`;
+  /* One message per person for each batch of changes.
+     shortcut: tried once, so a webhook that is down misses it; the notification is still in Slate. Queue and retry if that hurts. */
+  const domain = createDomain(db, notifs => {
+    for (const [user, list] of Object.entries(Object.groupBy(notifs, n => n.user))) {
+      const m = db.row('members', user);
+      if (!m.webhook) continue;
+      const items = list.slice(0, 20).map(n => {
+        const t = db.row('tasks', n.task);
+        return {
+          type: n.type,
+          by: n.by && db.row('members', n.by).name,
+          text: n.text,
+          snippet: n.snippet,
+          task: t.key,
+          title: t.title,
+          url: appUrl && urlOf('task', t.key),
+        };
+      });
+      const lines = items.map(i => [i.by, i.by && i.text, i.task, i.title, !i.by && i.text, i.url].filter(Boolean).join(' '));
+      if (list.length > items.length) lines.push(`and ${list.length - items.length} more`);
+      post(m.webhook, message(lines, items), { lan: m.role === 'Owner' }).catch(e => console.error(`Webhook of ${m.name} failed: ${e.message}`));
+    }
+  });
+  const api = createApi(domain, urlOf);
   const appHost = appUrl && new URL(appUrl).host;
   const isSetUp = () => !!db.get('SELECT 1 FROM members');
   const setupCode = isSetUp() ? null : secret();
@@ -69,6 +94,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   const byEmail = limiter(100, 60 * 6e4);
   let importing = false;
   const byCode = limiter(10, 60 * 6e4);
+  const byHook = limiter(10, 60 * 6e4);
   const backup = () => {
     try {
       db.backup();
@@ -77,9 +103,11 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     }
   };
   backup();
+  domain.remind();
   const hourly = setInterval(() => {
     db.purge();
     backup();
+    domain.remind();
   }, 36e5).unref();
 
   const fresh = id => db.row('members', id);
@@ -165,8 +193,38 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       keys: db.all('SELECT id, name, created, used, readonly, expires FROM api_keys WHERE user = ? ORDER BY created DESC', user.id),
       totp: !!user.totp,
       recovery: user.recovery.length,
+      webhook: user.webhook,
+      calendar: !!user.calendar,
       ...(domain.isAdmin(user) && { signins: db.all('SELECT * FROM signins ORDER BY at DESC, rowid DESC LIMIT 200') }),
     }),
+    /* Saved only when a test message arrives. */
+    'POST /api/webhook': async (req, { user }) => {
+      const { url } = await readJson(req);
+      if (typeof url !== 'string' || url.length > 2000 || !/^https?:$/.test(URL.canParse(url) && new URL(url).protocol))
+        throw new HttpError(400, 'Enter an address that starts with https://');
+      byHook.take(user.id);
+      try {
+        await post(url, message(['Slate will send your notifications here.'], []), { lan: user.role === 'Owner' });
+      } catch (e) {
+        throw new HttpError(400, `The test message failed: ${e.message}`);
+      }
+      db.update('members', user.id, { webhook: url });
+      return { ok: true };
+    },
+    'DELETE /api/webhook': (req, { user }) => {
+      db.update('members', user.id, { webhook: null });
+      return { ok: true };
+    },
+    /* The address is the secret: calendar apps can't sign in. Making a new one ends the old one. */
+    'POST /api/calendar': (req, { user }) => {
+      const token = secret();
+      db.update('members', user.id, { calendar: sha(token) });
+      return { path: `/api/calendar/${token}.ics` };
+    },
+    'DELETE /api/calendar': (req, { user }) => {
+      db.update('members', user.id, { calendar: null });
+      return { ok: true };
+    },
     'POST /api/keys': async (req, { user }) => {
       const { name, readonly = false, days = null } = await readJson(req);
       if (typeof name !== 'string' || !name.trim() || name.length > 80) throw new HttpError(400, 'Give the key a name');
@@ -305,6 +363,17 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     const [openFn] = match(open, method, pathname);
     if (openFn) return { body: await openFn(req, { res, url }) };
 
+    const feed = method === 'GET' && /^\/api\/calendar\/([\w-]+)\.ics$/.exec(pathname);
+    if (feed) {
+      const m = db.get("SELECT * FROM members WHERE calendar = ? AND status = 'active'", sha(feed[1]));
+      if (!m) throw new HttpError(404, 'No such calendar');
+      const site = appUrl || `http://${req.headers.host}`;
+      return {
+        raw: toIcs(`${db.get('SELECT name FROM ws').name} tasks`, domain.calendarOf(m), key => `${site}/#task/${key}`),
+        type: 'text/calendar; charset=utf-8',
+      };
+    }
+
     const who = bearer ? auth.byKey(bearer) : pathname === '/mcp' ? null : auth.bySession(cookieOf(req));
     if (!who) {
       res.setHeader('WWW-Authenticate', 'Bearer');
@@ -395,6 +464,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   }
   return {
     handler,
+    remind: domain.remind,
     db,
     auth,
     setupPath: setupCode && `/#setup/${setupCode}`,

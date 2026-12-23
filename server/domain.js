@@ -112,6 +112,7 @@ const FIELDS = {
 const IGNORED = new Set([
   'id',
   'fav',
+  'follow',
   'private',
   'seq',
   'last',
@@ -192,7 +193,8 @@ export function clean(c, set) {
   return out;
 }
 
-export function createDomain(db) {
+/* `onNotifs` gets each new notification once it is saved. */
+export function createDomain(db, onNotifs = () => {}) {
   const live = (table, i) => {
     const r = i && db.row(table, i);
     return r && !r.deleted ? r : null;
@@ -226,7 +228,8 @@ export function createDomain(db) {
     if (!Array.isArray(ops) || ops.length > 5000) throw new HttpError(400, 'Expected a list of changes');
     for (const o of ops) if (!o || !ORDER.includes(o.c) || !(o.t in PHASE) || !ID.test(o.id)) throw new HttpError(400, 'Malformed change');
     const sorted = ops.map((o, i) => ({ o, i })).sort((a, b) => PHASE[a.o.t] - PHASE[b.o.t] || ORDER.indexOf(a.o.c) - ORDER.indexOf(b.o.c) || a.i - b.i);
-    return db.tx(() => {
+    const sent = [];
+    const reply = db.tx(() => {
       const touched = new Map();
       const cx = {
         u,
@@ -240,17 +243,7 @@ export function createDomain(db) {
         notify(user, type, text, t, snippet = '') {
           const m = user && user !== u.id && db.row('members', user);
           if (!m || m.status !== 'active' || m.settings.notifPrefs?.[type] === false || level(m, db.row('projects', t.project)) < VIEW) return;
-          db.insert('notifs', {
-            id: newId('n'),
-            user,
-            type: type === 'status' ? 'update' : type,
-            by: u.id,
-            task: t.id,
-            project: t.project,
-            text,
-            snippet: snippet.slice(0, 200),
-            at: Date.now(),
-          });
+          sent.push(addNotif(user, type === 'status' ? 'update' : type, u.id, t, text, snippet));
         },
       };
       db.run('PRAGMA defer_foreign_keys = ON');
@@ -258,7 +251,54 @@ export function createDomain(db) {
       db.run('UPDATE ws SET v = v + 1');
       return { v: version(), touched: [...touched.values()] };
     });
+    if (sent.length) onNotifs(sent);
+    return reply;
   }
+  function addNotif(user, type, by, t, text, snippet = '') {
+    const n = { id: newId('n'), user, type, by, task: t.id, project: t.project, text, snippet: snippet.slice(0, 200), at: Date.now() };
+    db.insert('notifs', n);
+    return n;
+  }
+  /* Tells people about open tasks due by tomorrow, and once more when they are late. Runs every hour; it is their
+     morning, from 8:00, that counts. Tasks more than a week late are left alone, so an import does not cause a flood. */
+  function remind(now = Date.now()) {
+    const sent = [];
+    db.tx(() => {
+      for (const m of db.all("SELECT * FROM members WHERE status = 'active'")) {
+        if (m.settings.notifPrefs?.due === false) continue;
+        let local;
+        try {
+          local = new Date(now).toLocaleString('sv-SE', { timeZone: m.tz });
+        } catch {
+          local = new Date(now).toLocaleString('sv-SE'); // not known yet: the server's own zone
+        }
+        if (+local.slice(11, 13) < 8) continue;
+        const day = n => new Date(Date.parse(local.slice(0, 10)) + n * 864e5).toISOString().slice(0, 10);
+        const due = db.all(
+          "SELECT * FROM tasks WHERE assignee = ? AND due BETWEEN ? AND ? AND status <> 'done' AND archived = 0 AND deleted IS NULL ORDER BY due",
+          m.id,
+          day(-7),
+          day(1),
+        );
+        for (const t of due) {
+          const mark = `${m.id} ${t.due} ${t.due < day(0) ? 'late' : 'soon'}`;
+          const p = db.row('projects', t.project);
+          if (t.reminded === mark || p.archived || level(m, p) < VIEW) continue;
+          db.update('tasks', t.id, { reminded: mark });
+          sent.push(addNotif(m.id, 'update', null, t, t.due < day(0) ? 'is overdue' : t.due === day(0) ? 'is due today' : 'is due tomorrow', `Due ${t.due}`));
+        }
+      }
+      if (sent.length) db.run('UPDATE ws SET v = v + 1');
+    });
+    if (sent.length) onNotifs(sent);
+  }
+  /* What a member's calendar feed shows: their open tasks with a due date. */
+  const calendarOf = m =>
+    db
+      .all("SELECT * FROM tasks WHERE assignee = ? AND due IS NOT NULL AND status <> 'done' AND archived = 0 AND deleted IS NULL ORDER BY due", m.id)
+      .map(t => ({ ...t, p: db.row('projects', t.project) }))
+      .filter(t => !t.p.archived && level(m, t.p) >= VIEW)
+      .map(({ p, ...t }) => ({ ...t, projectName: p.name }));
   const version = () => db.get('SELECT v FROM ws').v;
 
   /* add on a deleted row restores it (Undo) and keeps its original author and dates; add on a live one is a retried request. */
@@ -290,12 +330,16 @@ export function createDomain(db) {
       cx.touch(table, r.id);
     }
   };
+  /* Favorites and following belong to the person, not the item, so anyone who can see it may set them. */
   function setFav(cx, o, table) {
-    if (!o.set || typeof o.set.fav !== 'boolean') return;
-    if (o.set.fav) db.run('INSERT OR IGNORE INTO favs (user, item) VALUES (?, ?)', cx.u.id, o.id);
-    else db.run('DELETE FROM favs WHERE user = ? AND item = ?', cx.u.id, o.id);
-    cx.touch(table, o.id);
+    for (const [field, marks] of Object.entries({ fav: 'favs', follow: 'follows' })) {
+      if (typeof o.set?.[field] !== 'boolean') continue;
+      if (o.set[field]) db.run(`INSERT OR IGNORE INTO ${marks} (user, item) VALUES (?, ?)`, cx.u.id, o.id);
+      else db.run(`DELETE FROM ${marks} WHERE user = ? AND item = ?`, cx.u.id, o.id);
+      cx.touch(table, o.id);
+    }
   }
+  const followers = t => db.all('SELECT user FROM follows WHERE item = ?', t.id).map(f => f.user);
   function checkPeople(...ids) {
     for (const i of ids)
       if (i && !['active', 'invited'].includes(db.row('members', i)?.status)) throw new HttpError(400, 'That person is not in this workspace');
@@ -357,7 +401,8 @@ export function createDomain(db) {
 
     if (ch.status === 'done') cx.log('completed', t);
     else if (ch.status) cx.log('moved', t, null, `from ${ST[old.status].name} to ${ST[ch.status].name}`);
-    if (ch.status) cx.notify(t.assignee, 'status', ch.status === 'done' ? 'completed' : `moved to ${ST[ch.status].name}`, t);
+    if (ch.status)
+      for (const m of new Set([t.assignee, ...followers(t)])) cx.notify(m, 'status', ch.status === 'done' ? 'completed' : `moved to ${ST[ch.status].name}`, t);
     if ('assignee' in ch) {
       cx.log('assigned', t, null, ch.assignee ? `to ${memberName(ch.assignee)}` : '(unassigned)');
       cx.notify(ch.assignee, 'assign', 'assigned you', t, t.due ? `Due ${t.due}` : '');
@@ -602,7 +647,7 @@ export function createDomain(db) {
         cx.log('commented on', t);
         const mentioned = mentionedIn(r.row.text);
         mentioned.forEach(m => cx.notify(m, 'mention', 'mentioned you in', t, r.row.text));
-        for (const m of new Set([t.assignee, t.createdBy])) if (!mentioned.includes(m)) cx.notify(m, 'comment', 'commented on', t, r.row.text);
+        for (const m of new Set([t.assignee, t.createdBy, ...followers(t)])) if (!mentioned.includes(m)) cx.notify(m, 'comment', 'commented on', t, r.row.text);
       }
       if (r.kind === 'set') {
         const c = r.old;
@@ -743,8 +788,18 @@ export function createDomain(db) {
     if (m.role === 'Owner' || m.id === u.id) deny("The owner can't be removed, and you can't remove yourself");
     db.tx(() => {
       // The row stays so old comments and activity keep their author; the address is freed for a later invite.
-      db.update('members', m.id, { status: 'removed', pw: null, totp: null, recovery: [], email: `removed:${m.id}`, team: '', settings: {} });
-      for (const t of ['sessions', 'api_keys', 'tokens', 'favs', 'notifs']) db.run(`DELETE FROM ${t} WHERE user = ?`, m.id);
+      db.update('members', m.id, {
+        status: 'removed',
+        pw: null,
+        totp: null,
+        recovery: [],
+        webhook: null,
+        calendar: null,
+        email: `removed:${m.id}`,
+        team: '',
+        settings: {},
+      });
+      for (const t of ['sessions', 'api_keys', 'tokens', 'favs', 'follows', 'notifs']) db.run(`DELETE FROM ${t} WHERE user = ?`, m.id);
       db.run('UPDATE tasks SET assignee = NULL WHERE assignee = ?', m.id);
       for (const t of db.all('SELECT id, subtasks FROM tasks'))
         if (t.subtasks.some(s => s.assignee === m.id))
@@ -768,6 +823,7 @@ export function createDomain(db) {
   function state(u) {
     const me = db.row('members', u.id);
     const favs = new Set(db.all('SELECT item FROM favs WHERE user = ?', u.id).map(f => f.item));
+    const follows = new Set(db.all('SELECT item FROM follows WHERE user = ?', u.id).map(f => f.item));
     const allTasks = db.all('SELECT * FROM tasks WHERE deleted IS NULL ORDER BY created');
     const lastBy = {};
     for (const t of allTasks) lastBy[t.project] = Math.max(lastBy[t.project] || 0, t.updated);
@@ -802,7 +858,13 @@ export function createDomain(db) {
       projects,
       tasks: allTasks
         .filter(t => taskIds.has(t.id))
-        .map(t => ({ ...drop(t), labels: t.labels.filter(l => liveLabels.has(l)), fav: favs.has(t.id), attachments: filesOf[t.id] || [] })),
+        .map(({ reminded, ...t }) => ({
+          ...drop(t),
+          labels: t.labels.filter(l => liveLabels.has(l)),
+          fav: favs.has(t.id),
+          follow: follows.has(t.id),
+          attachments: filesOf[t.id] || [],
+        })),
       comments: db
         .all('SELECT * FROM comments WHERE deleted IS NULL ORDER BY at')
         .filter(c => taskIds.has(c.task))
@@ -865,5 +927,5 @@ export function createDomain(db) {
     return db.row('members', m.id);
   }
 
-  return { apply, state, version, upload, download, removeMember, setup, invite, isAdmin };
+  return { apply, state, version, upload, download, removeMember, setup, invite, isAdmin, remind, calendarOf };
 }
