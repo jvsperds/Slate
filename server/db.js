@@ -103,6 +103,18 @@ const MIGRATIONS = [
   ALTER TABLE projects ADD COLUMN fields TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE tasks ADD COLUMN custom TEXT NOT NULL DEFAULT '{}';
   `,
+  // Relations between tasks, tasks in milestones, and project pages. Milestones had no id until now.
+  `
+  ALTER TABLE tasks ADD COLUMN rels TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN milestone TEXT;
+  UPDATE projects SET milestones =
+    (SELECT json_group_array(json_set(value, '$.id', 'ms' || key)) FROM json_each(projects.milestones));
+  CREATE TABLE pages (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), title TEXT NOT NULL, body TEXT NOT NULL,
+    by TEXT NOT NULL REFERENCES members(id), at INTEGER NOT NULL, updated INTEGER NOT NULL, deleted INTEGER
+  );
+  CREATE INDEX pages_project ON pages(project);
+  `,
 ];
 const BACKUPS = 7;
 
@@ -122,6 +134,7 @@ const JSON_COLS = new Set([
   'columns',
   'fields',
   'custom',
+  'rels',
 ]);
 const BOOL_COLS = new Set(['archived', 'read', 'readonly']);
 const decode = row => {
@@ -188,6 +201,7 @@ export function openDb(dataDir) {
         db.run(`UPDATE files SET task = NULL WHERE task IN (SELECT id FROM tasks WHERE ${old})`, before);
         db.run(`DELETE FROM tasks WHERE ${old}`, before);
         db.run(`DELETE FROM savedViews WHERE ${old}`, before);
+        db.run(`DELETE FROM pages WHERE ${old}`, before);
         db.run(`DELETE FROM projects WHERE ${old}`, before);
         db.run(`DELETE FROM teams WHERE ${old}`, before);
         db.run(

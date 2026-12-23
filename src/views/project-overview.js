@@ -2,8 +2,8 @@
 import { TODAY, dayBucket, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { colOf, colsOf } from '../core/constants.js';
-import { D, TM, isOver, mem, pColor, progressOf, tasksOf } from '../core/store.js';
-import { av, avStack, empty, pStatus, stIcon } from '../ui/helpers.js';
+import { D, TM, isOver, mem, milestonesOf, pColor, progressOf, tasksOf } from '../core/store.js';
+import { av, avStack, empty, pStatus, progBar, stIcon } from '../ui/helpers.js';
 import { sortTasks } from '../shell/view-engine.js';
 import { actHtml, miniRow } from '../components/task-list.js';
 
@@ -42,12 +42,16 @@ export function projOverview(p) {
           <dt>${ic('user-plus', 14)}Members</dt><dd><button class="pillbtn" data-a="share" data-id="${p.id}">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></button></dd>
         </dl></div></section>
         <section class="panel"><div class="panel-h"><h2>Milestones</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="editMilestone" data-id="${p.id}">${ic('plus', 13)}Add</button></div></div><div class="panel-b">${
-          (p.milestones || [])
-            .map((m, i) => ({ ...m, i }))
-            .sort((a, b) => a.date.localeCompare(b.date))
+          milestonesOf(p)
             .map(m => {
-              const n = diffD(parse(m.date), TODAY);
-              return `<button class="row" style="height:32px;font-size:13px;width:100%;text-align:left" data-a="editMilestone" data-id="${p.id}" data-i="${m.i}"><span style="width:9px;height:9px;transform:rotate(45deg);border-radius:2px;flex-shrink:0;margin:0 3px;background:${n < 0 ? 'var(--green)' : pColor(p)}"></span><span class="grow trunc ${n < 0 ? 'faint' : ''}">${esc(m.name)}</span><span class="num muted">${fmtDate(m.date)}</span></button>`;
+              const past = diffD(parse(m.date), TODAY) < 0;
+              const mine = ts.filter(t => t.milestone === m.id);
+              const done = mine.filter(t => t.status === 'done').length;
+              return `<div style="padding:4px 0"><button class="row" style="height:28px;font-size:13px;width:100%;text-align:left" data-a="editMilestone" data-id="${p.id}" data-v="${m.id}"><span style="width:9px;height:9px;transform:rotate(45deg);border-radius:2px;flex-shrink:0;margin:0 3px;background:${past ? 'var(--green)' : pColor(p)}"></span><span class="grow trunc ${past ? 'faint' : ''}">${esc(m.name)}</span><span class="num muted">${m.start ? fmtDate(m.start) + ' – ' : ''}${fmtDate(m.date)}</span></button>${
+                mine.length
+                  ? `<button class="row" style="gap:8px;width:100%;padding-left:23px;font-size:12px" data-a="goMilestone" data-id="${p.id}" data-v="${m.id}" aria-label="Show the tasks of ${esc(m.name)}">${progBar(Math.round((done / mine.length) * 100), done === mine.length ? 'green' : '')}<span class="num muted" style="white-space:nowrap">${done} of ${mine.length} done</span></button>`
+                  : ''
+              }</div>`;
             })
             .join('') || '<span class="faint">No milestones yet</span>'
         }</div></section>

@@ -315,3 +315,44 @@
   border-color: var(--accent-line);
   color: var(--text);
 }
+/* project pages: the list beside the open page */
+.pages {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.pages-l {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 12px;
+  border-right: 1px solid var(--border);
+  overflow: auto;
+}
+.pages-l .btn {
+  margin-bottom: 8px;
+}
+.pages-l .sitem {
+  flex-shrink: 0;
+}
+.pages-b {
+  margin: 0;
+  padding: 18px 24px 60px;
+  max-width: 860px;
+  overflow: auto;
+}
+@media (max-width: 900px) {
+  .pages {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .pages-l {
+    max-height: 180px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .pages-b {
+    padding: 14px 16px 90px;
+  }
+}

@@ -120,6 +120,20 @@ and sort by them, and its CSV export and the API include them. The type of a fie
 Deleting a field hides its values. Undo brings them back, and so does moving a task back after it was moved to a project
 without that field. A duplicated project has the same fields, so values move along between the two.
 
+### Relations, milestones and pages
+
+- **Relations:** a task can be related to, duplicate or be part of another one, in any project. Both tasks show it, and a task
+  also shows what it blocks. People who can't open the other task don't see the relation.
+- **Milestones:** add them on the project's overview. With a start date a milestone works as a sprint. Once a project has one,
+  its tasks can be put in it, and its views can filter, group and sort by it. The overview shows how much is done. A task that
+  moves to another project, or the next one of a repeating task, starts without a milestone.
+- **Pages:** the project's Pages tab holds notes, specs and decisions. Anyone who can open the project can read them; editing
+  needs “Can edit”. There is no version history: when two people type in the same page, the last one to save wins.
+
+### Time report
+
+Time in the sidebar adds up what was logged in a period, by person, project, task or day, and exports it as CSV.
+
 ### Notifications and calendar
 
 - **Follow a task** with the bell to hear about its comments and status changes.
@@ -199,6 +213,12 @@ are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
 | `DELETE /comments/:comment`  | `delete_comment` | Delete a comment.                                                          |
 | `POST /tasks/:task/time`     | `log_time`       | Log time you spent on a task.                                              |
 | `DELETE /time/:entry`        | `delete_time`    | Delete a time entry.                                                       |
+| `GET /time`                  | `list_time`      | Time entries by day, project or person, with the total.                    |
+| `GET /pages`                 | `list_pages`     | Pages of a project, without their text.                                    |
+| `GET /pages/:page`           | `get_page`       | One page with its text.                                                    |
+| `POST /pages`                | `create_page`    | Create a page in a project.                                                |
+| `PATCH /pages/:page`         | `update_page`    | Change a page.                                                             |
+| `DELETE /pages/:page`        | `delete_page`    | Delete a page.                                                             |
 | `GET /activity`              | `list_activity`  | Recent changes, newest first.                                              |
 
 Paths start with `/api/v1`. `GET` options go in the query string, everything else in a JSON body. The MCP tool list

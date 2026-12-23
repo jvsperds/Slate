@@ -1,5 +1,5 @@
 /* ---------- change sets: what differs between two copies of the workspace ---------- */
-export const COLLECTIONS = ['members', 'teams', 'labels', 'projects', 'tasks', 'comments', 'times', 'files', 'savedViews', 'activity', 'notifs'];
+export const COLLECTIONS = ['members', 'teams', 'labels', 'projects', 'tasks', 'comments', 'times', 'files', 'savedViews', 'pages', 'activity', 'notifs'];
 const SINGLES = ['ws', 'user'];
 export const clone = v => JSON.parse(JSON.stringify(v));
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);

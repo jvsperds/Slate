@@ -14,6 +14,7 @@ import { boardHtml } from '../views/board.js';
 import { tableHtml } from '../views/table.js';
 import { calendarHtml } from '../views/calendar.js';
 import { timelineHtml, tlControls } from '../views/timeline.js';
+import { pagesHtml } from '../features/pages.js';
 import { filesHtml } from '../views/files.js';
 
 export const PTABS = [
@@ -23,6 +24,7 @@ export const PTABS = [
   ['table', 'Table', 'table-2'],
   ['calendar', 'Calendar', 'calendar'],
   ['timeline', 'Timeline', 'chart-gantt'],
+  ['pages', 'Pages', 'book-open'],
   ['files', 'Files', 'paperclip'],
   ['activity', 'Activity', 'activity'],
 ];
@@ -48,6 +50,7 @@ export function pageProject() {
       body = taskViewBody(sv.type, applyView(ts, viewOf(k), p), k, p);
     }
   } else if (tab === 'overview') body = projOverview(p);
+  else if (tab === 'pages') body = pagesHtml(p);
   else if (tab === 'files') body = filesHtml(p.id);
   else if (tab === 'activity') body = projActivity(p);
   else body = taskViewBody(tab, applyView(ts, viewOf(key), p), key, p);

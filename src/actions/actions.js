@@ -43,6 +43,8 @@ export function createTask(f) {
       subtasks: [],
       attachments: [],
       deps: [],
+      rels: [],
+      milestone: null,
       desc: '',
       estimate: null,
       created: Date.now(),
@@ -206,6 +208,10 @@ A.goFilteredList = el => {
   v.group = 'status';
   go('project', { id: el.dataset.id, tab: 'list' }, { tab: true });
 };
+A.goMilestone = el => {
+  viewOf('p:' + el.dataset.id).filters = [{ f: 'milestone', op: 'is', v: [el.dataset.v] }];
+  go('project', { id: el.dataset.id, tab: 'list' }, { tab: true });
+};
 
 /* ---------- theme ---------- */
 A.setTheme = el => {
@@ -286,11 +292,18 @@ A.popPick = el => {
     toast(`${m.name} is now ${v === 'Admin' ? 'an' : 'a'} ${v}`);
     return;
   }
-  const field = { status: 'status', priority: 'priority', assignee: 'assignee', project: 'project', recur: 'recur', estimate: 'estimate', date: p.field }[
-    p.type
-  ];
+  const field = {
+    status: 'status',
+    priority: 'priority',
+    assignee: 'assignee',
+    project: 'project',
+    recur: 'recur',
+    estimate: 'estimate',
+    milestone: 'milestone',
+    date: p.field,
+  }[p.type];
   if (!field) return;
-  if (field === 'assignee' && !v) v = null;
+  if ((field === 'assignee' || field === 'milestone') && !v) v = null;
   if (field === 'recur' && v === 'Does not repeat') v = null;
   if ((field === 'estimate' || field === 'due' || field === 'start') && !v) v = null;
   S.ui.pop = null;
@@ -513,6 +526,7 @@ A.editTask = el => {
     subtasks: t.subtasks.map(s => ({ ...s })),
     files: [],
     recur: t.recur,
+    milestone: t.milestone,
     more: false,
   };
   S.ui.errors = {};
@@ -544,6 +558,7 @@ A.newTask = el => {
     subtasks: [],
     files: [],
     recur: null,
+    milestone: null,
     more: S.ui.form?.more || false,
   };
   S.ui.errors = {};
@@ -603,6 +618,7 @@ A.submitTask = () => {
     start: f.start && f.due && f.start > f.due ? f.due : f.start,
     labels: f.labels,
     recur: f.recur,
+    milestone: f.milestone,
     subtasks: f.subtasks,
   };
   if (m.edit) {
@@ -937,22 +953,20 @@ document.addEventListener('mousedown', e => {
     if (/^https?:\/\//.test(s)) document.execCommand('createLink', false, s);
     else toast('Select a URL starting with https:// to turn it into a link', { kind: 'info' });
   } else document.execCommand(cmd, false, arg ? `<${arg}>` : null);
-  const ed = $('#d-desc');
-  if (ed) {
-    const t = task(ed.dataset.rte);
-    t.desc = ed.innerHTML;
-    save();
-  }
+  const ed = document.getElementById(b.parentElement.getAttribute('aria-controls'));
+  if (ed) saveRte(ed);
 });
+function saveRte(ed) {
+  const page = 'rtePage' in ed.dataset;
+  const x = page ? D().pages.find(g => g.id === ed.dataset.rte) : task(ed.dataset.rte);
+  if (!x) return;
+  x[page ? 'body' : 'desc'] = ed.innerHTML;
+  x.updated = Date.now();
+  save();
+}
 document.addEventListener('input', e => {
   const ed = e.target.closest?.('[data-rte]');
-  if (!ed) return;
-  const t = task(ed.dataset.rte);
-  if (t) {
-    t.desc = ed.innerHTML;
-    t.updated = Date.now();
-    save();
-  }
+  if (ed) saveRte(ed);
 });
 
 /* selection & bulk */
@@ -1295,7 +1309,7 @@ export function createProject(f, tmplId) {
     desc: f.desc || '',
     columns: f.columns || [],
     fields: f.fields || [],
-    milestones: [],
+    milestones: f.milestones || [],
     perms: {},
     access: 'workspace',
     last: 0,
@@ -1360,23 +1374,25 @@ A.submitProject = () => {
   go('project', { id: p.id, tab: f.tmpl === 'blank' ? 'overview' : S.prefs.defaultTab || 'board' });
   toast(`Created ${p.name}${tasksOf(p.id).length ? ` with ${tasksOf(p.id).length} starter tasks` : ''}`);
 };
-/* Milestones have no id, so an edit replaces the one that still looks as it did when the dialog opened. */
-const sameMs = a => b => a && a.name === b.name && a.date === b.date;
 A.editMilestone = el => {
-  const old = proj(el.dataset.id).milestones[el.dataset.i];
+  const old = proj(el.dataset.id).milestones.find(m => m.id === el.dataset.v);
   S.ui.errors = {};
-  openModal({ type: 'milestone', pid: el.dataset.id, old: old && { ...old }, name: old?.name || '', date: old?.date || '' });
+  openModal({ type: 'milestone', pid: el.dataset.id, old: old && { ...old }, name: old?.name || '', date: old?.date || '', start: old?.start || '' });
 };
 IN.msForm = el => {
   S.ui.modals.at(-1)[el.dataset.f] = el.value;
 };
 A.saveMilestone = () => {
-  const { pid, old, name, date } = S.ui.modals.at(-1);
-  S.ui.errors = { ...(!name.trim() && { msName: 'Give the milestone a name' }), ...(!date && { msDate: 'Choose a date' }) };
+  const { pid, old, name, date, start } = S.ui.modals.at(-1);
+  S.ui.errors = {
+    ...(!name.trim() && { msName: 'Give the milestone a name' }),
+    ...(!date && { msDate: 'Choose a date' }),
+    ...(date && start > date && { msDate: 'This is before the start' }),
+  };
   if (Object.keys(S.ui.errors).length) return render();
   const p = proj(pid);
-  const ms = { name: name.trim(), date };
-  const i = p.milestones.findIndex(sameMs(old));
+  const ms = { id: old?.id || uid('ms'), name: name.trim(), date, start: start || null };
+  const i = p.milestones.findIndex(m => m.id === ms.id);
   S.ui.modals.pop();
   mutate(() => (p.milestones = i < 0 ? [...p.milestones, ms] : p.milestones.with(i, ms)));
   toast(old ? 'Milestone saved' : 'Milestone added');
@@ -1384,10 +1400,9 @@ A.saveMilestone = () => {
 A.delMilestone = () => {
   const { pid, old } = S.ui.modals.at(-1);
   const p = proj(pid);
-  const i = p.milestones.findIndex(sameMs(old));
   const snap = snapshot();
   S.ui.modals.pop();
-  mutate(() => (p.milestones = p.milestones.filter((_, n) => n !== i)));
+  mutate(() => (p.milestones = p.milestones.filter(m => m.id !== old.id)));
   toast(`Deleted ${old.name}`, { action: 'Undo', onAction: () => restore(snap) });
 };
 A.dupProject = el => {
@@ -1406,6 +1421,9 @@ A.dupProject = el => {
         project: n.id,
         status: 'todo',
         deps: [],
+        rels: task(old)
+          .rels.filter(r => ids.has(r.task))
+          .map(r => ({ ...r, task: ids.get(r.task) })),
         attachments: [],
         fav: false,
       });
@@ -1473,6 +1491,7 @@ A.delProject = el => {
           D().projOrder = D().projOrder.filter(x => x !== p.id);
           D().files = D().files.filter(f => f.project !== p.id);
           D().savedViews = D().savedViews.filter(v => v.project !== p.id);
+          D().pages = D().pages.filter(g => g.project !== p.id);
         })
       ) {
         if (S.ui.route === 'project' && S.ui.params.id === p.id) go('projects');

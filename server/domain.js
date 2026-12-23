@@ -11,6 +11,7 @@ import {
   PR,
   PSTAT,
   RECURS,
+  RELS,
   STATUSES,
   TEAMS_SEED,
   colOf,
@@ -80,7 +81,7 @@ const FIELDS = {
     perms: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, p]) => id(k) && PERMS.includes(p)),
     access: oneOf(['workspace', 'private']),
     desc: str(5000),
-    milestones: list(shape({ name: str(200, 1), date }, ['name', 'date'])),
+    milestones: list(shape({ id, name: str(200, 1), date, start: nil(date) }, ['id', 'name', 'date'])),
     archived: bool,
     archivedAt: nil(num),
     columns: list(shape({ id, name: str(40, 1), status: oneOf(STATUSES.map(s => s.id)) }, ['id', 'name', 'status']), 30),
@@ -105,6 +106,8 @@ const FIELDS = {
     labels: list(id),
     subtasks: list(shape({ id, title: str(500, 1), done: bool, assignee: nil(id), due: nil(date), note: str(10000) }, ['id', 'title', 'done'])),
     deps: list(id),
+    rels: list(shape({ type: oneOf(Object.keys(RELS)), task: id }, ['type', 'task'])),
+    milestone: nil(id),
     desc: str(200000),
     estimate: nil(str(20)),
     recur: nil(oneOf(RECURS)),
@@ -123,6 +126,7 @@ const FIELDS = {
     type: oneOf(['list', 'board', 'table']),
     filters: list(shape({ f: str(80, 1), op: oneOf(['is', 'not']), v: list(str(64)) }, ['f', 'op', 'v']), 50),
   },
+  pages: { project: id, title: str(200, 1), body: str(200000) },
   notifs: { read: bool },
 };
 /* Fields the server owns or that only the client shows. They are ignored, not rejected, so the app can keep optimistic values. */
@@ -179,6 +183,8 @@ export const DEFAULTS = {
     labels: [],
     subtasks: [],
     deps: [],
+    rels: [],
+    milestone: null,
     desc: '',
     estimate: null,
     recur: null,
@@ -189,6 +195,7 @@ export const DEFAULTS = {
   comments: { re: {} },
   times: { note: '' },
   savedViews: { filters: [] },
+  pages: { body: '' },
 };
 const REQUIRED = {
   teams: ['name'],
@@ -199,9 +206,10 @@ const REQUIRED = {
   times: ['task', 'date', 'mins'],
   files: ['project', 'name', 'type', 'blob'],
   savedViews: ['project', 'name', 'type'],
+  pages: ['project', 'title'],
 };
 /* Parents before children, so one batch can add a project and its tasks. */
-const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'times', 'files', 'savedViews', 'notifs'];
+const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'times', 'files', 'savedViews', 'pages', 'notifs'];
 const PHASE = { add: 0, set: 1, del: 2 };
 
 export function clean(c, set) {
@@ -436,11 +444,32 @@ export function createDomain(db, onNotifs = () => {}) {
     set.custom = out;
   }
 
+  /* A relation is only added to a task the sender can see. Ones to a deleted task stay, so undoing the deletion brings them back. */
+  function useRels(cx, t, was, set) {
+    if (!set.rels) return;
+    const same = a => b => a.type === b.type && a.task === b.task;
+    set.rels = set.rels.filter((r, i, all) => all.findIndex(same(r)) === i);
+    for (const r of set.rels) {
+      if (r.task === t) throw new HttpError(400, "A task can't be related to itself");
+      if (was.some(same(r))) continue;
+      const other = live('tasks', r.task);
+      if (!other || level(cx.u, live('projects', other.project)) < VIEW) throw new HttpError(404, 'Task not found');
+      if (r.type === 'part' && other.rels.some(same({ type: 'part', task: t }))) throw new HttpError(400, `${other.key} is already part of this task`);
+    }
+  }
+  /* A milestone of another project, or one deleted a moment ago, is dropped quietly: the sender may not know yet. */
+  const useMilestone = (p, set) => {
+    if (set.milestone && !p.milestones.some(m => m.id === set.milestone)) set.milestone = null;
+  };
+
   function setTask(cx, old, set) {
     const was = colOf(db.row('projects', old.project), old);
     const p = db.row('projects', set.project || old.project);
     if (p && (set.status || set.project)) set.status = colOf(p, { ...old, ...set }).status;
     if (p) setCustom(p, old.custom, set);
+    if (p && p.id !== old.project) set.milestone ??= null;
+    if (p && set.milestone !== old.milestone) useMilestone(p, set);
+    useRels(cx, old.id, old.rels, set);
     const ch = changes(old, set);
     if (ch.project) {
       need(cx.u, ch.project, EDIT);
@@ -478,6 +507,9 @@ export function createDomain(db, onNotifs = () => {}) {
     if ('recur' in ch) cx.log('set repeat on', t, null, ch.recur ? ch.recur.toLowerCase() : 'off');
     if ('estimate' in ch) cx.log('estimated', t, null, ch.estimate || 'none');
     if (ch.deps) cx.log('updated dependencies of', t);
+    if (ch.rels) cx.log('updated relations of', t);
+    if ('milestone' in ch && !ch.project)
+      cx.log('changed milestone of', t, null, ch.milestone ? `to ${p.milestones.find(m => m.id === ch.milestone).name}` : '(cleared)');
     if (ch.custom) {
       const names = p.fields.filter(f => JSON.stringify(old.custom[f.id]) !== JSON.stringify(t.custom[f.id])).map(f => f.name);
       if (names.length) cx.log('updated fields of', t, null, `(${names.join(', ')})`);
@@ -597,11 +629,23 @@ export function createDomain(db, onNotifs = () => {}) {
         need(u, o.id, FULL);
         for (const t of db.all('SELECT id FROM tasks WHERE project = ? AND deleted IS NULL', o.id))
           for (const c of ['comments', 'times']) softDelete(cx, c, 'task = ?', t.id);
-        for (const c of ['tasks', 'files', 'savedViews']) softDelete(cx, c, 'project = ?', o.id);
+        for (const c of ['tasks', 'files', 'savedViews', 'pages']) softDelete(cx, c, 'project = ?', o.id);
         softDelete(cx, 'projects', 'id = ?', o.id);
         return;
       }
       const old = live('projects', o.id);
+      // An app that was open during an update still sends milestones without an id.
+      if (Array.isArray(o.set?.milestones)) {
+        const ids = new Set();
+        const withId = m => {
+          if (!m || typeof m !== 'object') return m;
+          const i = m.id ?? old?.milestones.find(x => x.name === m.name && !ids.has(x.id))?.id;
+          const out = { ...m, id: i && !ids.has(i) ? i : newId('ms') };
+          ids.add(out.id);
+          return out;
+        };
+        o = { ...o, set: { ...o.set, milestones: o.set.milestones.map(withId) } };
+      }
       if (old && Object.keys(o.set || {}).every(k => k === 'fav')) {
         need(u, o.id, VIEW);
         return setFav(cx, o, 'projects');
@@ -622,7 +666,10 @@ export function createDomain(db, onNotifs = () => {}) {
           return { key, lead, perms, members: [...new Set([u.id, lead, ...(set.members || [])])] };
         },
       );
-      const problem = (r.set?.columns && columnsError(r.set.columns)) || (r.set?.fields && fieldsError(r.set.fields));
+      const problem =
+        (r.set?.columns && columnsError(r.set.columns)) ||
+        (r.set?.fields && fieldsError(r.set.fields)) ||
+        (r.set?.milestones?.some(m => m.start && m.start > m.date) && 'A milestone starts after its date');
       if (problem) throw new HttpError(400, problem);
       if (r.kind === 'added') {
         checkPeople(...r.row.members);
@@ -680,7 +727,11 @@ export function createDomain(db, onNotifs = () => {}) {
           if (set.project) need(u, set.project, EDIT);
           useLabels(set);
           const p = live('projects', set.project || prev.project);
-          if (p) setCustom(p, prev?.custom || {}, set);
+          if (p) {
+            setCustom(p, prev?.custom || {}, set);
+            useMilestone(p, set);
+          }
+          useRels(cx, o.id, prev?.rels || [], set);
           if (!prev) {
             checkTask(set);
             set.status = colOf(p, set).status;
@@ -840,6 +891,28 @@ export function createDomain(db, onNotifs = () => {}) {
         cx.touch('savedViews', o.id);
       }
     },
+    pages(cx, o) {
+      const old = live('pages', o.id);
+      if (old) need(cx.u, old.project, EDIT);
+      if (o.t === 'del') return softDelete(cx, 'pages', 'id = ?', o.id);
+      const r = upsert(
+        cx,
+        o,
+        'pages',
+        (prev, set) => {
+          for (const p of new Set([prev?.project, set.project])) if (p) need(cx.u, p, EDIT);
+        },
+        () => ({ by: cx.u.id, at: cx.now, updated: cx.now }),
+      );
+      if (r.kind === 'added') cx.log('created page', null, r.row.project, `“${r.row.title}”`);
+      if (r.kind !== 'set') return;
+      const ch = changes(r.old, r.set);
+      delete ch.project;
+      if (!Object.keys(ch).length) return;
+      db.update('pages', o.id, { ...ch, updated: cx.now });
+      cx.touch('pages', o.id);
+      if (ch.title) cx.log('renamed page', null, old.project, `to “${ch.title}”`);
+    },
     notifs(cx, o) {
       const n = db.row('notifs', o.id);
       if (o.t !== 'set' || n?.user !== cx.u.id) return;
@@ -969,6 +1042,10 @@ export function createDomain(db, onNotifs = () => {}) {
       files,
       savedViews: db
         .all('SELECT * FROM savedViews WHERE deleted IS NULL ORDER BY rowid')
+        .filter(s => seen.has(s.project))
+        .map(drop),
+      pages: db
+        .all('SELECT * FROM pages WHERE deleted IS NULL ORDER BY at')
         .filter(s => seen.has(s.project))
         .map(drop),
       activity: db.all('SELECT * FROM activity ORDER BY at DESC, rowid DESC LIMIT 2000').filter(a => seen.has(a.project) && (!a.task || taskIds.has(a.task))),

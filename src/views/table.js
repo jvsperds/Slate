@@ -1,7 +1,7 @@
 /* ---------- TABLE ---------- */
 import { esc, fmtDate, iso } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, isOver, mem, pColor, proj, task } from '../core/store.js';
+import { S, isOver, mem, msOf, pColor, proj, task } from '../core/store.js';
 import { av, colPill, dueHtml, empty, fieldCtl, lbl, prPill, stIcon } from '../ui/helpers.js';
 import { groupTasks, viewOf } from '../shell/view-engine.js';
 
@@ -15,11 +15,15 @@ export const TCOLS = [
   ['labels', 'Labels', 180],
   ['deps', 'Dependencies', 150],
   ['estimate', 'Estimate', 92],
+  ['milestone', 'Milestone', 140],
   ['created', 'Created', 112],
   ['project', 'Project', 156],
 ];
 /* A project's custom fields come after the standard columns; the fourth item is the field. */
-export const tcols = p => [...TCOLS, ...(p?.fields || []).map(f => ['cf:' + f.id, esc(f.name), 150, f])];
+export const tcols = p => [
+  ...TCOLS.filter(c => c[0] !== 'milestone' || p?.milestones.length),
+  ...(p?.fields || []).map(f => ['cf:' + f.id, esc(f.name), 150, f]),
+];
 export function tcell(t, c) {
   const ed = S.ui.editCell && S.ui.editCell.id === t.id && S.ui.editCell.f === c;
   switch (c) {
@@ -45,6 +49,8 @@ export function tcell(t, c) {
       return ed
         ? `<td class="editing"><input id="edit-cell" data-blur="commitCell" data-key-enter="commitCell" data-id="${t.id}" data-f="estimate" value="${esc(t.estimate || '')}" placeholder="e.g. 2d" aria-label="Estimate"></td>`
         : `<td class="cellbtn num" data-dbl="editCell" data-id="${t.id}" data-f="estimate" data-a="editCell" title="Click to edit">${t.estimate ? esc(t.estimate) : '<span class="faint">—</span>'}</td>`;
+    case 'milestone':
+      return `<td class="cellbtn" data-a="pop" data-pop="milestone" data-id="${t.id}"><span class="trunc">${esc(msOf(t)?.name || '') || '<span class="faint">—</span>'}</span></td>`;
     case 'created':
       return `<td class="num muted">${fmtDate(iso(new Date(t.created)))}</td>`;
     case 'project':

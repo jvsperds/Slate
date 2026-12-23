@@ -97,6 +97,20 @@ export function dueHtml(t, withIcon = true) {
   const cls = t.status === 'done' ? '' : n < 0 ? 'over' : n <= 1 ? 'soon' : '';
   return `<span class="due ${cls}">${withIcon ? ic('calendar', 12) : ''}${relDate(t.due)}</span>`;
 }
+/* The formatting buttons of a rich text box; the click handler finds the box by its id. */
+export const rteTools = id =>
+  `<div class="rte-tb" role="toolbar" aria-label="Formatting" aria-controls="${id}">
+          ${[
+            ['bold', 'bold', 'Bold'],
+            ['italic', 'italic', 'Italic'],
+            ['insertUnorderedList', 'list', 'Bulleted list'],
+            ['insertOrderedList', 'list-ordered', 'Numbered list'],
+            ['formatBlock:h4', 'heading', 'Heading'],
+            ['createLink', 'link', 'Link'],
+          ]
+            .map(([c, i, n]) => `<button class="ibtn ibtn-xs" data-cmd="${c}" data-tip="${n}" aria-label="${n}">${ic(i, 13)}</button>`)
+            .join('')}
+        </div>`;
 export function progBar(v, cls = '') {
   return `<span class="prog ${cls}" role="progressbar" aria-label="Progress" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100"><i style="--p:${v / 100}"></i></span>`;
 }

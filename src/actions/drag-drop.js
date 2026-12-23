@@ -174,6 +174,7 @@ document.addEventListener('drop', e => {
       if (c) Object.assign(patch, colPatch(p, c));
       if (g === 'priority' && PR[d.group]) patch.priority = d.group;
       if (g === 'assignee') patch.assignee = d.group === 'none' ? null : d.group;
+      if (g === 'milestone') patch.milestone = d.group === 'none' ? null : d.group;
       if (g === 'project' && proj(d.group)) patch.project = d.group;
     }
     let switched = false;
