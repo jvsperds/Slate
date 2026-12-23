@@ -40,7 +40,7 @@ For **Dockge with Nginx Proxy Manager on the same Docker host**, use:
 ```yaml
 services:
   slate:
-    image: ghcr.io/jvsperds/slate:1.2.0
+    image: ghcr.io/jvsperds/slate:1.3.0
     restart: unless-stopped
     environment:
       HOST: '0.0.0.0'
@@ -68,9 +68,10 @@ networks:
    certificate and Force SSL. Point the domain's DNS at your server.
 3. Deploy the stack. Open the one-time owner setup link in the container logs.
 
-The container package is currently **private**: the Docker engine pulling it needs GHCR
-credentials with package access. The verified tags are `1.2.0` and `latest`; an existing
-image may lag behind `main`. Source merges do not currently publish images automatically.
+If the pull is **denied**, the container package is still private. Its visibility is separate from
+the repository's: change it in GitHub's package settings, or log in with an account that has access.
+Merges do not publish images, so an image may lag behind `main`. See
+[publishing an image](docs/operations.md#publish-an-image).
 
 The volume holds the database and uploads. **Do not delete it when updating.**
 Back up before changing versions. `docker compose down -v` deletes named-volume data.
