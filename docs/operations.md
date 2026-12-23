@@ -167,15 +167,6 @@ unmerged features are available. Package visibility and repository association a
 | Stop or start              | `docker compose stop` or `docker compose start`                                        |
 | Reset the owner's password | `docker compose exec slate node server/index.js reset-link you@example.com`            |
 
-#### Publish an image
-
-1. Merge a version bump to `main` (`package.json`, `package-lock.json` and `serverInfo` in `server/api.js`)
-   and wait for CI to pass.
-2. Run the **Publish image** workflow on `main`. It pushes the version tag and `latest` for `linux/amd64`,
-   and stops if that version already exists.
-
-The package must grant this repository **Write** under **Manage Actions access** in its settings.
-
 Back up while it runs:
 
 ```bash
@@ -194,6 +185,15 @@ docker compose cp files/. slate:/data/files
 docker compose run --rm -u root slate sh -c "rm -f /data/slate.db-wal /data/slate.db-shm && chown -R node:node /data/slate.db /data/files"
 docker compose start
 ```
+
+#### Publish an image
+
+1. Merge a version bump to `main` (`package.json`, `package-lock.json` and `serverInfo` in `server/api.js`)
+   and wait for CI to pass.
+2. Run the **Publish image** workflow on `main`. It pushes the version tag and `latest` for `linux/amd64`,
+   and stops if that version already exists.
+
+The package must grant this repository **Write** under **Manage Actions access** in its settings.
 
 ### Back up and restore
 
