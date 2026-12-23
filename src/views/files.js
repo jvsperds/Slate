@@ -15,13 +15,13 @@ export function storageBar(used, max) {
 
 const dirBtn = (pid, path, name) => `<button class="link" data-a="openDir" data-project="${pid}" data-path="${esc(path)}">${esc(name)}</button>`;
 const fileCard = f =>
-  `<div class="fcard" data-ctx="file" data-id="${f.id}" data-a="previewFile" role="button" tabindex="0">${filePrev(f)}<div class="fi"><span class="fn trunc">${esc(f.name)}</span><span class="fm">${f.size} · ${esc(mem(f.by)?.name.split(' ')[0])} · ${ago(f.at)}</span></div><button class="ibtn ibtn-xs more" data-a="ctxBtn" data-ctx="file" data-id="${f.id}" aria-label="File options">${ic('ellipsis', 13)}</button></div>`;
+  `<div class="fcard" data-ctx="file" data-id="${f.id}" data-a="previewFile" data-mouse>${filePrev(f)}<div class="fi"><span class="fn trunc" data-a="previewFile" data-id="${f.id}">${esc(f.name)}</span><span class="fm">${f.size} · ${esc(mem(f.by)?.name.split(' ')[0])} · ${ago(f.at)}</span></div><button class="ibtn ibtn-xs more" data-a="ctxBtn" data-ctx="file" data-id="${f.id}" aria-label="File options">${ic('ellipsis', 13)}</button></div>`;
 const fileRow = (f, where) =>
   `<tr data-ctx="file" data-id="${f.id}"><td style="padding-left:14px"><span class="row"><span class="ftype" style="--c:${FT[f.type].c}">${ic(FT[f.type].i, 14)}</span><button class="fopen" data-a="previewFile" data-id="${f.id}">${esc(f.name)}</button>${f.task && task(f.task) ? `<button class="badge" data-a="openTask" data-id="${f.task}">${ic('link', 10)}${task(f.task).key}</button>` : ''}</span></td>${where ? `<td style="text-align:left" class="muted">${esc([where !== 'folder' && proj(f.project)?.name, f.folder].filter(Boolean).join('/') || 'Top level')}</td>` : ''}<td style="text-align:left" class="muted">${FT[f.type].n}</td><td style="text-align:left" class="num muted">${f.size}</td><td style="text-align:left"><span class="row">${av(f.by, 'sm', false)}${esc(mem(f.by)?.name)}</span></td><td style="text-align:left" class="muted">${ago(f.at)}</td><td><button class="ibtn ibtn-sm" data-a="ctxBtn" data-ctx="file" data-id="${f.id}" aria-label="File options">${ic('ellipsis', 14)}</button></td></tr>`;
 const list = (fs, where) =>
   S.ui.fileView === 'grid'
     ? `<div class="fgrid">${fs.map(fileCard).join('')}</div>`
-    : `<div class="panel" style="overflow-x:auto"><table class="perm-t" style="min-width:680px"><thead><tr><th style="padding-left:14px">Name</th>${where ? '<th style="text-align:left">Folder</th>' : ''}<th style="text-align:left">Type</th><th style="text-align:left">Size</th><th style="text-align:left">Uploaded by</th><th style="text-align:left">Date</th><th></th></tr></thead><tbody>${fs.map(f => fileRow(f, where)).join('')}</tbody></table></div>`;
+    : `<div class="panel" style="overflow-x:auto"><table class="perm-t" style="min-width:680px"><thead><tr><th style="padding-left:14px">Name</th>${where ? '<th style="text-align:left">Folder</th>' : ''}<th style="text-align:left">Type</th><th style="text-align:left">Size</th><th style="text-align:left">Uploaded by</th><th style="text-align:left">Date</th><th><span class="sr">Actions</span></th></tr></thead><tbody>${fs.map(f => fileRow(f, where)).join('')}</tbody></table></div>`;
 
 /* Search, type and sort apply to both pages. */
 function find(files) {
@@ -85,7 +85,7 @@ export function filesHtml(pid) {
   const { limits } = D().ws;
   const into = `data-in="uploadFiles" data-project="${pid}" data-folder="${esc(dir)}"`;
   const parts = dir.split('/').filter(Boolean);
-  return `${toolbar(`<button class="btn btn-ghost" data-a="newFolder" data-project="${pid}" data-path="${esc(dir)}">${ic('folder-plus', 14)}<span class="hide-m">New folder</span></button>
+  return `${toolbar(`<button class="btn btn-ghost" data-a="newFolder" data-project="${pid}" data-path="${esc(dir)}" aria-label="New folder">${ic('folder-plus', 14)}<span class="hide-m">New folder</span></button>
       <label class="btn btn-ghost hide-m" style="cursor:pointer">${ic('folder-up', 14)}Upload folder<input type="file" webkitdirectory multiple hidden ${into}></label>
       <label class="btn btn-primary btn-sm" style="cursor:pointer">${ic('upload', 13)}Upload<input type="file" multiple hidden ${into}></label>`)}
     <div class="page wide" style="padding-top:16px;width:100%">

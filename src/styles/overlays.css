@@ -57,6 +57,7 @@
   margin-left: auto;
 }
 .modal-b {
+  overscroll-behavior: contain;
   padding: 14px 16px;
   overflow-y: auto;
   display: flex;
@@ -163,6 +164,7 @@
   flex-shrink: 0;
 }
 .drawer-b {
+  overscroll-behavior: contain;
   flex: 1;
   overflow-y: auto;
   padding: 20px 24px 32px;
@@ -280,7 +282,8 @@
   opacity: 0;
   margin-left: auto;
 }
-.subt:hover .x {
+.subt:hover .x,
+.subt .x:focus-visible {
   opacity: 1;
 }
 .subt .s {
@@ -333,7 +336,8 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
 }
-.attc:hover .x {
+.attc:hover .x,
+.attc .x:focus-visible {
   opacity: 1;
 }
 .cmt {
@@ -510,6 +514,7 @@
 }
 
 .pop {
+  overscroll-behavior: contain;
   position: fixed;
   z-index: 80;
   min-width: 200px;
@@ -738,6 +743,7 @@
   border-color: var(--text);
 }
 .pal-list {
+  overscroll-behavior: contain;
   overflow-y: auto;
   padding: 6px;
   flex: 1;

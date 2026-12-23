@@ -80,11 +80,11 @@ export function pageSettings() {
           .filter(([k]) => (!['signins', 'github'].includes(k) || admin) && (k !== 'import' || me().role === 'Owner'))
           .map(
             ([k, n, i]) =>
-              `<button class="sitem ${sec === k ? 'on' : ''}" data-a="go" data-r="settings" data-sec="${k}">${ic(i, 15)}<span>${n}</span></button>`,
+              `<a class="sitem ${sec === k ? 'on' : ''}" href="#settings/${k}" ${sec === k ? 'aria-current="page"' : ''} data-a="go" data-r="settings" data-sec="${k}">${ic(i, 15)}<span>${n}</span></a>`,
           )
           .join('')}`,
     ).join('')}</nav>
-    <div class="set-body" data-keep="set:${sec}"><div class="set-in">${settingsBody(sec, title[1])}</div></div>
+    <div class="set-body" data-keep="set:${esc(sec)}"><div class="set-in">${settingsBody(sec, title[1])}</div></div>
   </div>`;
 }
 export function settingsBody(sec, title) {

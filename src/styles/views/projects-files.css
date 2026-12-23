@@ -65,7 +65,8 @@
   right: 10px;
   opacity: 0;
 }
-.pcard:hover .more {
+.pcard:hover .more,
+.pcard .more:focus-visible {
   opacity: 1;
 }
 .pstatus {
@@ -272,7 +273,8 @@
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--border);
 }
-.fcard:hover .more {
+.fcard:hover .more,
+.fcard .more:focus-visible {
   opacity: 1;
 }
 .ftype {

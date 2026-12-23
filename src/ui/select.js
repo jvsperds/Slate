@@ -16,13 +16,12 @@ export function enhanceSelects(root = document) {
     btn.setAttribute('style', sel.getAttribute('style') || '');
     btn.setAttribute('aria-haspopup', 'listbox');
     btn.setAttribute('aria-expanded', 'false');
-    btn.setAttribute(
-      'aria-label',
-      sel.getAttribute('aria-label') || (sel.id && document.querySelector(`label[for="${CSS.escape(sel.id)}"]`)?.textContent) || 'Choose',
-    );
+    const name = sel.getAttribute('aria-label') || (sel.id && document.querySelector(`label[for="${CSS.escape(sel.id)}"]`)?.textContent) || 'Choose';
     if (sel.id) btn.dataset.for = sel.id;
     const sync = () => {
-      btn.innerHTML = `<span class="trunc">${esc(sel.options[sel.selectedIndex]?.text || '')}</span>`;
+      const value = sel.options[sel.selectedIndex]?.text || '';
+      btn.innerHTML = `<span class="trunc">${esc(value)}</span>`;
+      btn.setAttribute('aria-label', `${name}: ${value}`);
     };
     sync();
     sel.classList.add('select-native');

@@ -297,6 +297,16 @@
   }
 }
 :root[data-motion='reduce'] .fx-route > .page > *,
+:root[data-motion='reduce'] .fx-route > .fullstate,
+:root[data-motion='reduce'] .fx-route .grid2 > * > *,
+:root[data-motion='reduce'] .fx-route .bar,
+:root[data-motion='reduce'] .pbody.fx-tab .kcard,
+:root[data-motion='reduce'] .cev.fx-moved,
+:root[data-motion='reduce'] .wcard.fx-moved,
+:root[data-motion='reduce'] .fx-done .check,
+:root[data-motion='reduce'] .onb.fx-step .ready-row,
+:root[data-motion='reduce'] .onb.fx-step .ready-row .ok,
+:root[data-motion='reduce'] .onb.fx-step .ready-badge,
 :root[data-motion='reduce'] .pbody.fx-tab > *,
 :root[data-motion='reduce'] .auth-card.fx-auth > *,
 :root[data-motion='reduce'] .onb.fx-step > *,

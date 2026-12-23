@@ -68,7 +68,8 @@
   right: 5px;
   opacity: 0;
 }
-.cday:hover .add {
+.cday:hover .add,
+.cday .add:focus-visible {
   opacity: 1;
 }
 .cev {

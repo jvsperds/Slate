@@ -170,16 +170,11 @@ A.go = el => {
   if (el.dataset.tab) p.tab = el.dataset.tab;
   else if (r === 'project') p.tab = S.prefs.defaultTab || 'board';
   if (el.dataset.sec) p.sec = el.dataset.sec;
-  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = S.ui.calUrl = S.ui.ghSecret = null;
   S.ui.palette = null;
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
 };
-A.back = () => {
-  const h = S.ui.history.pop();
-  if (h) go(h.route, h.params, { back: true });
-  else go('home');
-};
+A.back = () => (history.state ? history.back() : go('home'));
 A.reload = () => render();
 A.openProject = el => go('project', { id: el.dataset.id, tab: S.prefs.defaultTab || 'board' });
 A.set = el => {
@@ -274,8 +269,10 @@ A.ctxBtn = el => {
     closePop();
     return;
   }
+  S.ui.popOpener = focusKey(el);
   S.ui.pop = { type: 'ctx', ctx: d.ctx, id: d.id, key: d.key, vid: d.vid, x: r.left, y: r.bottom + 4, top: r.top, w: r.width };
   render();
+  $('.pop.floating .mi')?.focus({ preventScroll: true });
 };
 A.popPick = el => {
   const p = S.ui.pop;
@@ -2142,21 +2139,33 @@ A.toggleShowPw = () => {
 export const EMAIL_RE = /^\S+@\S+\.\S+$/;
 /* Opens what the address bar points to: #task/KEY, #project/KEY, #file/ID or a page name. */
 export function openHash() {
-  const [kind, key] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  let kind, key, tab, page;
+  try {
+    [kind, key, tab, page] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  } catch {
+    kind = 'broken'; // a stray % in the address: no page has this name, so it ends in the message below
+  }
   if (!kind) return false;
-  history.replaceState(null, '', location.pathname); // so following the same link again works
+  S.ui.modals = [];
+  S.ui.palette = null;
+  if (S.ui.drawerFull) {
+    S.ui.drawer = S.ui.subOpen = null; // it covers the page the address points to
+    S.ui.drawerFull = false;
+  }
+  const here = { replace: true }; // the browser already made the history entry
   const byKey = x => x.key.toLowerCase() === key?.toLowerCase();
   const t = kind === 'task' && D().tasks.find(byKey);
   const p = kind === 'project' && D().projects.find(byKey);
   const f = kind === 'file' && D().files.find(x => x.id === key);
   if (t || f) {
-    go('project', { id: (t || f).project, tab: t ? S.prefs.defaultTab || 'board' : 'files' });
+    go('project', { id: (t || f).project, tab: t ? S.prefs.defaultTab || 'board' : 'files' }, here);
     if (t) A.openTask({ dataset: { id: t.id } });
     else A.previewFile({ dataset: { id: f.id } });
-  } else if (p) go('project', { id: p.id, tab: S.prefs.defaultTab || 'board' });
-  else if (!key && ROUTE_NAMES[kind]) go(kind);
+  } else if (p) go('project', { id: p.id, tab: tab || S.prefs.defaultTab || 'board', ...(page && { page }) }, here);
+  else if (kind === 'settings') go(kind, key ? { sec: key } : {}, here);
+  else if (key ? ['member', 'team'].includes(kind) : Object.hasOwn(ROUTE_NAMES, kind)) go(kind, key ? { id: key } : {}, here);
   else {
-    go(S.prefs.home || 'home');
+    go(S.prefs.home || 'home', {}, here);
     toast("That link doesn't exist, or you don't have access to it.", { kind: 'err' });
   }
   return true;
@@ -2190,8 +2199,7 @@ export async function enterApp(msg) {
   }
   S.ui.auth = null;
   S.ui.errors = {};
-  S.ui.history = [];
-  if (!openHash()) go(S.prefs.home || 'home');
+  if (!openHash()) go(S.prefs.home || 'home', {}, { replace: true });
   if (!enterApp.on) startPolling();
   enterApp.on = true;
   if (msg) toast(msg);

@@ -191,6 +191,7 @@ export const signOut = async () => {
   if (!(await flush())) return ui.toast("You're offline and have unsaved changes. Try again when you're back online.", { kind: 'err' });
   await api('POST', '/api/auth/logout');
   base = null;
+  history.replaceState(null, '', location.pathname); // the next person starts on their own page
   location.reload(); // nothing of this account stays in memory
 };
 

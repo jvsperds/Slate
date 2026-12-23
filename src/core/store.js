@@ -29,7 +29,6 @@ export const S = {
     onbData: { use: 'product', team: 'kanban', size: '2-10', ws: '', proj: 'Website Launch', tmpl: 'web', invites: [] },
     route: 'home',
     params: {},
-    history: [],
     collapsed: false,
     mnav: false,
     expanded: {},
@@ -72,6 +71,11 @@ export const D = () => S.data;
 export const me = () => D().members.find(m => m.id === D().me);
 export const mem = id => D().members.find(m => m.id === id) || D().former.find(m => m.id === id);
 export const proj = id => D().projects.find(p => p.id === id);
+/* The address of a page, as in #project/WEB/board. openHash() reads it back. */
+export function hashFor(route, p = {}) {
+  const at = route === 'project' ? [proj(p.id)?.key || p.id, p.tab || S.prefs.defaultTab || 'board', p.page] : [route === 'settings' ? p.sec : p.id];
+  return '#' + [route, ...at].filter(Boolean).map(encodeURIComponent).join('/');
+}
 export const task = id => D().tasks.find(t => t.id === id);
 export const label = id => D().labels.find(l => l.id === id);
 export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
