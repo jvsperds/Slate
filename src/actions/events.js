@@ -20,7 +20,7 @@ document.addEventListener(
       return;
     }
     const el = e.target.closest('[data-a]');
-    const link = el?.matches('a[data-a="go"]');
+    const link = el?.matches('a[href^="#"]');
     if (link && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) return; // the browser opens it in a new tab
     const inPop = e.target.closest('[data-pop-root]');
     if (S.ui.pop && !inPop) {

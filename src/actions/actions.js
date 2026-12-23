@@ -174,7 +174,7 @@ A.go = el => {
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
 };
-A.back = () => history.back();
+A.back = () => (history.length > 1 ? history.back() : go('home'));
 A.reload = () => render();
 A.openProject = el => go('project', { id: el.dataset.id, tab: S.prefs.defaultTab || 'board' });
 A.set = el => {
@@ -268,6 +268,7 @@ A.ctxBtn = el => {
     closePop();
     return;
   }
+  S.ui.popOpener = focusKey(el);
   S.ui.pop = { type: 'ctx', ctx: d.ctx, id: d.id, key: d.key, vid: d.vid, x: r.left, y: r.bottom + 4, top: r.top, w: r.width };
   render();
 };
@@ -2128,10 +2129,19 @@ A.toggleShowPw = () => {
 export const EMAIL_RE = /^\S+@\S+\.\S+$/;
 /* Opens what the address bar points to: #task/KEY, #project/KEY, #file/ID or a page name. */
 export function openHash() {
-  const [kind, key, tab, page] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  let kind, key, tab, page;
+  try {
+    [kind, key, tab, page] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  } catch {
+    kind = 'broken'; // a stray % in the address: no page has this name, so it ends in the message below
+  }
   if (!kind) return false;
   S.ui.modals = [];
   S.ui.palette = null;
+  if (S.ui.drawerFull) {
+    S.ui.drawer = S.ui.subOpen = null; // it covers the page the address points to
+    S.ui.drawerFull = false;
+  }
   const here = { replace: true }; // the browser already made the history entry
   const byKey = x => x.key.toLowerCase() === key?.toLowerCase();
   const t = kind === 'task' && D().tasks.find(byKey);

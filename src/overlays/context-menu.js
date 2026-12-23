@@ -33,7 +33,7 @@ export function ctxMenu(p) {
   if (p.ctx === 'dep') {
     const [from, to] = [task(p.vid), task(p.id)];
     if (!to?.deps.includes(from?.id)) return '';
-    return `<div class="mh">Blocks</div><div class="mi trunc" style="cursor:default;max-width:300px"><span class="trunc">${esc(from.title)}</span>${ic('arrow-right', 13)}<span class="trunc">${esc(to.title)}</span></div>${sep}<button class="mi danger" data-a="unlinkDep" data-id="${to.id}" data-v="${from.id}">${ic('unlink', 15)}Remove link</button>`;
+    return `<div class="mh">Blocks</div><div class="row" style="gap:9px;padding:6px 8px;max-width:300px"><span class="trunc">${esc(from.title)}</span>${ic('arrow-right', 13)}<span class="trunc">${esc(to.title)}</span></div>${sep}<button class="mi danger" data-a="unlinkDep" data-id="${to.id}" data-v="${from.id}">${ic('unlink', 15)}Remove link</button>`;
   }
   if (p.ctx === 'project') {
     const pr = proj(p.id);

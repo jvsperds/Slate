@@ -32,6 +32,9 @@
       visibility 0.22s;
     box-shadow: var(--shadow-pop);
   }
+  .side-bot {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
   .shell.mnav .side {
     transform: none;
     visibility: visible;
@@ -256,7 +259,7 @@
   #toasts {
     left: 16px;
     right: 16px;
-    bottom: 76px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
     align-items: stretch;
   }
   .kv {
@@ -308,7 +311,6 @@
   .attc .x,
   .sgroup-h .ibtn,
   .bcol-h .acts,
-  .cday .add,
   .pcard .more,
   .fcard .more {
     opacity: 1;
@@ -328,6 +330,15 @@
   }
   .kcard > :first-child {
     padding-right: 26px;
+  }
+  .pcard > :first-child {
+    padding-right: 30px;
+  }
+}
+/* a narrower day has no room for it beside the date */
+@media (hover: none) and (min-width: 641px) {
+  .cday .add {
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -203,6 +203,10 @@
   opacity: 1;
   pointer-events: auto;
 }
+/* .hov inherits this, so the name does not show through the buttons */
+.sitem:has(:focus-visible):not(.on) {
+  background: var(--surface-3);
+}
 .sitem:hover .sdot,
 .sitem:has(:focus-visible) .sdot {
   opacity: 0;
@@ -262,7 +266,19 @@
   justify-content: center;
   padding: 0;
 }
-.collapsed .sitem > span:not(.pico),
+/* the label is out of sight but still names the link */
+.collapsed .sitem > span:not(.pico) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.collapsed .sitem > a {
+  position: absolute;
+  inset: 0;
+  font-size: 0;
+}
 .collapsed .sitem .ct,
 .collapsed .sgroup-h,
 .collapsed .ws-name,

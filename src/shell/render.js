@@ -152,7 +152,7 @@ export function annotate() {
     return;
   }
   pop.setAttribute('role', 'dialog');
-  pop.setAttribute('aria-label', pop.querySelector('.mh')?.firstChild.textContent || 'Options');
+  pop.setAttribute('aria-label', pop.querySelector('.mh:first-child')?.firstChild.textContent || 'Options');
   for (const el of pop.querySelectorAll('[role="menuitemradio"]')) {
     el.setAttribute('aria-pressed', el.getAttribute('aria-checked'));
     el.removeAttribute('aria-checked');

@@ -123,6 +123,10 @@ table.tbl {
 }
 /* the sticky first column starts on the shared gutter, like the breadcrumb and toolbar above it */
 .tbl th:first-child,
-.tbl td:first-child {
+.tbl td:first-child,
+.tbl td.cell:first-child .cellbtn {
   padding-left: var(--gutter);
+}
+.tbl td.cell:first-child {
+  padding-left: 0;
 }

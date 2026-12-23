@@ -124,9 +124,9 @@ export function renderSidebar() {
             const open = !!u.expanded[p.id];
             const on = inProj === p.id;
             return `<div class="sproj" data-proj-drop="${p.id}">
-            <div class="sitem ${on ? 'on' : ''}" draggable="true" data-drag-proj="${p.id}" data-a="go" data-r="project" data-id="${p.id}" data-ctx="project" ${u.collapsed ? `role="link" tabindex="0" aria-label="${esc(p.name)}" data-tip="${esc(p.name)}" data-tip-pos="right"` : 'data-mouse'}>
+            <div class="sitem ${on ? 'on' : ''}" draggable="true" data-drag-proj="${p.id}" data-a="go" data-r="project" data-id="${p.id}" data-ctx="project" data-mouse ${u.collapsed ? `data-tip="${esc(p.name)}" data-tip-pos="right"` : ''}>
               <span class="pico" style="--c:${pColor(p)}" ${u.collapsed ? '' : `data-a="toggleExpand" data-id="${p.id}" data-mouse`}>${ic(p.icon, 12)}</span>
-              <a class="trunc" href="${hashFor('project', { id: p.id })}" draggable="false" data-a="go" data-r="project" data-id="${p.id}" ${on ? 'aria-current="page"' : ''}>${esc(p.name)}</a>
+              <a class="trunc" href="${hashFor('project', { id: p.id })}" draggable="false" data-a="go" data-r="project" data-id="${p.id}" ${on ? 'aria-current="true"' : ''}>${esc(p.name)}</a>
               ${p.fav ? `<span class="fav">${ic('star', 11)}</span>` : ''}
               ${p.private ? `<span class="faint" style="margin-left:4px">${ic('lock', 11)}</span>` : ''}
               <span class="sdot" style="background:${PSTAT[p.status].c}" title="${PSTAT[p.status].name}"></span>
@@ -141,7 +141,7 @@ export function renderSidebar() {
               ]
                 .map(
                   ([tab, n, i]) =>
-                    `<a class="sitem ${on && u.params.tab === tab ? 'on' : ''}" href="${hashFor('project', { id: p.id, tab })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="${tab}">${ic(i, 14)}<span>${n}</span></a>`,
+                    `<a class="sitem ${on && u.params.tab === tab ? 'on' : ''}" href="${hashFor('project', { id: p.id, tab })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="${tab}" ${on && u.params.tab === tab ? 'aria-current="page"' : ''}>${ic(i, 14)}<span>${n}</span></a>`,
                 )
                 .join('')}
             </div>

@@ -163,7 +163,8 @@
   position: relative;
 }
 [data-tip]:hover::after,
-[data-tip]:focus-visible::after {
+[data-tip]:focus-visible::after,
+.sitem[data-tip]:has(> a:focus-visible)::after {
   content: attr(data-tip);
   position: absolute;
   left: 50%;
@@ -182,7 +183,8 @@
   animation: tipIn 0.12s 0.35s both;
 }
 [data-tip-pos='right']:hover::after,
-[data-tip-pos='right']:focus-visible::after {
+[data-tip-pos='right']:focus-visible::after,
+.sitem[data-tip]:has(> a:focus-visible)::after {
   left: calc(100% + 8px);
   top: 50%;
   transform: translateY(-50%);
