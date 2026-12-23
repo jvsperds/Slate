@@ -1,6 +1,7 @@
 /* ---------- small render helpers ---------- */
 import { TODAY, diffD, esc, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
+import { mdHtml } from '../core/markdown.js';
 import { PR, PSTAT, ST } from '../core/constants.js';
 import { D, label, mem, pColor } from '../core/store.js';
 
@@ -57,7 +58,7 @@ export function dueHtml(t, withIcon = true) {
   return `<span class="due ${cls}">${withIcon ? ic('calendar', 12) : ''}${relDate(t.due)}</span>`;
 }
 export function progBar(v, cls = '') {
-  return `<span class="prog ${cls}" role="progressbar" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100"><i style="--p:${v / 100}"></i></span>`;
+  return `<span class="prog ${cls}" role="progressbar" aria-label="Progress" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100"><i style="--p:${v / 100}"></i></span>`;
 }
 export function empty(icon, title, text, btn = '', cls = '', level = 2) {
   return `<div class="empty-state ${cls}"><div class="glyph">${ic(icon, 20)}</div><h${level} class="es-h">${esc(title)}</h${level}><p>${esc(text)}</p>${btn}</div>`;
@@ -68,12 +69,26 @@ export function hl(text, q) {
   if (i < 0) return esc(text);
   return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
 }
-export function fmtComment(txt) {
-  let h = esc(txt);
+const mentions = h => {
   D().members.forEach(m => {
     h = h.split('@' + esc(m.name)).join(`<span class="mention">@${esc(m.name)}</span>`);
   });
   return h;
+};
+export const fmtSnippet = txt => mentions(esc(txt));
+export function fmtComment(txt) {
+  const box = document.createElement('template');
+  box.innerHTML = mdHtml(txt);
+  // Only text is searched for names, so a link that contains one stays intact.
+  const walk = document.createTreeWalker(box.content, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walk.nextNode()) if (walk.currentNode.data.includes('@')) nodes.push(walk.currentNode);
+  for (const n of nodes) {
+    const part = document.createElement('template');
+    part.innerHTML = mentions(esc(n.data));
+    n.replaceWith(part.content);
+  }
+  return box.innerHTML;
 }
 export const FT = {
   fig: { c: '#8662C9', i: 'pen-tool', n: 'Figma' },

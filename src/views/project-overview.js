@@ -41,11 +41,13 @@ export function projOverview(p) {
           <dt>${ic('flag', 14)}Due</dt><dd><span class="pillbtn num">${p.due ? fmtDate(p.due, true) : 'Not set'}</span></dd>
           <dt>${ic('user-plus', 14)}Members</dt><dd><button class="pillbtn" data-a="share" data-id="${p.id}">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></button></dd>
         </dl></div></section>
-        <section class="panel"><div class="panel-h"><h2>Milestones</h2></div><div class="panel-b">${
+        <section class="panel"><div class="panel-h"><h2>Milestones</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="editMilestone" data-id="${p.id}">${ic('plus', 13)}Add</button></div></div><div class="panel-b">${
           (p.milestones || [])
+            .map((m, i) => ({ ...m, i }))
+            .sort((a, b) => a.date.localeCompare(b.date))
             .map(m => {
               const n = diffD(parse(m.date), TODAY);
-              return `<div class="row" style="height:32px;font-size:13px"><span style="width:9px;height:9px;transform:rotate(45deg);border-radius:2px;flex-shrink:0;margin:0 3px;background:${n < 0 ? 'var(--green)' : pColor(p)}"></span><span class="grow trunc ${n < 0 ? 'faint' : ''}">${esc(m.name)}</span><span class="num muted">${fmtDate(m.date)}</span></div>`;
+              return `<button class="row" style="height:32px;font-size:13px;width:100%;text-align:left" data-a="editMilestone" data-id="${p.id}" data-i="${m.i}"><span style="width:9px;height:9px;transform:rotate(45deg);border-radius:2px;flex-shrink:0;margin:0 3px;background:${n < 0 ? 'var(--green)' : pColor(p)}"></span><span class="grow trunc ${n < 0 ? 'faint' : ''}">${esc(m.name)}</span><span class="num muted">${fmtDate(m.date)}</span></button>`;
             })
             .join('') || '<span class="faint">No milestones yet</span>'
         }</div></section>

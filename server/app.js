@@ -17,6 +17,16 @@ const TYPES = {
   '.png': 'image/png',
   '.json': 'application/json',
 };
+/* Files a browser may show in the app; everything else only downloads. */
+const PREVIEW = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.pdf': 'application/pdf',
+};
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
@@ -298,11 +308,14 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     const file = method === 'GET' && /^\/api\/files\/([\w-]+)$/.exec(pathname);
     if (file) {
       const f = domain.download(who.user, file[1]);
+      const type = url.searchParams.has('inline') && PREVIEW[path.extname(f.name).toLowerCase()];
+      // An SVG opened on its own could run scripts as this site.
+      if (type && type !== 'application/pdf') res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`,
+        `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`,
       );
-      return { raw: f.data, type: 'application/octet-stream' };
+      return { raw: f.data, type: type || 'application/octet-stream' };
     }
     const [fn, id] = bearer ? [] : match(session, method, pathname);
     if (!fn) throw new HttpError(404, 'No such endpoint');

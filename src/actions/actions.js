@@ -1,7 +1,7 @@
 /* =====================================================================
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
-import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, uid } from '../core/utils.js';
+import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, plainText, uid } from '../core/utils.js';
 import { PR, PSTAT, nextDue } from '../core/constants.js';
 import { D, S, allTasks, canSee, commentsOf, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { api, flush, load, poll, restore, signOut, snapshot, startPolling, upload } from '../core/sync.js';
@@ -480,10 +480,7 @@ A.editTask = el => {
   if (!t) return;
   S.ui.form = {
     title: t.title,
-    desc: (t.desc || '')
-      .replace(/<[^>]+>/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim(),
+    desc: plainText(t.desc),
     project: t.project,
     status: t.status,
     assignee: t.assignee,
@@ -590,14 +587,7 @@ A.submitTask = () => {
     if (
       !mutate(() => {
         applyPatch(t, base);
-        if (
-          f.desc !==
-          (t.desc || '')
-            .replace(/<[^>]+>/g, ' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-        )
-          t.desc = f.desc ? `<p>${esc(f.desc)}</p>` : '';
+        if (f.desc !== plainText(t.desc)) t.desc = f.desc ? `<p>${esc(f.desc)}</p>` : '';
       })
     )
       return;
@@ -850,6 +840,29 @@ A.postComment = el => {
   ) {
     if (S.ui.route === 'inbox') toast('Reply posted');
   }
+};
+A.editComment = el => {
+  const { id, text } = D().comments.find(x => x.id === el.dataset.id);
+  S.ui.editCmt = { id, text };
+  render();
+  $('#cmt-edit')?.focus();
+};
+IN.editComment = el => {
+  S.ui.editCmt.text = el.value;
+  autosize(el);
+};
+A.cancelComment = () => {
+  S.ui.editCmt = null;
+  render();
+};
+KEY.saveComment = () => A.saveComment();
+A.saveComment = () => {
+  const { id, text } = S.ui.editCmt;
+  const c = D().comments.find(x => x.id === id);
+  if (!text.trim()) return $('#cmt-edit')?.focus();
+  S.ui.editCmt = null;
+  if (c && c.text !== text.trim()) mutate(() => (c.text = text.trim()));
+  else render();
 };
 A.delComment = el => {
   const c = D().comments.find(x => x.id === el.dataset.id);
@@ -1293,6 +1306,36 @@ A.submitProject = () => {
   S.ui.modals.pop();
   go('project', { id: p.id, tab: f.tmpl === 'blank' ? 'overview' : S.prefs.defaultTab || 'board' });
   toast(`Created ${p.name}${tasksOf(p.id).length ? ` with ${tasksOf(p.id).length} starter tasks` : ''}`);
+};
+/* Milestones have no id, so an edit replaces the one that still looks as it did when the dialog opened. */
+const sameMs = a => b => a && a.name === b.name && a.date === b.date;
+A.editMilestone = el => {
+  const old = proj(el.dataset.id).milestones[el.dataset.i];
+  S.ui.errors = {};
+  openModal({ type: 'milestone', pid: el.dataset.id, old: old && { ...old }, name: old?.name || '', date: old?.date || '' });
+};
+IN.msForm = el => {
+  S.ui.modals.at(-1)[el.dataset.f] = el.value;
+};
+A.saveMilestone = () => {
+  const { pid, old, name, date } = S.ui.modals.at(-1);
+  S.ui.errors = { ...(!name.trim() && { msName: 'Give the milestone a name' }), ...(!date && { msDate: 'Choose a date' }) };
+  if (Object.keys(S.ui.errors).length) return render();
+  const p = proj(pid);
+  const ms = { name: name.trim(), date };
+  const i = p.milestones.findIndex(sameMs(old));
+  S.ui.modals.pop();
+  mutate(() => (p.milestones = i < 0 ? [...p.milestones, ms] : p.milestones.with(i, ms)));
+  toast(old ? 'Milestone saved' : 'Milestone added');
+};
+A.delMilestone = () => {
+  const { pid, old } = S.ui.modals.at(-1);
+  const p = proj(pid);
+  const i = p.milestones.findIndex(sameMs(old));
+  const snap = snapshot();
+  S.ui.modals.pop();
+  mutate(() => (p.milestones = p.milestones.filter((_, n) => n !== i)));
+  toast(`Deleted ${old.name}`, { action: 'Undo', onAction: () => restore(snap) });
 };
 A.dupProject = el => {
   const p = proj(el.dataset.id);

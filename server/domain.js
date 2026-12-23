@@ -107,6 +107,7 @@ const IGNORED = new Set([
   'prevStatus',
   'by',
   'at',
+  'edited',
   'size',
   'key',
 ]);
@@ -178,6 +179,11 @@ export function createDomain(db) {
     const r = i && db.row(table, i);
     return r && !r.deleted ? r : null;
   };
+  const mentionedIn = text =>
+    db
+      .all("SELECT id, name FROM members WHERE status = 'active'")
+      .filter(m => text.includes('@' + m.name))
+      .map(m => m.id);
   const memberName = i => db.row('members', i)?.name || 'someone';
 
   /* ---------- permissions ---------- */
@@ -575,10 +581,7 @@ export function createDomain(db) {
       if (r.kind === 'added') {
         const t = db.row('tasks', r.row.task);
         cx.log('commented on', t);
-        const mentioned = db
-          .all("SELECT id, name FROM members WHERE status = 'active'")
-          .filter(m => r.row.text.includes('@' + m.name))
-          .map(m => m.id);
+        const mentioned = mentionedIn(r.row.text);
         mentioned.forEach(m => cx.notify(m, 'mention', 'mentioned you in', t, r.row.text));
         for (const m of new Set([t.assignee, t.createdBy])) if (!mentioned.includes(m)) cx.notify(m, 'comment', 'commented on', t, r.row.text);
       }
@@ -589,6 +592,10 @@ export function createDomain(db) {
         if ('text' in r.set && r.set.text !== c.text) {
           if (c.by !== u.id) deny('You can only edit your own comments');
           ch.text = r.set.text;
+          ch.edited = cx.now;
+          const before = mentionedIn(c.text);
+          const t = db.row('tasks', c.task);
+          for (const m of mentionedIn(ch.text)) if (!before.includes(m)) cx.notify(m, 'mention', 'mentioned you in', t, ch.text);
         }
         if (r.set.re) {
           // A reaction only ever adds or removes the caller, whatever the request says about others.

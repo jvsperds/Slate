@@ -68,7 +68,7 @@ export function pageProjects() {
         .map(([k, n]) => `<option value="${k}" ${sort === k ? 'selected' : ''}>Sort: ${n}</option>`)
         .join('')}</select>
       <span class="sp"></span>
-      <div class="seg" role="tablist" aria-label="Layout">${[
+      <div class="seg" role="group" aria-label="Layout">${[
         ['grid', 'Grid', 'layout-grid'],
         ['list', 'List', 'list'],
         ['table', 'Table', 'table-2'],
