@@ -227,6 +227,8 @@ copied `files` folder back too if the current one is lost.
   turns this on for every open task that has a blocker. Picking a start date, or dragging the bar
   or its left edge, turns it off for that task.
 - **Timeline bars** move when you drag them, and get longer or shorter when you drag the left edge (start) or the right edge (due).
+- **Blockers on the timeline:** drag the dot next to a bar to the task it blocks, or click the dot and then that task. A middle
+  click on the bar works like the dot. `Esc` cancels. Click a line to remove it. Both tasks must be in the same project.
 - **Baselines** save the title, status, assignee and dates of every task in a project. Choose one on the timeline to see the
   old dates under the bars and a list of what changed. A project can have 20.
 

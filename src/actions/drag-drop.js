@@ -242,7 +242,7 @@ document.addEventListener('pointerdown', e => {
     return;
   }
   const b = e.target.closest?.('[data-bar]');
-  if (!b) return;
+  if (!b || S.ui.linking || e.target.closest('[data-link]')) return;
   const x0 = e.clientX;
   const l0 = parseFloat(b.style.left);
   const dw = +b.dataset.dw;

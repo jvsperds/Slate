@@ -208,6 +208,7 @@ export function afterRender() {
   const pal = $('#pal-in');
   if (pal && document.activeElement !== pal && !S.ui.pop) pal.focus();
   if ((S.ui.route === 'project' && S.ui.params.tab === 'timeline') || S.ui.route === 'timeline') tlAfter();
+  else S.ui.linking = null;
 }
 /* Headline numbers count up once when a dashboard is entered. */
 export function countUp() {

@@ -68,6 +68,7 @@ import './actions/relations.js';
 import './actions/time.js';
 import './actions/planning.js';
 import './actions/files.js';
+import './actions/links.js';
 import { S, D } from './core/store.js';
 import { api, connectUi } from './core/sync.js';
 import { toast } from './ui/toast.js';

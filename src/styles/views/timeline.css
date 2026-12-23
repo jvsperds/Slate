@@ -7,6 +7,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  position: relative;
 }
 .tl-left {
   border-right: 1px solid var(--border);
@@ -270,6 +271,87 @@
   pointer-events: none;
   z-index: 2;
   overflow: visible;
+}
+/* A wider, invisible copy of each line, to point at. */
+.tl-deps .hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+}
+.tl-deps [data-from] .hit {
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.tl-deps [data-from]:hover path:not(.hit) {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+.tl-aim path:not(.hit) {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+}
+/* The dot that starts a link. It begins where the resize edge ends. */
+.bar-dot {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  right: -21px;
+  width: 16px;
+  display: grid;
+  place-items: center;
+  cursor: crosshair;
+  touch-action: none;
+  visibility: hidden;
+}
+.bar-dot::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+}
+.bar:hover .bar-dot {
+  visibility: visible;
+}
+.bar:hover + .bar-lbl {
+  transform: translateX(14px);
+}
+.bar.lit,
+.bar.link-from {
+  outline: 2px solid var(--accent);
+}
+.linking :is(.bar, .tl-row[data-id]) {
+  cursor: crosshair;
+}
+.linking .no-link {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.linking :is(.bar-h, .bar-dot, .tl-deps .hit) {
+  pointer-events: none;
+}
+.linking .bar .bar-dot {
+  visibility: hidden;
+}
+.tl-hint {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90%;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-drag);
+  font-size: var(--fs-sm);
+  pointer-events: none;
+  z-index: 7;
+}
+.tl-hint:empty {
+  visibility: hidden;
 }
 /* Where a baseline had the task. */
 .bar-was {

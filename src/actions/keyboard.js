@@ -6,6 +6,7 @@ import { go, render } from '../shell/render.js';
 import { closeModal } from '../overlays/modals.js';
 import { closePop, tgt } from '../overlays/popovers.js';
 import { A, KEY } from './actions.js';
+import { endLink } from './links.js';
 
 export let gPending = 0;
 document.addEventListener('keydown', e => {
@@ -103,6 +104,10 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (S.ui.pop) {
       closePop();
+      return;
+    }
+    if (S.ui.linking) {
+      endLink();
       return;
     }
     if (S.ui.mention) {
