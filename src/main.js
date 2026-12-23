@@ -102,7 +102,8 @@ live.id = 'sr-live';
 live.className = 'sr';
 live.setAttribute('aria-live', 'polite');
 document.body.appendChild(live);
-addEventListener('hashchange', () => {
+// not hashchange: it stays silent between two entries with the same address
+addEventListener('popstate', () => {
   if (/^#(setup|join)\//.test(location.hash)) location.reload();
   else if (!S.ui.auth) openHash();
 });

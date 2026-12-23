@@ -271,6 +271,7 @@ A.ctxBtn = el => {
   S.ui.popOpener = focusKey(el);
   S.ui.pop = { type: 'ctx', ctx: d.ctx, id: d.id, key: d.key, vid: d.vid, x: r.left, y: r.bottom + 4, top: r.top, w: r.width };
   render();
+  $('.pop.floating .mi')?.focus({ preventScroll: true });
 };
 A.popPick = el => {
   const p = S.ui.pop;
@@ -2153,7 +2154,7 @@ export function openHash() {
     else A.previewFile({ dataset: { id: f.id } });
   } else if (p) go('project', { id: p.id, tab: tab || S.prefs.defaultTab || 'board', ...(page && { page }) }, here);
   else if (kind === 'settings') go(kind, key ? { sec: key } : {}, here);
-  else if (key ? ['member', 'team'].includes(kind) : ROUTE_NAMES[kind]) go(kind, key ? { id: key } : {}, here);
+  else if (key ? ['member', 'team'].includes(kind) : Object.hasOwn(ROUTE_NAMES, kind)) go(kind, key ? { id: key } : {}, here);
   else {
     go(S.prefs.home || 'home', {}, here);
     toast("That link doesn't exist, or you don't have access to it.", { kind: 'err' });
