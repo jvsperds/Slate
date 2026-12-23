@@ -262,15 +262,18 @@ and sort by them, and its CSV export and the API include them. The type of a fie
 Deleting a field hides its values. Undo brings them back, and so does moving a task back after it was moved to a project
 without that field. A duplicated project has the same fields, so values move along between the two.
 
-### Relations, milestones and pages
+### Relations, phases and pages
 
 - **Relations:** a task can be related to, duplicate or be part of another one, in any project. Both tasks show it, and a task
   also shows what it blocks. People who can't open the other task don't see the relation.
 - **Child tasks** are the ones that are “Part of” another task. They count in its progress with its subtasks, and finishing or
   reopening one is logged on it. When the last part is done, the app offers to complete the parent; it never does so by itself.
-- **Milestones:** add them on the project's overview. With a start date a milestone works as a sprint. Once a project has one,
-  its tasks can be put in it, and its views can filter, group and sort by it. The overview shows how much is done. A task that
-  moves to another project, or the next one of a repeating task, starts without a milestone.
+- **Phases** are the stages of a project, such as Design, Build and Launch. Each has a start and an end, and holds tasks. Add
+  them on the project's overview. The list and table then nest tasks under their phase, and the timeline draws each phase as a
+  bar with its tasks below it; Group switches to another grouping. Views can filter and sort by phase too. A task that moves to
+  another project, or the next one of a repeating task, starts without a phase.
+- **Milestones** from version 1.4 become phases and keep their tasks. One without a start shows as a single day until you give it
+  one. In the API and the MCP tools, `milestones` and `milestone` are now `phases` and `phase`, and `date` is `end`.
 - **Pages:** the project's Pages tab holds notes, specs and decisions. Anyone who can open the project can read them; editing
   needs “Can edit”. There is no version history: when two people type in the same page, the last one to save wins.
 

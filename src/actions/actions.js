@@ -45,7 +45,7 @@ export function createTask(f) {
       attachments: [],
       deps: [],
       rels: [],
-      milestone: null,
+      phase: null,
       desc: '',
       estimate: null,
       created: Date.now(),
@@ -226,8 +226,9 @@ A.goFilteredList = el => {
   v.group = 'status';
   go('project', { id: el.dataset.id, tab: 'list' }, { tab: true });
 };
-A.goMilestone = el => {
-  viewOf('p:' + el.dataset.id).filters = [{ f: 'milestone', op: 'is', v: [el.dataset.v] }];
+A.goPhase = el => {
+  Object.assign(viewOf('p:' + el.dataset.id), { filters: [], q: '', group: 'phase' });
+  delete S.ui.collapsedGroups[`p:${el.dataset.id}:${el.dataset.v}`];
   go('project', { id: el.dataset.id, tab: 'list' }, { tab: true });
 };
 
@@ -319,11 +320,11 @@ A.popPick = el => {
     project: 'project',
     recur: 'recur',
     estimate: 'estimate',
-    milestone: 'milestone',
+    phase: 'phase',
     date: p.field,
   }[p.type];
   if (!field) return;
-  if ((field === 'assignee' || field === 'milestone') && !v) v = null;
+  if ((field === 'assignee' || field === 'phase') && !v) v = null;
   if (field === 'recur' && v === 'Does not repeat') v = null;
   if ((field === 'estimate' || field === 'due' || field === 'start') && !v) v = null;
   S.ui.pop = null;
@@ -546,7 +547,7 @@ A.editTask = el => {
     subtasks: t.subtasks.map(s => ({ ...s })),
     files: [],
     recur: t.recur,
-    milestone: t.milestone,
+    phase: t.phase,
     more: false,
   };
   S.ui.errors = {};
@@ -578,7 +579,7 @@ A.newTask = el => {
     subtasks: [],
     files: [],
     recur: null,
-    milestone: null,
+    phase: null,
     more: S.ui.form?.more || false,
   };
   S.ui.errors = {};
@@ -638,7 +639,7 @@ A.submitTask = () => {
     start: f.start && f.due && f.start > f.due ? f.due : f.start,
     labels: f.labels,
     recur: f.recur,
-    milestone: f.milestone,
+    phase: f.phase,
     subtasks: f.subtasks,
   };
   if (m.edit) {
@@ -1293,7 +1294,7 @@ export function createProject(f, tmplId) {
     desc: f.desc || '',
     columns: f.columns || [],
     fields: f.fields || [],
-    milestones: f.milestones || [],
+    phases: f.phases || [],
     perms: {},
     access: 'workspace',
     last: 0,
@@ -1358,35 +1359,43 @@ A.submitProject = () => {
   go('project', { id: p.id, tab: f.tmpl === 'blank' ? 'overview' : S.prefs.defaultTab || 'board' });
   toast(`Created ${p.name}${tasksOf(p.id).length ? ` with ${tasksOf(p.id).length} starter tasks` : ''}`);
 };
-A.editMilestone = el => {
-  const old = proj(el.dataset.id).milestones.find(m => m.id === el.dataset.v);
+A.editPhase = el => {
+  const p = proj(el.dataset.id);
+  const old = p.phases.find(f => f.id === el.dataset.v);
+  // A new phase starts the day after the last one ends.
+  const last = p.phases.map(f => f.end).sort().at(-1); // prettier-ignore
+  const start = old ? old.start || '' : last ? iso(addD(parse(last), 1)) : p.start || iso(TODAY);
   S.ui.errors = {};
-  openModal({ type: 'milestone', pid: el.dataset.id, old: old && { ...old }, name: old?.name || '', date: old?.date || '', start: old?.start || '' });
+  openModal({ type: 'phase', pid: p.id, old: old && { ...old }, name: old?.name || '', start, end: old?.end || '' });
 };
-IN.msForm = el => {
+IN.phaseForm = el => {
   S.ui.modals.at(-1)[el.dataset.f] = el.value;
 };
-A.saveMilestone = () => {
-  const { pid, old, name, date, start } = S.ui.modals.at(-1);
+A.savePhase = () => {
+  const { pid, old, name, start, end } = S.ui.modals.at(-1);
   S.ui.errors = {
-    ...(!name.trim() && { msName: 'Give the milestone a name' }),
-    ...(!date && { msDate: 'Choose a date' }),
-    ...(date && start > date && { msDate: 'This is before the start' }),
+    ...(!name.trim() && { phaseName: 'Give the phase a name' }),
+    ...(!start && { phaseStart: 'Choose the first day' }),
+    ...(!end && { phaseEnd: 'Choose the last day' }),
+    ...(end && start > end && { phaseEnd: 'This is before the start' }),
   };
   if (Object.keys(S.ui.errors).length) return render();
   const p = proj(pid);
-  const ms = { id: old?.id || uid('ms'), name: name.trim(), date, start: start || null };
-  const i = p.milestones.findIndex(m => m.id === ms.id);
+  const phase = { id: old?.id || uid('ph'), name: name.trim(), start, end };
+  const i = p.phases.findIndex(f => f.id === phase.id);
   S.ui.modals.pop();
-  mutate(() => (p.milestones = i < 0 ? [...p.milestones, ms] : p.milestones.with(i, ms)));
-  toast(old ? 'Milestone saved' : 'Milestone added');
+  mutate(() => {
+    if (!p.phases.length) viewOf('p:' + pid).group = 'phase';
+    p.phases = i < 0 ? [...p.phases, phase] : p.phases.with(i, phase);
+  });
+  toast(old ? 'Phase saved' : 'Phase added');
 };
-A.delMilestone = () => {
+A.delPhase = () => {
   const { pid, old } = S.ui.modals.at(-1);
   const p = proj(pid);
   const snap = snapshot();
   S.ui.modals.pop();
-  mutate(() => (p.milestones = p.milestones.filter(m => m.id !== old.id)));
+  mutate(() => (p.phases = p.phases.filter(m => m.id !== old.id)));
   toast(`Deleted ${old.name}`, { action: 'Undo', onAction: () => restore(snap) });
 };
 A.dupProject = el => {

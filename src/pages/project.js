@@ -100,7 +100,7 @@ export function taskViewBody(type, ts, key, p) {
   if (type === 'list')
     return (
       viewToolbar(key, { right: addBtn }) +
-      `<div class="list-wrap">${noTasks ? emptyAll : !ts.length ? emptyFilter : listHtml(groupTasks(ts, v.group, p), key, { project: p.id })}</div>`
+      `<div class="list-wrap">${noTasks && v.group === 'phase' && p.phases.length ? listHtml(groupTasks(ts, 'phase', p), key, { project: p.id, keepEmpty: true }) : noTasks ? emptyAll : !ts.length ? emptyFilter : listHtml(groupTasks(ts, v.group, p), key, { project: p.id })}</div>`
     );
   if (type === 'table') return viewToolbar(key, { cols: true, right: addBtn }) + (noTasks ? emptyAll : tableHtml(ts, key, p));
   if (type === 'calendar') return viewToolbar(key, { group: false, right: addBtn }) + calendarHtml(ts, { key, project: p.id, events: true });

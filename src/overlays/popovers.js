@@ -2,23 +2,7 @@
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { EMOJIS, PRIOS, PSTAT, colsOf } from '../core/constants.js';
-import {
-  D,
-  S,
-  allTasks,
-  canSee,
-  colOfTask,
-  fieldVal,
-  me,
-  mem,
-  milestonesOf,
-  msOf,
-  pColor,
-  proj,
-  projectFromKey,
-  task,
-  visibleProjects,
-} from '../core/store.js';
+import { D, S, allTasks, canSee, colOfTask, fieldVal, me, mem, phasesOf, phaseOf, pColor, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 import { av, avStack, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { filterField, filterFields, viewOf } from '../shell/view-engine.js';
@@ -150,7 +134,7 @@ export function popHtml(p) {
   let inner = '',
     cls = '',
     style = '';
-  const t = ['status', 'priority', 'assignee', 'labels', 'date', 'project', 'deps', 'recur', 'estimate', 'milestone'].includes(p.type) ? tgt(p) : null;
+  const t = ['status', 'priority', 'assignee', 'labels', 'date', 'project', 'deps', 'recur', 'estimate', 'phase'].includes(p.type) ? tgt(p) : null;
   switch (p.type) {
     case 'create':
       inner = `<div class="mh">Create</div><button class="mi" data-a="newTask">${ic('circle-check', 15)}Task<span class="r"><kbd>N</kbd></span></button><button class="mi" data-a="newProject">${ic('folder-plus', 15)}Project<span class="r"><kbd>P</kbd></span></button><button class="mi" data-a="newTeam">${ic('users', 15)}Team</button><div class="msep"></div><button class="mi" data-a="invite">${ic('user-plus', 15)}Invite member</button>`;
@@ -200,11 +184,11 @@ export function popHtml(p) {
       if (f?.type === 'date') style = 'min-width:0';
       break;
     }
-    case 'milestone': {
-      const on = t && msOf(t)?.id;
+    case 'phase': {
+      const on = t && phaseOf(t)?.id;
       inner = popList([
-        { id: '', name: 'No milestone', html: ic('minus', 14), on: !on },
-        ...milestonesOf(proj(t?.project)).map(m => ({ id: m.id, name: m.name, html: ic('flag', 14), on: m.id === on })),
+        { id: '', name: 'No phase', html: ic('minus', 14), on: !on },
+        ...phasesOf(proj(t?.project)).map(m => ({ id: m.id, name: m.name, html: ic('layers', 14), on: m.id === on })),
       ]);
       break;
     }
@@ -306,7 +290,7 @@ export function popHtml(p) {
           ['assignee', 'Assignee'],
           ['created', 'Created'],
           ['updated', 'Last updated'],
-          ...(proj(projectFromKey(p.key))?.milestones.length ? [['milestone', 'Milestone']] : []),
+          ...(proj(projectFromKey(p.key))?.phases.length ? [['phase', 'Phase']] : []),
           ...(proj(projectFromKey(p.key))?.fields || []).map(f => ['cf:' + f.id, esc(f.name)]),
         ]
           .map(
@@ -328,7 +312,7 @@ export function popHtml(p) {
           ['assignee', 'Assignee', 'user'],
           ['project', 'Project', 'folder'],
           ['due', 'Due date', 'calendar'],
-          ...(proj(projectFromKey(p.key))?.milestones.length ? [['milestone', 'Milestone', 'flag']] : []),
+          ...(proj(projectFromKey(p.key))?.phases.length ? [['phase', 'Phase', 'layers']] : []),
           ['none', 'No grouping', 'minus'],
         ]
           .map(

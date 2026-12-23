@@ -23,11 +23,11 @@ from Gr8r Studio. The merged changes in this fork include:
 - Server-backed sign-in, invitations, password resets, authenticator-based two-factor sign-in,
   session handling, API key controls, and sign-in logs.
 - REST and MCP access, including OAuth for MCP clients, plus GitHub pull-request linking.
-- Kaneo import, custom labels, time entries, CSV export, and milestone editing.
+- Kaneo import, custom labels, time entries, and CSV export.
 - Task following, due reminders, notification webhooks, calendar feeds, and daily database backups.
 - Automatic scheduling from blockers, and baselines to compare a project's plan with.
 - Board columns and custom fields per project.
-- Task relations, milestones that tasks can belong to, project pages, and a time report.
+- Task relations, project phases with their tasks nested below them, project pages, and a time report.
 - A file repository with folders, storage limits, and PDF and Word viewing.
 - Markdown descriptions and comments, attachment previews, and layout and branding changes.
 

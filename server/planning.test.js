@@ -1,4 +1,4 @@
-/* Relations, milestones that hold tasks, pages and the time list. */
+/* Relations, phases that hold tasks, pages and the time list. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -65,27 +65,28 @@ test('a relation to a task you cannot see is refused and not shown', async () =>
   ok(await mate.sync(op('tasks', 'set', 'b', { title: 'B2', rels: [{ type: 'relates', task: 's' }] })));
 });
 
-test('milestones hold tasks of their own project', async () => {
-  const p = (await api('PATCH', '/projects/ONE', { milestones: [{ name: 'Beta', date: '2027-02-01', start: '2027-01-15' }, { name: 'GA', date: '2027-03-01' }] })).body; // prettier-ignore
-  const [beta, ga] = p.milestones;
+test('phases hold tasks of their own project', async () => {
+  const p = (await api('PATCH', '/projects/ONE', { phases: [{ name: 'Beta', end: '2027-02-01', start: '2027-01-15' }, { name: 'GA', end: '2027-03-01' }] })).body; // prettier-ignore
+  const [beta, ga] = p.phases;
   assert.ok(beta.id && ga.id && beta.id !== ga.id);
-  assert.equal((await api('PATCH', '/tasks/ONE-1', { milestone: 'beta' })).body.milestone, 'Beta');
-  assert.equal((await api('PATCH', '/tasks/ONE-1', { milestone: 'Nope' })).status, 404);
-  assert.equal((await api('PATCH', '/projects/ONE', { milestones: [{ name: 'X', date: '2027-01-01', start: '2027-01-02' }] })).status, 400);
+  assert.equal((await api('PATCH', '/tasks/ONE-1', { phase: 'beta' })).body.phase, 'Beta');
+  assert.equal((await api('PATCH', '/tasks/ONE-1', { phase: 'Nope' })).status, 404);
+  assert.equal((await api('PATCH', '/projects/ONE', { phases: [{ name: 'X', end: '2027-01-01', start: '2027-01-02' }] })).status, 400);
 
   // Sent without ids, by the API or an old tab: matched by name. A repeated name gets its own id.
-  const next = (await api('PATCH', '/projects/ONE', { milestones: [{ name: 'GA', date: '2027-04-01' }, { name: 'Beta', date: '2027-02-02' }, { name: 'Beta', date: '2027-05-01' }] })).body.milestones; // prettier-ignore
+  const next = (await api('PATCH', '/projects/ONE', { phases: [{ name: 'GA', end: '2027-04-01' }, { name: 'Beta', end: '2027-02-02' }, { name: 'Beta', end: '2027-05-01' }] })).body.phases; // prettier-ignore
   assert.deepEqual([next[0].id, next[1].id], [ga.id, beta.id]);
   assert.equal(new Set(next.map(m => m.id)).size, 3);
 
-  ok(await owner.sync(op('projects', 'set', 'p1', { milestones: [ga] })));
-  assert.equal((await api('GET', '/tasks/ONE-1')).body.milestone, null);
-  ok(await owner.sync(op('projects', 'set', 'p1', { milestones: [ga, beta] })));
-  assert.equal((await api('GET', '/tasks/ONE-1')).body.milestone, 'Beta', 'undo brings it back');
-  ok(await owner.sync(op('tasks', 'set', 'b', { milestone: 'unknown' })));
-  assert.equal((await task('b')).milestone, null);
+  ok(await owner.sync(op('projects', 'set', 'p1', { phases: [ga] })));
+  assert.equal((await api('GET', '/tasks/ONE-1')).body.phase, null);
+  ok(await owner.sync(op('projects', 'set', 'p1', { phases: [ga, beta] })));
+  assert.equal((await api('GET', '/tasks/ONE-1')).body.phase, 'Beta', 'undo brings it back');
+  ok(await owner.sync(op('tasks', 'set', 'b', { phase: 'unknown' })));
+  assert.equal((await task('b')).phase, null);
   ok(await owner.sync(op('tasks', 'set', 'a', { project: 'p2' })));
-  assert.equal((await task('a')).milestone, null, 'it stays with the project');
+  assert.equal((await task('a')).phase, null, 'it stays with the project');
+  ok(await owner.sync(op('tasks', 'add', 'old', { project: 'p1', title: 'From an old tab', milestone: null })));
 });
 
 test('pages follow the access of their project', async () => {
@@ -122,24 +123,29 @@ test('the time list filters by day, project and person', async () => {
   );
 });
 
-test('a database from before gets an id for each milestone', () => {
+test('milestones of a database from before become phases, with an id', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slate-old-'));
   openDb(dir).close();
   const sql = new DatabaseSync(path.join(dir, 'slate.db'));
   const now = sql.prepare('PRAGMA user_version').get().user_version;
-  sql.exec(`DROP TABLE pages; ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN milestone; PRAGMA user_version = ${now - 1}`);
+  sql.exec(`DROP TABLE pages; ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN phase; ALTER TABLE projects RENAME COLUMN phases TO milestones;
+    PRAGMA user_version = ${now - 2}`);
+  sql.exec(
+    `INSERT INTO members (id, name, email, role, c, status, settings) VALUES ('m', 'M', 'm@x.co', 'Member', '', 'active', '{"views":{"p:b":{"group":"milestone"}}}')`,
+  );
   const add = sql.prepare(
     `INSERT INTO projects (id, key, name, icon, color, status, team, members, perms, access, desc, milestones, archived) VALUES (?, ?, '', '', '', '', '', '[]', '{}', '', '', ?, 0)`,
   );
   add.run('a', 'A', '[]');
-  add.run('b', 'B', '[{"name":"M “1”","date":"2027-01-01"},{"name":"N","date":"2027-02-01"}]');
+  add.run('b', 'B', '[{"name":"M “1”","date":"2027-01-01"},{"name":"N","date":"2027-02-01","start":"2027-01-20"}]');
   sql.close();
   const db = openDb(dir);
-  assert.deepEqual(db.row('projects', 'a').milestones, []);
-  assert.deepEqual(db.row('projects', 'b').milestones, [
-    { name: 'M “1”', date: '2027-01-01', id: 'ms0' },
-    { name: 'N', date: '2027-02-01', id: 'ms1' },
+  assert.deepEqual(db.row('projects', 'a').phases, []);
+  assert.deepEqual(db.row('projects', 'b').phases, [
+    { id: 'ms0', name: 'M “1”', start: null, end: '2027-01-01' },
+    { id: 'ms1', name: 'N', start: '2027-01-20', end: '2027-02-01' },
   ]);
+  assert.equal(db.row('members', 'm').settings.views['p:b'].group, 'phase');
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });

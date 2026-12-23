@@ -2,7 +2,7 @@
 import { $$, MOD, ago, esc, fmtDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PCOLORS, PERMS, PICONS } from '../core/constants.js';
-import { D, S, mem, milestonesOf, msOf, pColor, proj, task, teamsList } from '../core/store.js';
+import { D, S, mem, phasesOf, phaseOf, pColor, proj, task, teamsList } from '../core/store.js';
 import { FT, av, colPill, filePrev, lbl, prPill } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { columnsModal } from '../features/columns.js';
@@ -49,15 +49,15 @@ export function modalHtml(m) {
         'sm',
         `${H(m.title)}<form class="modal-b" data-submit="promptSubmit"><div class="field"><label class="label" for="prompt-in">${esc(m.label)}</label><input class="input" id="prompt-in" value="${esc(m.value || '')}" autofocus></div></form><div class="modal-f"><span class="sp"></span><button class="btn btn-secondary" data-a="closeModal">Cancel</button><button class="btn btn-primary" data-a="promptSubmit">${esc(m.ok || 'Save')}</button></div>`,
       );
-    case 'milestone': {
+    case 'phase': {
       const e = S.ui.errors;
       return wrap(
         'sm',
-        `${H(m.old ? 'Edit milestone' : 'New milestone', esc(proj(m.pid)?.name))}<form class="modal-b" data-submit="saveMilestone">
-        <div class="field"><label class="label" for="ms-name">Name</label><input class="input ${e.msName ? 'is-error' : ''}" id="ms-name" data-in="msForm" data-f="name" maxlength="200" value="${esc(m.name)}" placeholder="e.g. Beta launch" autofocus>${e.msName ? `<span class="err" role="alert">${ic('circle-alert', 12)}${e.msName}</span>` : ''}</div>
-        <div class="field"><label class="label" for="ms-start">Start (optional)</label><input type="date" class="input" id="ms-start" data-in="msForm" data-f="start" value="${m.start}"></div>
-        <div class="field"><label class="label" for="ms-date">Date</label><input type="date" class="input ${e.msDate ? 'is-error' : ''}" id="ms-date" data-in="msForm" data-f="date" value="${m.date}">${e.msDate ? `<span class="err" role="alert">${ic('circle-alert', 12)}${e.msDate}</span>` : ''}</div>
-        </form><div class="modal-f">${m.old ? '<button class="btn btn-danger-ghost" data-a="delMilestone">Delete</button>' : ''}<span class="sp"></span><button class="btn btn-secondary" data-a="closeModal">Cancel</button><button class="btn btn-primary" data-a="saveMilestone">${m.old ? 'Save changes' : 'Add milestone'}</button></div>`,
+        `${H(m.old ? 'Edit phase' : 'New phase', esc(proj(m.pid)?.name))}<form class="modal-b" data-submit="savePhase">
+        <div class="field"><label class="label" for="phase-name">Name</label><input class="input ${e.phaseName ? 'is-error' : ''}" id="phase-name" data-in="phaseForm" data-f="name" maxlength="200" value="${esc(m.name)}" placeholder="e.g. Design" autofocus>${e.phaseName ? `<span class="err" role="alert">${ic('circle-alert', 12)}${e.phaseName}</span>` : ''}</div>
+        <div class="field"><label class="label" for="phase-start">Start</label><input type="date" class="input ${e.phaseStart ? 'is-error' : ''}" id="phase-start" data-in="phaseForm" data-f="start" value="${m.start}">${e.phaseStart ? `<span class="err" role="alert">${ic('circle-alert', 12)}${e.phaseStart}</span>` : ''}</div>
+        <div class="field"><label class="label" for="phase-end">End</label><input type="date" class="input ${e.phaseEnd ? 'is-error' : ''}" id="phase-end" data-in="phaseForm" data-f="end" value="${m.end}">${e.phaseEnd ? `<span class="err" role="alert">${ic('circle-alert', 12)}${e.phaseEnd}</span>` : ''}</div>
+        </form><div class="modal-f">${m.old ? '<button class="btn btn-danger-ghost" data-a="delPhase">Delete</button>' : ''}<span class="sp"></span><button class="btn btn-secondary" data-a="closeModal">Cancel</button><button class="btn btn-primary" data-a="savePhase">${m.old ? 'Save changes' : 'Add phase'}</button></div>`,
       );
     }
     case 'shortcuts':
@@ -106,7 +106,7 @@ export function taskModal(m, H) {
       ${formChip('date', `${ic('calendar', 13)}${f.due ? 'Due ' + fmtDate(f.due) : 'Due date'}`, 'due')}
       ${formChip('date', `${ic('calendar-arrow-up', 13)}${f.start ? 'Starts ' + fmtDate(f.start) : 'Start date'}`, 'start')}
       ${formChip('labels', f.labels.length ? f.labels.map(lbl).join('') : `${ic('tag', 13)}Labels`, 'Labels')}
-      ${milestonesOf(p).length ? formChip('milestone', `${ic('flag', 13)}${esc(msOf(f)?.name || 'Milestone')}`, 'Milestone') : ''}
+      ${phasesOf(p).length ? formChip('phase', `${ic('layers', 13)}${esc(phaseOf(f)?.name || 'Phase')}`, 'Phase') : ''}
       ${formChip('recur', `${ic('repeat', 13)}${f.recur || 'Repeat'}`, 'Repeat')}
     </div>
     <div class="field"><span class="label">Subtasks</span>

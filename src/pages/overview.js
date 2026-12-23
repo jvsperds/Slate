@@ -1,8 +1,8 @@
 /* ---------- WORKSPACE OVERVIEW ---------- */
-import { TODAY, diffD, esc, fmtDate, parse, relDate } from '../core/utils.js';
+import { TODAY, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { STATUSES } from '../core/constants.js';
-import { D, allTasks, canSee, hashFor, isOver, mem, pColor, progressOf, tasksOf, visibleProjects } from '../core/store.js';
+import { D, allTasks, byPhase, canSee, hashFor, isOver, mem, pColor, phaseDates, progressOf, tasksOf, visibleProjects } from '../core/store.js';
 import { av, pIcon, pStatus, progBar, stIcon } from '../ui/helpers.js';
 
 export function pageOverview() {
@@ -10,10 +10,10 @@ export function pageOverview() {
   const all = allTasks();
   const done = all.filter(t => t.status === 'done').length;
   const counts = STATUSES.map(s => ({ s, n: all.filter(t => t.status === s.id).length }));
-  const ms = ps
-    .flatMap(p => (p.milestones || []).map(m => ({ ...m, p })))
-    .filter(m => diffD(parse(m.date), TODAY) >= 0)
-    .sort((a, b) => (a.date > b.date ? 1 : -1))
+  const phases = ps
+    .flatMap(p => (p.phases || []).map(m => ({ ...m, p })))
+    .filter(m => diffD(parse(m.end), TODAY) >= 0)
+    .sort(byPhase)
     .slice(0, 6);
   const load = D()
     .members.filter(m => m.status === 'active')
@@ -61,8 +61,8 @@ export function pageOverview() {
             )
             .join('')}
         </div></section>
-        <section class="panel"><div class="panel-h"><h2>Upcoming milestones</h2></div><div class="panel-b">
-          ${ms.map(m => `<div class="row" style="height:32px;font-size:13px;cursor:pointer" data-a="go" data-r="project" data-id="${m.p.id}" data-tab="timeline"><span style="width:9px;height:9px;transform:rotate(45deg);background:${pColor(m.p)};border-radius:2px;flex-shrink:0;margin:0 3px"></span><span class="grow trunc">${esc(m.name)} <span class="faint">· ${esc(m.p.name)}</span></span><span class="num muted">${relDate(m.date)}</span></div>`).join('') || '<div class="faint">No upcoming milestones</div>'}
+        <section class="panel"><div class="panel-h"><h2>Current and next phases</h2></div><div class="panel-b">
+          ${phases.map(m => `<div class="row" style="height:32px;font-size:13px;cursor:pointer" data-a="go" data-r="project" data-id="${m.p.id}" data-tab="timeline"><span class="pdot" style="--c:${pColor(m.p)}"></span><span class="grow trunc">${esc(m.name)} <span class="faint">· ${esc(m.p.name)}</span></span><span class="num muted">${phaseDates(m)}</span></div>`).join('') || '<div class="faint">No current or upcoming phases</div>'}
         </div></section>
       </div>
     </div>

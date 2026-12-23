@@ -4,7 +4,7 @@
 import { iso, plainText } from '../core/utils.js';
 import { toCsv } from '../core/csv.js';
 import { PR, ST } from '../core/constants.js';
-import { D, S, allTasks, colOfTask, fieldVal, label, mem, minsOf, msOf, proj, task } from '../core/store.js';
+import { D, S, allTasks, colOfTask, fieldVal, label, mem, minsOf, phaseOf, proj, task } from '../core/store.js';
 import { fieldText } from '../ui/helpers.js';
 import { toast } from '../ui/toast.js';
 import { render } from '../shell/render.js';
@@ -27,7 +27,7 @@ const COLS = [
   ['Hours logged', t => Math.round((minsOf(t.id) / 60) * 100) / 100],
   ['Subtasks', t => t.subtasks.map(s => `[${s.done ? 'x' : ' '}] ${s.title}`).join('\n')],
   ['Blocked by', t => t.deps.map(i => task(i)?.key).filter(Boolean).join('; ')], // prettier-ignore
-  ['Milestone', t => msOf(t)?.name],
+  ['Phase', t => phaseOf(t)?.name],
   ['Created', t => day(t.created)],
   ['Completed', t => day(t.completedAt)],
   ['Archived', t => (t.archived ? 'Yes' : 'No')],

@@ -212,7 +212,7 @@ test('files stored in the database by older versions still open', async () => {
   sql.exec(`ALTER TABLE tasks DROP COLUMN auto; DROP TABLE baselines; ALTER TABLE files DROP COLUMN folder; ALTER TABLE files DROP COLUMN bytes;
     ALTER TABLE blobs DROP COLUMN gone; ALTER TABLE ws DROP COLUMN limits;
     ALTER TABLE projects DROP COLUMN columns; ALTER TABLE tasks DROP COLUMN col; ALTER TABLE projects DROP COLUMN fields; ALTER TABLE tasks DROP COLUMN custom;
-    ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN milestone; DROP TABLE pages; PRAGMA user_version = 7`);
+    ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN phase; ALTER TABLE projects RENAME COLUMN phases TO milestones; DROP TABLE pages; PRAGMA user_version = 7`);
   sql.close();
   openDb(h.dataDir).close();
   await h.start();

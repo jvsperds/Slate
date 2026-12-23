@@ -54,7 +54,7 @@ const TASK_FIELDS = {
     additionalProperties: true,
   },
   blocked_by: { type: 'array', items: S('Task id or key'), description: 'Tasks that block this one; replaces the list' },
-  milestone: nullable(S("Milestone name or id, from the project's milestones")),
+  phase: nullable(S("Phase the task belongs to, by name or id, from the project's phases")),
   relations: {
     type: 'array',
     description:
@@ -79,13 +79,14 @@ const PROJECT_FIELDS = {
   start: nullable(D('Start date')),
   due: nullable(D('Target date')),
   access: E(['workspace', 'private'], 'private limits the project to its members'),
-  milestones: {
+  phases: {
     type: 'array',
-    description: 'Releases, sprints or other dates that tasks can be put in; replaces the whole list. Matched by id, then by name; send the id to rename one',
+    description:
+      'Stages of the project that hold its tasks, such as Design or Build, each with a start and an end; replaces the whole list. Matched by id, then by name; send the id to rename one',
     items: {
       type: 'object',
-      properties: { id: S('Existing milestone id'), name: S('Name'), date: D('Date it ends'), start: nullable(D('Date it starts')) },
-      required: ['name', 'date'],
+      properties: { id: S('Existing phase id'), name: S('Name'), start: nullable(D('First day')), end: D('Last day') },
+      required: ['name', 'end'],
     },
   },
   columns: {
@@ -187,7 +188,7 @@ export function createApi(domain, urlOf) {
       start: t.start,
       labels: t.labels.map(i => cx.s.labels.find(l => l.id === i).name),
       fields: Object.fromEntries(p.fields.map(f => [f.name, outField(cx, f, t.custom[f.id])])),
-      milestone: p.milestones.find(x => x.id === t.milestone)?.name ?? null,
+      phase: p.phases.find(x => x.id === t.phase)?.name ?? null,
       archived: t.archived,
       updated: new Date(t.updated).toISOString(),
       url: urlOf('task', t.key),
@@ -251,10 +252,10 @@ export function createApi(domain, urlOf) {
       else if (k === 'fields') set.custom = customSet(cx, a[k], p);
       else if (k === 'blocked_by') set.deps = a[k].map(d => cx.task(d).id);
       else if (k === 'relations') set.rels = a[k].map(r => ({ type: r.type, task: cx.task(r.task).id }));
-      else if (k === 'milestone') {
-        const m = a[k] === null ? null : byName(p.milestones, a[k]);
-        if (m === undefined) throw new HttpError(404, `Milestone not found in ${p.name}: ${a[k]}`);
-        set.milestone = m && m.id;
+      else if (k === 'phase') {
+        const m = a[k] === null ? null : byName(p.phases, a[k]);
+        if (m === undefined) throw new HttpError(404, `Phase not found in ${p.name}: ${a[k]}`);
+        set.phase = m && m.id;
       } else if (k === 'subtasks') set.subtasks = a[k].map(({ id, ...s }) => ({ id: id || newId('s'), done: false, ...s }));
       else set[k] = a[k];
     }

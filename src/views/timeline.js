@@ -1,7 +1,7 @@
 /* ---------- TIMELINE ---------- */
 import { $, $$, MON, MONL, TODAY, addD, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, allTasks, canSee, pColor, proj, stepsOf, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
+import { S, allTasks, pColor, phaseProgress, phaseStart, proj, stepsOf, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
 import { av, empty, stIcon } from '../ui/helpers.js';
 import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { startOfWeek } from './calendar.js';
@@ -78,6 +78,8 @@ export function aimLink(x, y) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/* A project with phases starts out nested under them. */
+const tlGroupOf = p => (p && S.ui.tlGroup === 'project' ? null : S.ui.tlGroup) || (!p ? 'project' : p.phases.length ? 'phase' : 'status');
 export function tlControls(p) {
   const b = p && shownBaseline(p.id);
   const open = p ? tasksOf(p.id).filter(t => t.deps.length && t.status !== 'done') : [];
@@ -92,10 +94,10 @@ export function tlControls(p) {
     ['status', 'Group: Status'],
     ['assignee', 'Group: Assignee'],
     ['project', 'Group: Project'],
-    ['milestone', 'Group: Milestone'],
+    ['phase', 'Group: Phase'],
     ['none', 'No grouping'],
   ]
-    .map(([k, n]) => `<option value="${k}" ${S.ui.tlGroup === k ? 'selected' : ''}>${n}</option>`)
+    .map(([k, n]) => `<option value="${k}" ${tlGroupOf(p) === k ? 'selected' : ''}>${n}</option>`)
     .join('')}</select>
   <button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>${
     p
@@ -110,24 +112,38 @@ export function tlControls(p) {
       : ''
   }`;
 }
+/* From a month before the first date to a month after the last, in whole weeks, and always some time around today.
+   shortcut: stops 5 years from today, as every day is drawn; draw only the visible days if plans get longer. */
+export function timelineRange(dates) {
+  const at = dates.filter(Boolean).map(d => diffD(parse(d), TODAY));
+  const [before, after] = S.ui.tlZoom === 'week' ? [-21, 70] : [-56, 182];
+  const from = Math.max(
+    -1826,
+    at.reduce((a, n) => Math.min(a, n - 30), before),
+  );
+  const to = Math.min(
+    1826,
+    at.reduce((a, n) => Math.max(a, n + 30), after),
+  );
+  const rs = startOfWeek(addD(TODAY, from));
+  return { rs, nDays: Math.ceil((diffD(addD(TODAY, to), rs) + 1) / 7) * 7 };
+}
 export function timelineHtml(ts, key, p) {
   const dw = S.ui.tlZoom === 'week' ? 32 : 11;
-  const rs = startOfWeek(addD(TODAY, S.ui.tlZoom === 'week' ? -21 : -56));
-  const nDays = S.ui.tlZoom === 'week' ? 7 * 13 : 7 * 34;
+  // Every task counts, also those a filter hides, so filtering does not move the view.
+  const { rs, nDays } = timelineRange([
+    ...(p ? tasksOf(p.id) : allTasks()).flatMap(t => (t.due ? [barStart(t), t.due] : [])),
+    ...(p ? [p] : visibleProjects()).flatMap(q => [q.start, q.due, ...q.phases.flatMap(f => [f.start, f.end])]),
+    ...((p && shownBaseline(p.id)?.items) || []).flatMap(i => [i.start, i.due]),
+  ]);
   const X = ds => diffD(parse(ds), rs) * dw;
-  const g = S.ui.tlGroup;
+  const g = tlGroupOf(p);
   const groups = groupTasks(
     ts.filter(t => t.due),
-    g === 'project' && p ? 'status' : g,
+    g,
     p,
-  ).filter(G => G.tasks.length);
+  ).filter(G => G.tasks.length || G.phase);
   const rows = [];
-  const ms = p
-    ? p.milestones || []
-    : visibleProjects()
-        .filter(canSee)
-        .flatMap(q => (q.milestones || []).map(m => ({ ...m, p: q })));
-  if (ms.length) rows.push({ type: 'ms' });
   groups.forEach(G => {
     if (g !== 'none') rows.push({ type: 'g', G });
     G.tasks.sort((a, b) => ((a.start || a.due) > (b.start || b.due) ? 1 : -1)).forEach(t => rows.push({ type: 't', t }));
@@ -180,8 +196,7 @@ export function timelineHtml(ts, key, p) {
   const bars = rows
     .map((r, i) => {
       const y = i * RH;
-      if (r.type === 'g') return `<div class="tl-rowbg g" style="top:${y}px"></div>`;
-      if (r.type === 'ms') return `<div class="tl-rowbg" style="top:${y}px"></div>` + msLane(ms, X, dw, y);
+      if (r.type === 'g') return `<div class="tl-rowbg g" style="top:${y}px"></div>${r.G.phase ? phaseBar(r.G, X, dw, y) : ''}`;
       const t = r.t;
       const pp = proj(t.project);
       const s = barStart(t);
@@ -209,7 +224,6 @@ export function timelineHtml(ts, key, p) {
     .join('');
   const left = rows
     .map(r => {
-      if (r.type === 'ms') return `<div class="tl-row g">${ic('diamond', 12)}Milestones<span class="faint" style="font-weight:500">${ms.length}</span></div>`;
       if (r.type === 'g')
         return `<div class="tl-row g">${r.G.html || ''}<span class="trunc">${esc(r.G.name)}</span><span class="faint" style="font-weight:500">${r.G.tasks.length}</span></div>`;
       const t = r.t;
@@ -239,49 +253,29 @@ export function timelineHtml(ts, key, p) {
     <div class="tl-hint" role="status"></div>
   </div>`;
 }
-/* Milestone lane: one diamond per date (same-day milestones merge), and each label may only use
-   the room up to the next diamond. Long names are cut with an ellipsis, cramped ones show just the
-   diamond; the full name and date are always in the hover tooltip. Labels never overlap. */
-export function msLane(ms, X, dw, y) {
-  const byDate = {};
-  ms.forEach(m => (byDate[m.date] ||= []).push(m));
-  const pts = Object.entries(byDate)
-    .sort(([a], [b]) => (a > b ? 1 : -1))
-    .map(([date, list]) => ({ date, list, x: X(date) + dw / 2 }));
-  return pts
-    .map((pt, i) => {
-      const room = (pts[i + 1] ? pts[i + 1].x : Infinity) - pt.x - 24;
-      const first = pt.list[0];
-      const name = first.name + (pt.list.length > 1 ? ` +${pt.list.length - 1}` : '');
-      const tip = pt.list.map(m => m.name + (m.p ? ` (${m.p.name})` : '')).join(' · ') + ' · ' + fmtDate(pt.date);
-      const label = room >= 28 ? `<span class="ms-l" style="max-width:${Number.isFinite(room) ? Math.round(room) + 'px' : 'none'}">${esc(name)}</span>` : '';
-      return `<div class="ms-w" style="left:${pt.x - 6}px;top:${y + 9}px" data-tip="${esc(tip)}" tabindex="0" aria-label="Milestone: ${esc(tip)}"><span class="ms" style="${first.p ? `background:${pColor(first.p)}` : ''}"></span>${label}</div>`;
-    })
-    .join('');
+function phaseBar({ phase: f, project, name, note }, X, dw, y) {
+  const x = X(phaseStart(f));
+  return `<div class="tl-phase" style="--c:${pColor(project)};--p:${phaseProgress(project, f).pct}%;left:${x}px;top:${y + 12}px;width:${X(f.end) + dw - x}px" title="${esc(name)} · ${note}"></div>`;
 }
 export function tlAfter() {
   const r = $('#tl-right'),
     l = $('#tl-rows');
   if (!r || !l) return;
+  // Kept as the distance from today: the first day moves when the plan does.
+  const k = $('.tl').dataset.tlKey + S.ui.tlZoom;
+  const today = +$('.tl').dataset.tlToday;
+  S.ui.tlAt ||= {};
+  r.scrollLeft = today + (S.ui.tlAt[k] ?? -160);
   r.onscroll = () => {
     l.scrollTop = r.scrollTop;
+    S.ui.tlAt[k] = r.scrollLeft - today;
   };
   l.scrollTop = r.scrollTop;
   showLink();
-  const k = $('.tl').dataset.tlKey + S.ui.tlZoom;
-  S.ui.tlInit = S.ui.tlInit || {};
-  if (!S.ui.tlInit[k]) {
-    S.ui.tlInit[k] = 1;
-    r.scrollLeft = Math.max(0, +$('.tl').dataset.tlToday - 160);
-  }
 }
 export function pageWsTimeline() {
   const key = 'tl';
   const v = viewOf(key);
-  if (!S.ui._tlWsInit) {
-    S.ui._tlWsInit = 1;
-    S.ui.tlGroup = 'project';
-  }
-  return `<div class="page flush"><div class="ph"><div><h1>Timeline</h1><p>Schedules, dependencies, and milestones across projects.</p></div></div>
+  return `<div class="page flush"><div class="ph"><div><h1>Timeline</h1><p>Schedules, dependencies, and phases across projects.</p></div></div>
   ${viewToolbar(key, { group: false, extra: tlControls() })}${timelineHtml(applyView(allTasks(), v), key, null)}</div>`;
 }

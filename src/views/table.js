@@ -1,7 +1,7 @@
 /* ---------- TABLE ---------- */
 import { esc, fmtDate, iso } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, isOver, mem, msOf, pColor, proj, task } from '../core/store.js';
+import { S, isOver, mem, phaseOf, pColor, proj, task } from '../core/store.js';
 import { av, colPill, dueHtml, empty, fieldCtl, lbl, prPill, stIcon } from '../ui/helpers.js';
 import { groupTasks, viewOf } from '../shell/view-engine.js';
 
@@ -15,15 +15,12 @@ export const TCOLS = [
   ['labels', 'Labels', 180],
   ['deps', 'Dependencies', 150],
   ['estimate', 'Estimate', 92],
-  ['milestone', 'Milestone', 140],
+  ['phase', 'Phase', 140],
   ['created', 'Created', 112],
   ['project', 'Project', 156],
 ];
 /* A project's custom fields come after the standard columns; the fourth item is the field. */
-export const tcols = p => [
-  ...TCOLS.filter(c => c[0] !== 'milestone' || p?.milestones.length),
-  ...(p?.fields || []).map(f => ['cf:' + f.id, esc(f.name), 150, f]),
-];
+export const tcols = p => [...TCOLS.filter(c => c[0] !== 'phase' || p?.phases.length), ...(p?.fields || []).map(f => ['cf:' + f.id, esc(f.name), 150, f])];
 export function tcell(t, c) {
   const ed = S.ui.editCell && S.ui.editCell.id === t.id && S.ui.editCell.f === c;
   switch (c) {
@@ -49,8 +46,8 @@ export function tcell(t, c) {
       return ed
         ? `<td class="editing"><input id="edit-cell" data-blur="commitCell" data-key-enter="commitCell" data-id="${t.id}" data-f="estimate" value="${esc(t.estimate || '')}" placeholder="e.g. 2d" aria-label="Estimate"></td>`
         : `<td class="cell"><div class="cellbtn num" data-dbl="editCell" data-id="${t.id}" data-f="estimate" data-a="editCell" title="Click to edit">${t.estimate ? esc(t.estimate) : '<span class="faint">—</span>'}</div></td>`;
-    case 'milestone':
-      return `<td class="cell"><div class="cellbtn" data-a="pop" data-pop="milestone" data-id="${t.id}"><span class="trunc">${esc(msOf(t)?.name || '') || '<span class="faint">—</span>'}</span></div></td>`;
+    case 'phase':
+      return `<td class="cell"><div class="cellbtn" data-a="pop" data-pop="phase" data-id="${t.id}"><span class="trunc">${esc(phaseOf(t)?.name || '') || '<span class="faint">—</span>'}</span></div></td>`;
     case 'created':
       return `<td class="num muted">${fmtDate(iso(new Date(t.created)))}</td>`;
     case 'project':
@@ -79,7 +76,7 @@ export function tableHtml(ts, key, p) {
     <thead><tr>${cols.map(c => `<th class="${c[0] === 'title' ? 'sticky' : ''}" style="position:sticky" scope="col" ${v.sort.f === c[0] ? `aria-sort="${v.sort.dir > 0 ? 'ascending' : 'descending'}"` : ''}><div class="thi" data-a="sortBy" data-key="${key}" data-f="${['labels', 'deps'].includes(c[0]) ? 'manual' : c[0]}">${c[1]}${v.sort.f === c[0] ? ic(v.sort.dir > 0 ? 'arrow-up' : 'arrow-down', 11) : ''}</div><span class="rsz" data-rsz="${c[0]}" data-key="${key}" aria-hidden="true"></span></th>`).join('')}</tr></thead>
     <tbody>${groups
       .map(
-        g => `${v.group !== 'none' ? `<tr class="grow-row"><td class="sticky" colspan="${cols.length}"><span class="row" style="gap:6px">${g.html || ''}${esc(g.name)}<span class="faint" style="font-weight:500">${g.tasks.length}</span></span></td></tr>` : ''}
+        g => `${v.group !== 'none' ? `<tr class="grow-row"><td class="sticky" colspan="${cols.length}"><span class="row" style="gap:6px">${g.html || ''}${esc(g.name)}<span class="faint" style="font-weight:500">${g.tasks.length}${g.note ? ` · ${g.note}` : ''}</span></span></td></tr>` : ''}
       ${g.tasks.map(t => `<tr data-ctx="task" data-id="${t.id}">${cols.map(c => (c[3] ? `<td><span class="row" style="gap:2px">${fieldCtl(t, c[3], 'pillbtn')}</span></td>` : tcell(t, c[0]))).join('')}</tr>`).join('')}`,
       )
       .join('')}

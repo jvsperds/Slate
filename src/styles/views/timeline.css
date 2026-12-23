@@ -232,37 +232,11 @@
   pointer-events: none;
   z-index: 3;
 }
-.ms-w {
+.tl-phase {
   position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 18px;
-  z-index: 3;
-  cursor: default;
-}
-.ms-w:hover {
-  z-index: 6;
-}
-.ms {
-  width: 12px;
   height: 12px;
-  flex-shrink: 0;
-  transform: rotate(45deg);
-  background: var(--text);
-  border-radius: 2px;
-}
-.ms-l {
-  font-size: var(--fs-xs);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-.ms-w[data-tip]:hover::after {
-  left: 0;
-  transform: none;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--c) var(--p), color-mix(in srgb, var(--c) 35%, var(--surface)) var(--p));
 }
 .tl-deps {
   position: absolute;
