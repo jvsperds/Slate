@@ -85,10 +85,18 @@ const MIGRATIONS = [
   ALTER TABLE members ADD COLUMN webhook TEXT;
   ALTER TABLE members ADD COLUMN calendar TEXT;
   `,
+  // Apps connected with OAuth, and GitHub pull requests.
+  `
+  CREATE TABLE oauth_clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, redirects TEXT NOT NULL, created INTEGER NOT NULL);
+  ALTER TABLE api_keys ADD COLUMN client TEXT;
+  ALTER TABLE api_keys ADD COLUMN refresh TEXT;
+  ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE ws ADD COLUMN github TEXT;
+  `,
 ];
 const BACKUPS = 7;
 
-const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings', 'recovery']);
+const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings', 'recovery', 'redirects', 'prs']);
 const BOOL_COLS = new Set(['archived', 'read', 'readonly']);
 const decode = row => {
   if (!row) return null;
@@ -166,6 +174,9 @@ export function openDb(dataDir) {
         db.run('DELETE FROM blobs WHERE id NOT IN (SELECT blob FROM files)');
         db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
         db.run('DELETE FROM tokens WHERE expires < ?', Date.now());
+        // Connected apps unused for 90 days, then registrations nobody uses.
+        db.run('DELETE FROM api_keys WHERE client IS NOT NULL AND expires < ?', Date.now() - 90 * 864e5);
+        db.run('DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT client FROM api_keys WHERE client IS NOT NULL)', Date.now() - 30 * 864e5);
         db.run('DELETE FROM signins WHERE at < ?', Date.now() - 90 * 864e5);
       });
     },

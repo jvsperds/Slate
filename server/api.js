@@ -135,6 +135,7 @@ export function createApi(domain, urlOf) {
       created: new Date(t.created).toISOString(),
       completed: t.completedAt ? new Date(t.completedAt).toISOString() : null,
       comments: cx.s.comments.filter(c => c.task === t.id).map(c => outComment(cx, c)),
+      pull_requests: t.prs,
       time: cx.s.times.filter(e => e.task === t.id).map(e => outTime(cx, e)),
     };
   };

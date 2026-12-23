@@ -4,7 +4,10 @@ import path from 'node:path';
 import { openDb } from './db.js';
 import { HttpError, checkPassword, createAuth, hashPassword, limiter, newTotpSecret, secret, sha } from './auth.js';
 import { toIcs } from './calendar.js';
+import { createChanges } from './changes.js';
 import { createDomain } from './domain.js';
+import { pullRequest, signed, taskKeys } from './github.js';
+import { OauthError, createOauth } from './oauth.js';
 import { createApi } from './api.js';
 import { importKaneo } from './import-kaneo.js';
 import { message, post } from './webhook.js';
@@ -87,6 +90,8 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     }
   });
   const api = createApi(domain, urlOf);
+  const changes = createChanges(domain);
+  const oauth = createOauth(db);
   const appHost = appUrl && new URL(appUrl).host;
   const isSetUp = () => !!db.get('SELECT 1 FROM members');
   const setupCode = isSetUp() ? null : secret();
@@ -95,6 +100,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   let importing = false;
   const byCode = limiter(10, 60 * 6e4);
   const byHook = limiter(10, 60 * 6e4);
+  const byApp = limiter(20, 60 * 6e4);
   const backup = () => {
     try {
       db.backup();
@@ -108,6 +114,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     db.purge();
     backup();
     domain.remind();
+    changes.forget();
   }, 36e5).unref();
 
   const fresh = id => db.row('members', id);
@@ -147,7 +154,12 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
 
   /* Signed-in browser routes. API keys cannot reach these, so a leaked key can't change passwords or mint keys. */
   const session = {
-    'GET /api/state': (req, { user, url }) => (url.searchParams.get('v') === String(domain.version()) ? { v: domain.version() } : domain.state(user)),
+    'GET /api/state': (req, { user, url }) => {
+      const since = Number(url.searchParams.get('since')) || null;
+      const v = domain.version();
+      // `v` is what tabs opened before an update still send.
+      return since === v || url.searchParams.get('v') === String(v) ? { v } : changes.since(user, since);
+    },
     'POST /api/sync': async (req, { user }) => rowsFor(user, domain.apply(user, (await readJson(req)).ops)),
     'POST /api/files': async (req, { user, url }) => {
       const q = Object.fromEntries(url.searchParams);
@@ -190,13 +202,33 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       sessions: db
         .all('SELECT id, dev, ip, seen FROM sessions WHERE user = ? AND expires > ? ORDER BY seen DESC', user.id, Date.now())
         .map(s => ({ ...s, cur: s.id === sid })),
-      keys: db.all('SELECT id, name, created, used, readonly, expires FROM api_keys WHERE user = ? ORDER BY created DESC', user.id),
+      keys: db.all('SELECT id, name, created, used, readonly, expires, client FROM api_keys WHERE user = ? ORDER BY created DESC', user.id),
       totp: !!user.totp,
       recovery: user.recovery.length,
       webhook: user.webhook,
       calendar: !!user.calendar,
-      ...(domain.isAdmin(user) && { signins: db.all('SELECT * FROM signins ORDER BY at DESC, rowid DESC LIMIT 200') }),
+      ...(domain.isAdmin(user) && {
+        github: !!db.get('SELECT github FROM ws').github,
+        signins: db.all('SELECT * FROM signins ORDER BY at DESC, rowid DESC LIMIT 200'),
+      }),
     }),
+    /* The consent page: without `allow` it only asks who is calling. */
+    'POST /api/oauth/authorize': async (req, { user }) => {
+      const { query, allow, readonly } = await readJson(req);
+      if (!query || typeof query !== 'object') throw new HttpError(400, 'Malformed request');
+      return typeof allow === 'boolean' ? { to: oauth.answer(user.id, query, allow, readonly === true) } : oauth.check(query);
+    },
+    'POST /api/github/secret': (req, { user }) => {
+      if (!domain.isAdmin(user)) throw new HttpError(403, 'Only admins can connect GitHub');
+      const github = secret();
+      db.run('UPDATE ws SET github = ?', github);
+      return { secret: github };
+    },
+    'DELETE /api/github/secret': (req, { user }) => {
+      if (!domain.isAdmin(user)) throw new HttpError(403, 'Only admins can disconnect GitHub');
+      db.run('UPDATE ws SET github = NULL');
+      return { ok: true };
+    },
     /* Saved only when a test message arrives. */
     'POST /api/webhook': async (req, { user }) => {
       const { url } = await readJson(req);
@@ -287,6 +319,30 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       return { ok: true };
     },
   };
+  /* For programs, not browsers: no session, and OAuth has its own error format. */
+  const siteOf = req => appUrl || `${secure(req) ? 'https' : 'http'}://${req.headers.host}`;
+  const machine = {
+    'GET /.well-known/oauth-protected-resource': req => oauth.resource(siteOf(req)),
+    'GET /.well-known/oauth-protected-resource/mcp': req => oauth.resource(siteOf(req)),
+    'GET /.well-known/oauth-authorization-server': req => oauth.server(siteOf(req)),
+    'POST /oauth/register': async req => {
+      byApp.take(ipOf(req));
+      return oauth.register(await readJson(req));
+    },
+    'POST /oauth/token': async req => oauth.token(Object.fromEntries(new URLSearchParams((await readBody(req, MB)).toString('utf8')))),
+    'POST /api/github': async req => {
+      const { github } = db.get('SELECT github FROM ws') || {};
+      const raw = await readBody(req, 5 * MB);
+      if (!github || !signed(github, raw, req.headers['x-hub-signature-256'])) throw new HttpError(401, 'Wrong signature');
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw new HttpError(415, 'Set the content type of the webhook to application/json');
+      if (req.headers['x-github-event'] !== 'pull_request') return { ok: true };
+      const e = JSON.parse(raw);
+      const keys = taskKeys(e.pull_request);
+      if (keys.length) domain.linkPr(pullRequest(e), keys);
+      return { ok: true };
+    },
+  };
+
   const open = {
     'GET /api/auth/status': req => ({ setUp: isSetUp(), signedIn: !!auth.bySession(cookieOf(req)) }),
     'POST /api/auth/setup': async (req, { res }) => {
@@ -360,6 +416,15 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       const from = URL.canParse(req.headers.origin) ? new URL(req.headers.origin).host : '';
       if (from !== req.headers.host && from !== appHost) throw new HttpError(403, 'Cross-site request blocked');
     }
+    const [programFn] = match(machine, method, pathname);
+    if (programFn) {
+      try {
+        return { status: pathname === '/oauth/register' ? 201 : 200, body: await programFn(req) };
+      } catch (e) {
+        if (e instanceof OauthError) return { status: 400, body: { error: e.code, error_description: e.message } };
+        throw e;
+      }
+    }
     const [openFn] = match(open, method, pathname);
     if (openFn) return { body: await openFn(req, { res, url }) };
 
@@ -374,9 +439,11 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       };
     }
 
-    const who = bearer ? auth.byKey(bearer) : pathname === '/mcp' ? null : auth.bySession(cookieOf(req));
+    const key = bearer && auth.byKey(bearer);
+    // An app that was allowed to use MCP gets nothing else.
+    const who = bearer ? (key?.client && pathname !== '/mcp' ? null : key) : pathname === '/mcp' ? null : auth.bySession(cookieOf(req));
     if (!who) {
-      res.setHeader('WWW-Authenticate', 'Bearer');
+      res.setHeader('WWW-Authenticate', pathname === '/mcp' ? `Bearer resource_metadata="${siteOf(req)}/.well-known/oauth-protected-resource/mcp"` : 'Bearer');
       throw new HttpError(
         401,
         pathname === '/mcp' || pathname.startsWith('/api/v1/') ? 'Send an API key: Authorization: Bearer slate_…' : 'Sign in to continue',
@@ -442,7 +509,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       res.writeHead(400).end();
       return;
     }
-    const isApi = url.pathname === '/mcp' || url.pathname.startsWith('/api/');
+    const isApi = url.pathname === '/mcp' || url.pathname.startsWith('/api/') || !!match(machine, req.method, url.pathname)[0];
     if (!isApi && next) return next();
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');

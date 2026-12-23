@@ -44,6 +44,16 @@ export function renderAuth() {
   const newPassword = id =>
     `<div class="field"><label class="label" for="${id}">Password</label><input class="input input-lg ${icls('pw')}" id="${id}" type="password" data-in="pwStrength" value="${esc(S.ui.pwNew || '')}" autocomplete="new-password">${strengthMeter(S.ui.pwNew || '')}${ferr('pw') || '<span class="hint">At least 10 characters with a number or symbol.</span>'}</div>`;
   const back = `<button type="button" class="btn btn-secondary btn-lg btn-block" data-a="auth" data-v="login">Back to sign in</button>`;
+  if (s === 'consent') {
+    const c = S.ui.consent;
+    if (c.error) return problem("This app can't connect", esc(c.error));
+    return authShell(`<div class="auth-card">${badge('plug', 'var(--accent)')}<h1>Connect ${esc(c.name)}?</h1>
+    <p class="sub">It will be able to see and change projects and tasks in Slate as you. You will go to <b>${esc(c.host)}</b>. Only continue if you started this yourself.</p>
+    <label class="row" style="font-size:13px;gap:8px;cursor:pointer"><input type="checkbox" class="check" id="oa-ro">Read only: it can't change anything</label>
+    <button class="btn btn-primary btn-lg btn-block" data-a="consentYes" id="oa-yes">Allow</button>
+    <button class="btn btn-secondary btn-lg btn-block" data-a="consentNo" id="oa-no">Don't allow</button>
+    <p class="faint" style="font-size:12.5px;text-align:center">You can end this at any time in Settings → API keys & MCP.</p></div>`);
+  }
   if (s === 'offline')
     return problem(
       "Can't reach the server",

@@ -31,6 +31,7 @@ export const SET_NAV = [
       ['projects', 'Projects', 'folder-kanban'],
       ['permissions', 'Permissions', 'shield'],
       ['import', 'Import', 'import'],
+      ['github', 'GitHub', 'git-pull-request'],
     ],
   ],
   [
@@ -74,7 +75,7 @@ export function pageSettings() {
     <nav class="set-nav" aria-label="Settings">${SET_NAV.map(
       ([g, items]) =>
         `<div class="gh">${g}</div>${items
-          .filter(([k]) => (k !== 'signins' || admin) && (k !== 'import' || me().role === 'Owner'))
+          .filter(([k]) => (!['signins', 'github'].includes(k) || admin) && (k !== 'import' || me().role === 'Owner'))
           .map(
             ([k, n, i]) =>
               `<button class="sitem ${sec === k ? 'on' : ''}" data-a="go" data-r="settings" data-sec="${k}">${ic(i, 15)}<span>${n}</span></button>`,
@@ -216,6 +217,25 @@ export function settingsBody(sec, title) {
     case 'import':
       if (me().role !== 'Owner') return page404();
       return H('Copy projects, tasks, labels and comments from Kaneo. Nothing in Kaneo changes.') + importPane();
+    case 'github': {
+      if (!['Owner', 'Admin'].includes(me().role)) return page404();
+      const a = account();
+      return (
+        H('Show pull requests on their tasks, and complete a task when its pull request merges.') +
+        (!a
+          ? LOADING
+          : `${
+              S.ui.ghSecret
+                ? `<div class="alert ok" style="display:block;margin-bottom:16px" role="status"><b>Copy the secret now. It won't be shown again.</b><div style="margin-top:8px">${copyBox(S.ui.ghSecret, 'Copy secret')}</div></div>
+      <p style="font-size:13px;max-width:560px">In your GitHub repository or organization, open Settings → Webhooks → Add webhook. Paste this address and the secret, set the content type to <b>application/json</b>, and choose only the <b>Pull requests</b> event.</p>${copyBox(location.origin + '/api/github', 'Copy address')}`
+                : a.github
+                  ? '<p style="font-size:13.5px">GitHub is connected.</p>'
+                  : ''
+            }
+      <p class="muted" style="font-size:13px;max-width:560px;margin-top:14px">Name a task in the pull request's title or branch (<code>WEB-12</code>), or write “Closes WEB-12” in its description. The task is completed when the pull request merges into the default branch.</p>
+      <div class="row" style="gap:8px"><button class="btn ${a.github ? 'btn-secondary' : 'btn-primary'}" data-a="newGithub" id="gh-new">${a.github ? 'Replace secret' : 'Connect GitHub'}</button>${a.github ? '<button class="btn btn-danger-ghost" data-a="delGithub">Disconnect</button>' : ''}</div>`)
+      );
+    }
     case 'permissions':
       return H("What each role can do. Change a person's role on the Members page.") + `${permsTable()}`;
     case 'notifications':
@@ -358,15 +378,15 @@ export function settingsBody(sec, title) {
             : keys
                 .map(k =>
                   srow(
-                    `<span class="row" style="gap:8px">${esc(k.name)}${k.readonly ? '<span class="badge gray">Read only</span>' : ''}${k.expires && k.expires < Date.now() ? '<span class="badge red">Expired</span>' : ''}</span>`,
-                    `Created ${ago(k.created)} · ${k.used ? 'Last used ' + ago(k.used) : 'Never used'}${k.expires > Date.now() ? ' · Expires ' + fmtDate(new Date(k.expires), true) : ''}`,
+                    `<span class="row" style="gap:8px">${esc(k.name)}${k.readonly ? '<span class="badge gray">Read only</span>' : ''}${k.client ? '<span class="badge accent">Connected app</span>' : ''}${!k.client && k.expires && k.expires < Date.now() ? '<span class="badge red">Expired</span>' : ''}</span>`,
+                    `Created ${ago(k.created)} · ${k.used ? 'Last used ' + ago(k.used) : 'Never used'}${!k.client && k.expires > Date.now() ? ' · Expires ' + fmtDate(new Date(k.expires), true) : ''}`,
                     `<button class="btn btn-danger-ghost btn-sm" data-a="revokeKey" data-id="${k.id}">Revoke</button>`,
                   ),
                 )
                 .join('') ||
               '<p class="faint" style="padding:12px 0">No keys yet. Unless it is read only, a key can do whatever you can do with tasks and projects.</p>'
         }</div>
-        <div class="sblock"><h2>Connect an AI client (MCP)</h2><p class="muted" style="font-size:13px">Address: <b>${esc(location.origin)}/mcp</b>, with your key as a bearer token. In Claude Code, run:</p>${code(cmd, 'Copy command')}</div>
+        <div class="sblock"><h2>Connect an AI client (MCP)</h2><p class="muted" style="font-size:13px">Address: <b>${esc(location.origin)}/mcp</b>, with your key as a bearer token. In Claude Code, run:</p>${code(cmd, 'Copy command')}<p class="muted" style="font-size:13px">On claude.ai, add a custom connector with the same address and no key. It sends you here to allow it. This needs a server that is on the internet with HTTPS.</p></div>
         <div class="sblock"><h2>REST API</h2><p class="muted" style="font-size:13px">Send the same key to <b>${esc(location.origin)}/api/v1</b>. The README lists every endpoint.</p>${code(`curl -H "Authorization: Bearer ${key || 'YOUR_KEY'}" "${location.origin}/api/v1/tasks?assignee=me"`, 'Copy example')}</div>`
       );
     }
