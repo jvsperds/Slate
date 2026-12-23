@@ -286,8 +286,8 @@ test('REST: task lifecycle by key', async () => {
   assert.equal((await v1(ownerKey, 'PATCH', `/tasks/${key}`, { nope: 1 })).status, 400);
   assert.equal((await v1(ownerKey, 'DELETE', `/tasks/${key}`)).status, 200);
   assert.equal((await v1(ownerKey, 'GET', `/tasks/${key}`)).status, 404);
-  const store = await v1(ownerKey, 'POST', '/projects', { name: 'Web Store', milestones: [{ name: 'Beta', date: '2027-01-05' }] });
-  assert.deepEqual([store.body.key, store.body.milestones[0].name], ['WS2', 'Beta']);
+  const store = await v1(ownerKey, 'POST', '/projects', { name: 'Web Store', phases: [{ name: 'Beta', end: '2027-01-05' }] });
+  assert.deepEqual([store.body.key, store.body.phases[0].name], ['WS2', 'Beta']);
   await owner.sync(op('tasks', 'set', 't1', { desc: '<h4>Plan</h4><ul><li><b>Bold</b> <a href="https://e.com" target="_blank">x</a></li></ul>' }));
   assert.equal((await v1(ownerKey, 'GET', '/tasks/WS-1')).body.description, '#### Plan\n- **Bold** [x](https://e.com)');
   assert.equal((await req('POST', '/api/keys', { name: 'x' }, { Authorization: `Bearer ${ownerKey}` })).status, 404, 'keys cannot mint keys');

@@ -128,6 +128,15 @@ const MIGRATIONS = [
   );
   CREATE INDEX pages_project ON pages(project);
   `,
+  // Milestones became phases: a stretch of time with a start and an end. People's saved views name the field too.
+  `
+  ALTER TABLE projects RENAME COLUMN milestones TO phases;
+  ALTER TABLE tasks RENAME COLUMN milestone TO phase;
+  UPDATE projects SET phases = (SELECT json_group_array(json_object(
+    'id', value ->> '$.id', 'name', value ->> '$.name', 'start', value ->> '$.start', 'end', value ->> '$.date')) FROM json_each(projects.phases));
+  UPDATE members SET settings = replace(settings, '"milestone"', '"phase"');
+  UPDATE savedViews SET filters = replace(filters, '"milestone"', '"phase"');
+  `,
 ];
 const BACKUPS = 7;
 const KEEP = (BACKUPS + 1) * 864e5;
@@ -135,7 +144,7 @@ const KEEP = (BACKUPS + 1) * 864e5;
 const JSON_COLS = new Set([
   'members',
   'perms',
-  'milestones',
+  'phases',
   'labels',
   'subtasks',
   'deps',

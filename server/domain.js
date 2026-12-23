@@ -91,7 +91,7 @@ const FIELDS = {
     perms: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, p]) => id(k) && PERMS.includes(p)),
     access: oneOf(['workspace', 'private']),
     desc: str(5000),
-    milestones: list(shape({ id, name: str(200, 1), date, start: nil(date) }, ['id', 'name', 'date'])),
+    phases: list(shape({ id, name: str(200, 1), start: nil(date), end: date }, ['id', 'name', 'end'])),
     archived: bool,
     archivedAt: nil(num),
     columns: list(shape({ id, name: str(40, 1), status: oneOf(STATUSES.map(s => s.id)) }, ['id', 'name', 'status']), 30),
@@ -117,7 +117,7 @@ const FIELDS = {
     subtasks: list(shape({ id, title: str(500, 1), done: bool, assignee: nil(id), due: nil(date), note: str(10000) }, ['id', 'title', 'done'])),
     deps: list(id),
     rels: list(shape({ type: oneOf(Object.keys(RELS)), task: id }, ['type', 'task'])),
-    milestone: nil(id),
+    phase: nil(id),
     desc: str(200000),
     estimate: nil(str(20)),
     recur: nil(oneOf(RECURS)),
@@ -164,6 +164,9 @@ const IGNORED = new Set([
   'items',
   'used',
   'key',
+  // An app that was open during the update to phases still sends these.
+  'milestone',
+  'milestones',
 ]);
 /* Megabytes; 0 is no limit, except for one file, where it is the most the server takes. */
 const MB = 1024 * 1024;
@@ -185,7 +188,7 @@ export const DEFAULTS = {
     perms: {},
     access: 'workspace',
     desc: '',
-    milestones: [],
+    phases: [],
     columns: [],
     fields: [],
     archived: false,
@@ -202,7 +205,7 @@ export const DEFAULTS = {
     subtasks: [],
     deps: [],
     rels: [],
-    milestone: null,
+    phase: null,
     desc: '',
     estimate: null,
     recur: null,
@@ -503,9 +506,9 @@ export function createDomain(db, onNotifs = () => {}) {
       if (r.type === 'part' && other.rels.some(same({ type: 'part', task: t }))) throw new HttpError(400, `${other.key} is already part of this task`);
     }
   }
-  /* A milestone of another project, or one deleted a moment ago, is dropped quietly: the sender may not know yet. */
-  const useMilestone = (p, set) => {
-    if (set.milestone && !p.milestones.some(m => m.id === set.milestone)) set.milestone = null;
+  /* A phase of another project, or one deleted a moment ago, is dropped quietly: the sender may not know yet. */
+  const usePhase = (p, set) => {
+    if (set.phase && !p.phases.some(m => m.id === set.phase)) set.phase = null;
   };
 
   function setTask(cx, old, set) {
@@ -513,8 +516,8 @@ export function createDomain(db, onNotifs = () => {}) {
     const p = db.row('projects', set.project || old.project);
     if (p && (set.status || set.project)) set.status = colOf(p, { ...old, ...set }).status;
     if (p) setCustom(p, old.custom, set);
-    if (p && p.id !== old.project) set.milestone ??= null;
-    if (p && set.milestone !== old.milestone) useMilestone(p, set);
+    if (p && p.id !== old.project) set.phase ??= null;
+    if (p && set.phase !== old.phase) usePhase(p, set);
     useRels(cx, old.id, old.rels, set);
     const ch = changes(old, set);
     if (ch.project) {
@@ -565,8 +568,7 @@ export function createDomain(db, onNotifs = () => {}) {
     if ('auto' in ch) cx.log(ch.auto ? 'turned on automatic scheduling for' : 'turned off automatic scheduling for', t);
     if (ch.deps) cx.log('updated dependencies of', t);
     if (ch.rels) cx.log('updated relations of', t);
-    if ('milestone' in ch && !ch.project)
-      cx.log('changed milestone of', t, null, ch.milestone ? `to ${p.milestones.find(m => m.id === ch.milestone).name}` : '(cleared)');
+    if ('phase' in ch && !ch.project) cx.log('changed phase of', t, null, ch.phase ? `to ${p.phases.find(m => m.id === ch.phase).name}` : '(cleared)');
     if (ch.custom) {
       const names = p.fields.filter(f => JSON.stringify(old.custom[f.id]) !== JSON.stringify(t.custom[f.id])).map(f => f.name);
       if (names.length) cx.log('updated fields of', t, null, `(${names.join(', ')})`);
@@ -691,17 +693,17 @@ export function createDomain(db, onNotifs = () => {}) {
         return;
       }
       const old = live('projects', o.id);
-      // An app that was open during an update still sends milestones without an id.
-      if (Array.isArray(o.set?.milestones)) {
+      // The API can send phases without an id. They are matched by name.
+      if (Array.isArray(o.set?.phases)) {
         const ids = new Set();
         const withId = m => {
           if (!m || typeof m !== 'object') return m;
-          const i = m.id ?? old?.milestones.find(x => x.name === m.name && !ids.has(x.id))?.id;
+          const i = m.id ?? old?.phases.find(x => x.name === m.name && !ids.has(x.id))?.id;
           const out = { ...m, id: i && !ids.has(i) ? i : newId('ms') };
           ids.add(out.id);
           return out;
         };
-        o = { ...o, set: { ...o.set, milestones: o.set.milestones.map(withId) } };
+        o = { ...o, set: { ...o.set, phases: o.set.phases.map(withId) } };
       }
       if (old && Object.keys(o.set || {}).every(k => k === 'fav')) {
         need(u, o.id, VIEW);
@@ -726,7 +728,7 @@ export function createDomain(db, onNotifs = () => {}) {
       const problem =
         (r.set?.columns && columnsError(r.set.columns)) ||
         (r.set?.fields && fieldsError(r.set.fields)) ||
-        (r.set?.milestones?.some(m => m.start && m.start > m.date) && 'A milestone starts after its date');
+        (r.set?.phases?.some(m => m.start && m.start > m.end) && 'A phase starts after it ends');
       if (problem) throw new HttpError(400, problem);
       if (r.kind === 'added') {
         checkPeople(...r.row.members);
@@ -786,7 +788,7 @@ export function createDomain(db, onNotifs = () => {}) {
           const p = live('projects', set.project || prev.project);
           if (p) {
             setCustom(p, prev?.custom || {}, set);
-            useMilestone(p, set);
+            usePhase(p, set);
           }
           useRels(cx, o.id, prev?.rels || [], set);
           if (!prev) {

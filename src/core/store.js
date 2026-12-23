@@ -1,5 +1,5 @@
 /* ---------- store ---------- */
-import { TODAY, diffD, iso, parse } from './utils.js';
+import { TODAY, diffD, fmtDate, iso, parse } from './utils.js';
 import { PCOLORS, colOf, fieldValue } from './constants.js';
 
 export { save } from './sync.js';
@@ -49,7 +49,7 @@ export const S = {
     calDate: iso(TODAY),
     calMode: 'month',
     tlZoom: 'week',
-    tlGroup: 'status',
+    tlGroup: null, // until one is picked, see tlGroupOf()
     fileView: 'grid',
     projView: 'grid',
     homeTab: 'upcoming',
@@ -78,9 +78,17 @@ export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
 export const colOfTask = t => colOf(proj(t.project), t);
 /* What choosing a column sets on a task. In a project without its own columns, the status says it all. */
 export const colPatch = (p, c) => (p?.columns.length ? { status: c.status, col: c.id } : { status: c.status });
-/* Milestones by date, and the one a task is in. */
-export const milestonesOf = p => [...(p?.milestones || [])].sort((a, b) => a.date.localeCompare(b.date));
-export const msOf = t => proj(t.project)?.milestones.find(m => m.id === t.milestone);
+/* Phases in order, and the one a task is in. Those that were milestones may have no start. */
+export const phaseStart = f => f.start || f.end;
+export const byPhase = (a, b) => phaseStart(a).localeCompare(phaseStart(b)) || a.end.localeCompare(b.end);
+export const phasesOf = p => [...(p?.phases || [])].sort(byPhase);
+export const phaseDates = f => (f.start ? fmtDate(f.start) + ' – ' : '') + fmtDate(f.end);
+export function phaseProgress(p, f) {
+  const ts = tasksOf(p.id).filter(t => t.phase === f.id);
+  const done = ts.filter(t => t.status === 'done').length;
+  return { done, total: ts.length, pct: ts.length ? Math.round((done / ts.length) * 100) : 0 };
+}
+export const phaseOf = t => proj(t.project)?.phases.find(m => m.id === t.phase);
 export const fieldVal = (t, f) => fieldValue(f, t.custom[f.id] ?? null) ?? null;
 export function projectFromKey(key) {
   if (!key) return null;

@@ -20,27 +20,32 @@ const { barStart, dragDates, linkProblem, monthLabel, timelineHtml } = await vit
 const { S } = await vite.ssrLoadModule('/src/core/store.js');
 const { dOff } = await vite.ssrLoadModule('/src/core/utils.js');
 
-const task = (id, project, milestone, more) => ({ id, title: id, project, milestone, status: 'todo', assignee: null, start: dOff(0), due: dOff(2), deps: [], rels: [], subtasks: [], custom: {}, ...more }); // prettier-ignore
-const project = (id, milestones) => ({ id, name: id.toUpperCase(), color: 'indigo', columns: [], fields: [], milestones });
-/* Two projects whose milestones share an id, as migrated ones do. */
-const web = project('web', [{ id: 'ms0', name: 'Launch', date: dOff(20) }, { id: 'ms1', name: 'Beta', date: dOff(5) }]); // prettier-ignore
-const app = project('app', [{ id: 'ms0', name: 'Store', date: dOff(9) }]);
+const task = (id, project, phase, more) => ({ id, title: id, project, phase, status: 'todo', assignee: null, start: dOff(0), due: dOff(2), deps: [], rels: [], subtasks: [], custom: {}, ...more }); // prettier-ignore
+const project = (id, phases) => ({ id, name: id.toUpperCase(), color: 'indigo', columns: [], fields: [], phases });
+/* Two projects whose phases share an id, as migrated ones do. */
+const web = project('web', [{ id: 'ms0', name: 'Launch', end: dOff(20) }, { id: 'ms1', name: 'Beta', start: dOff(-2), end: dOff(5) }]); // prettier-ignore
+const app = project('app', [{ id: 'ms0', name: 'Store', end: dOff(9) }]);
 const tasks = [task('launch', 'web', 'ms0', { deps: ['beta'] }), task('loose', 'web', null), task('beta', 'web', 'ms1'), task('store', 'app', 'ms0')];
 S.data = { projects: [web, app], projOrder: ['web', 'app'], tasks, members: [], former: [], labels: [], baselines: [] };
 const groups = html => [...html.matchAll(/<div class="tl-row g">.*?<span class="trunc">(.*?)<\/span>/g)].map(m => m[1]);
 
-test('the timeline groups by milestone, by date, with the rest last', () => {
-  S.ui.tlGroup = 'milestone';
+test('a project with phases starts out nested under them, by date, with the rest last', () => {
   const html = timelineHtml(tasks.slice(0, 3), 'p:web', web);
-  assert.deepEqual(groups(html), ['Beta', 'Launch', 'No milestone']);
-  // Rows: milestone lane, Beta, beta, Launch, launch, ... of 36px each; the line joins the middles of the two bars.
+  assert.deepEqual(groups(html), ['Beta', 'Launch', 'No phase']);
+  // Rows: Beta, beta, Launch, launch, ... of 36px each; the line joins the middles of the two bars.
   const [x1, y1, x2, y2] = html.match(/data-from="beta" data-to="launch"[^>]* data-at="([^"]+)"/)[1].split(' ').map(Number); // prettier-ignore
-  assert.deepEqual([y1, y2, x1 - x2], [2.5 * 36, 4.5 * 36, 3 * 32]);
-  assert.match(html, new RegExp(`top:${4 * 36 + 7}px;width:96px" data-bar="launch"`));
+  assert.deepEqual([y1, y2, x1 - x2], [1.5 * 36, 3.5 * 36, 3 * 32]);
+  assert.match(html, new RegExp(`top:${3 * 36 + 7}px;width:96px" data-bar="launch"`));
 });
-test('across projects, milestones with the same id stay apart', () => {
-  S.ui.tlGroup = 'milestone';
-  assert.deepEqual(groups(timelineHtml(tasks, 'tl', null)), ['Beta · WEB', 'Store · APP', 'Launch · WEB', 'No milestone']);
+test('a phase is a bar from its start to its end, also without tasks', () => {
+  const html = timelineHtml([], 'p:web', web);
+  assert.deepEqual(groups(html), ['Beta', 'Launch']);
+  assert.match(html, new RegExp(`class="tl-phase"[^>]*width:${8 * 32}px" title="Beta`));
+  assert.match(html, new RegExp(`class="tl-phase"[^>]*width:32px" title="Launch`), 'one day when it has no start');
+});
+test('across projects, phases with the same id stay apart', () => {
+  S.ui.tlGroup = 'phase';
+  assert.deepEqual(groups(timelineHtml(tasks, 'tl', null)), ['Beta · WEB', 'Store · APP', 'Launch · WEB', 'No phase']);
 });
 test('month labels shrink with the room they have', () => {
   const d = new Date(2026, 10, 1);

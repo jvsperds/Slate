@@ -99,7 +99,7 @@ export function listHtml(groups, key, opt = {}) {
           groups.length > 1 || g.key !== 'all'
             ? `<div class="grp" data-grp-drop="${g.key}" data-key="${key}">
           <button class="ibtn ibtn-xs" data-a="toggleGroup" data-gk="${gk}" aria-expanded="${!coll}" aria-label="Toggle group">${ic(coll ? 'chevron-right' : 'chevron-down', 13)}</button>
-          ${g.html || ''}<span>${esc(g.name)}</span><span class="cnt">${g.tasks.length}</span>
+          ${g.html || ''}<span>${esc(g.name)}</span><span class="cnt">${g.tasks.length}</span>${g.note ? `<span class="note num">${g.note}</span>` : ''}
           ${opt.noAdd ? '' : `<button class="ibtn ibtn-xs" data-a="startComposer" data-ctx="${key}" data-group="${g.key}" data-gb="${esc(JSON.stringify(g.set || {}))}" aria-label="Add task to ${esc(g.name)}">${ic('plus', 13)}</button>`}
         </div>`
             : ''
