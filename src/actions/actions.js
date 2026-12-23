@@ -143,7 +143,7 @@ A.go = el => {
   if (el.dataset.tab) p.tab = el.dataset.tab;
   else if (r === 'project') p.tab = S.prefs.defaultTab || 'board';
   if (el.dataset.sec) p.sec = el.dataset.sec;
-  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = null;
+  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = S.ui.calUrl = null;
   S.ui.palette = null;
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
@@ -390,6 +390,15 @@ A.toggleDone = el => {
   updateTask(t.id, { status: wasDone ? (t.prevStatus && t.prevStatus !== 'done' ? t.prevStatus : 'todo') : 'done' });
   if (!wasDone) toast(`Completed “${t.title}”`, { action: 'Undo', onAction: () => updateTask(t.id, { status: t.prevStatus || 'todo' }) });
 };
+A.toggleFollow = el => {
+  const t = task(el.dataset.id);
+  mutate(() => {
+    t.follow = !t.follow;
+  });
+  S.ui.pop = null;
+  toast(t.follow ? "Following. You'll hear about comments and status changes" : 'No longer following', { ms: 2200 });
+  render();
+};
 A.toggleFavTask = el => {
   const t = task(el.dataset.id);
   mutate(() => {
@@ -434,6 +443,7 @@ A.dupTask = el => {
       attachments: [],
       created: Date.now(),
       fav: false,
+      follow: false,
     });
   });
   toast('Task duplicated', { action: 'Open', onAction: () => A.openTask({ dataset: { id: n.id } }) });
@@ -1948,6 +1958,32 @@ A.revokeKey = el => {
       }),
   });
 };
+/* webhook and calendar feed */
+A.saveHook = () =>
+  busy('hook-save', async () => {
+    await api('POST', '/api/webhook', { url: $('#hook-url').value.trim() });
+    await reloadAccount();
+    toast('Webhook saved. A test message was sent');
+  });
+A.delHook = () =>
+  busy('', async () => {
+    await api('DELETE', '/api/webhook');
+    await reloadAccount();
+    toast('Webhook removed');
+  });
+A.newCalendar = () =>
+  busy('cal-new', async () => {
+    S.ui.calUrl = location.origin + (await api('POST', '/api/calendar', {})).path;
+    await reloadAccount();
+  });
+A.delCalendar = () =>
+  busy('', async () => {
+    await api('DELETE', '/api/calendar');
+    S.ui.calUrl = null;
+    await reloadAccount();
+    toast('Calendar feed turned off');
+  });
+
 /* import from Kaneo */
 async function runImport(apply) {
   const k = S.ui.kaneo;
@@ -2076,6 +2112,12 @@ export function openHash() {
 }
 export async function enterApp(msg) {
   await load();
+  // Reminders go out in the person's own morning.
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (tz && me().tz !== tz) {
+    me().tz = tz;
+    save();
+  }
   S.ui.auth = null;
   S.ui.errors = {};
   S.ui.history = [];

@@ -21,6 +21,7 @@ export function ctxMenu(p) {
       I('ctxMove', 'folder-input', 'Move to project…') +
       sep +
       I('toggleFavTask', 'star', t.fav ? 'Remove from favorites' : 'Add to favorites') +
+      I('toggleFollow', t.follow ? 'bell-off' : 'bell', t.follow ? 'Stop following' : 'Follow') +
       I('copyLink', 'link', 'Copy link') +
       I('dupTask', 'copy', 'Duplicate') +
       I('archiveTask', 'archive', 'Archive') +

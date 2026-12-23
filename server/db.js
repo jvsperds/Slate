@@ -78,6 +78,13 @@ const MIGRATIONS = [
   );
   CREATE INDEX times_task ON times(task);
   `,
+  // Following, reminders, webhooks and calendar feeds.
+  `
+  CREATE TABLE follows (user TEXT NOT NULL REFERENCES members(id), item TEXT NOT NULL, PRIMARY KEY (user, item));
+  ALTER TABLE tasks ADD COLUMN reminded TEXT;
+  ALTER TABLE members ADD COLUMN webhook TEXT;
+  ALTER TABLE members ADD COLUMN calendar TEXT;
+  `,
 ];
 const BACKUPS = 7;
 
