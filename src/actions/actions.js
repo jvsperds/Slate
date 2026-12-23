@@ -143,7 +143,7 @@ A.go = el => {
   if (el.dataset.tab) p.tab = el.dataset.tab;
   else if (r === 'project') p.tab = S.prefs.defaultTab || 'board';
   if (el.dataset.sec) p.sec = el.dataset.sec;
-  if (r === 'settings') S.ui.account = S.ui.newKey = null;
+  if (r === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = null;
   S.ui.palette = null;
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
@@ -1863,7 +1863,7 @@ A.createKey = () => {
   const name = $('#key-name').value.trim();
   if (!name) return $('#key-name').focus();
   busy('key-create', async () => {
-    S.ui.newKey = (await api('POST', '/api/keys', { name })).key;
+    S.ui.newKey = (await api('POST', '/api/keys', { name, readonly: !!$('#key-access').value, days: +$('#key-days').value || null })).key;
     $('#key-name').value = '';
     await reloadAccount();
   });
@@ -1885,6 +1885,50 @@ A.revokeKey = el => {
       }),
   });
 };
+/* two-factor sign-in */
+A.totpStart = () =>
+  busy('tf-start', async () => {
+    const [{ default: qrcode }, s] = await Promise.all([import('qrcode-generator'), api('POST', '/api/totp/new', {})]);
+    const q = qrcode(0, 'M');
+    q.addData(s.uri);
+    q.make();
+    S.ui.totp = { ...s, qr: q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }) };
+    render();
+    $('#tf-pw')?.focus();
+  });
+A.totpOn = () =>
+  busy('tf-on', async () => {
+    const { codes } = await api('POST', '/api/totp', { secret: S.ui.totp.secret, password: $('#tf-pw').value, code: $('#tf-code').value });
+    S.ui.totp = { codes };
+    await reloadAccount();
+  });
+A.totpOff = () =>
+  busy('tf-off', async () => {
+    await api('POST', '/api/totp/off', { password: $('#tf-pw').value, code: $('#tf-code').value });
+    await reloadAccount();
+    toast('Two-factor sign-in is off');
+  });
+A.totpDone = () => {
+  S.ui.totp = null;
+  render();
+};
+A.resetTotp = el => {
+  const m = mem(el.dataset.id);
+  S.ui.pop = null;
+  confirmDlg({
+    title: `Turn off two-factor sign-in for ${m.name}?`,
+    body: 'Do this only if they lost their phone and their recovery codes, and you are sure it is them asking. Their password alone will then sign them in.',
+    ok: 'Turn it off',
+    danger: true,
+    icon: 'shield',
+    run: () =>
+      busy('', async () => {
+        await api('DELETE', `/api/members/${m.id}/totp`);
+        await poll();
+        toast(`Two-factor sign-in is off for ${m.name}`);
+      }),
+  });
+};
 A.revokeAll = () =>
   confirmDlg({
     title: 'Sign out of all other sessions?',
@@ -1903,6 +1947,7 @@ A.revokeAll = () =>
 /* auth */
 A.auth = el => {
   S.ui.auth = el.dataset.v;
+  S.ui.cred = null;
   S.ui.errors = {};
   S.ui.pwNew = '';
   render();
@@ -1964,16 +2009,39 @@ A.doLogin = () => {
     if (!e.email) $('#l-pw').value = pw;
     return;
   }
+  const cred = { email: em, password: pw, remember: $('#l-rem').checked };
   busy('login-btn', async () => {
+    let r;
     try {
-      await api('POST', '/api/auth/login', { email: em, password: pw, remember: $('#l-rem').checked });
+      r = await api('POST', '/api/auth/login', cred);
     } catch (err) {
       e.login = err.message;
       render();
       $('#l-pw').focus();
       return;
     }
-    await enterApp(`Signed in as ${em}`);
+    if (!r.totp) return enterApp(`Signed in as ${em}`);
+    S.ui.cred = cred; // kept until the code is accepted or they go back
+    S.ui.auth = 'code';
+    render();
+    $('#l-code').focus();
+  });
+};
+A.doCode = () => {
+  const code = $('#l-code').value.trim();
+  if (!code) return $('#l-code').focus();
+  busy('code-btn', async () => {
+    try {
+      await api('POST', '/api/auth/login', { ...S.ui.cred, code });
+    } catch (err) {
+      S.ui.errors = { login: err.message };
+      render();
+      $('#l-code').focus();
+      return;
+    }
+    const { email } = S.ui.cred;
+    S.ui.cred = null;
+    await enterApp(`Signed in as ${email}`);
   });
 };
 /* First run: the setup link from the server log creates the owner. */
@@ -2007,8 +2075,15 @@ A.doJoin = () => {
   if (password !== $('#r-pw2').value) e.pw2 = "Passwords don't match";
   if (Object.keys(e).length) return render();
   busy('join-btn', async () => {
-    await api('POST', '/api/auth/join', { token: S.ui.link, name, password });
+    const r = await api('POST', '/api/auth/join', { token: S.ui.link, name, password });
     S.ui.pwNew = '';
+    if (r.totp) {
+      S.ui.af = { email: S.ui.linkInfo.email, name: '' };
+      S.ui.auth = 'login';
+      render();
+      toast('Password saved. Sign in with it and a code from your app.');
+      return;
+    }
     await enterApp(`Welcome to ${S.ui.linkInfo.workspace}`);
   });
 };

@@ -66,6 +66,7 @@ export function ctxMenu(p) {
       (canRm
         ? I('ctxRole', 'shield', 'Change role…') +
           I('newLink', 'link', m.status === 'invited' ? 'New invite link…' : 'Password reset link…') +
+          (m.totp ? I('resetTotp', 'shield', 'Turn off two-factor…') : '') +
           sep +
           I('removeMember', 'user-minus', 'Remove from workspace', 'danger')
         : '')

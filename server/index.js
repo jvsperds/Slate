@@ -16,6 +16,15 @@ if (process.argv[2] === 'reset-link') {
   process.exit(m ? 0 : 1);
 }
 
+if (process.argv[2] === 'reset-2fa') {
+  // For someone who lost both their phone and their recovery codes: node server/index.js reset-2fa you@example.com
+  const m = app.db.get("SELECT id FROM members WHERE email = ? AND status = 'active'", process.argv[3] || '');
+  if (m) app.auth.disableTotp(m.id);
+  console.log(m ? 'Two-factor sign-in is off for that account.' : 'No active member has that email.');
+  app.close();
+  process.exit(m ? 0 : 1);
+}
+
 const server = http.createServer(app.handler);
 server.listen(PORT, HOST, () => {
   console.log(`Slate is running at ${base}`);

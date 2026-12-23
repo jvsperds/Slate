@@ -425,10 +425,11 @@ export function createApi(domain, urlOf) {
   ].map(o => ({ required: [], ...o, method: o.http.split(' ')[0], path: o.http.split(' ')[1].split('/').slice(1) }));
 
   /* Arguments are checked against each operation's own schema; the domain checks the values in depth. */
-  function call(op, user, args) {
+  function call(op, { user, readonly }, args) {
     const fail = m => {
       throw new HttpError(400, m);
     };
+    if (readonly && !op.read) throw new HttpError(403, 'This API key can only read');
     if (!args || typeof args !== 'object' || Array.isArray(args)) fail('Expected an object');
     for (const k of op.required) if (args[k] === undefined || args[k] === null || args[k] === '') fail(`${k} is required`);
     for (const [k, v] of Object.entries(args)) {
@@ -441,7 +442,7 @@ export function createApi(domain, urlOf) {
     return op.run(user, args);
   }
 
-  function rest(user, method, segments, query, body) {
+  function rest(who, method, segments, query, body) {
     for (const op of OPS) {
       if (op.method !== method || op.path.length !== segments.length) continue;
       if (!op.path.every((p, i) => p[0] === ':' || p === segments[i])) continue;
@@ -451,7 +452,7 @@ export function createApi(domain, urlOf) {
         args[k] = t === 'boolean' && /^(true|false)$/.test(v) ? v === 'true' : t === 'integer' && /^-?\d+$/.test(v) ? +v : v;
       }
       op.path.forEach((p, i) => p[0] === ':' && (args[p.slice(1)] = segments[i]));
-      return { status: method === 'POST' ? 201 : 200, body: call(op, user, args) };
+      return { status: method === 'POST' ? 201 : 200, body: call(op, who, args) };
     }
     throw new HttpError(404, 'No such endpoint');
   }
@@ -464,7 +465,7 @@ export function createApi(domain, urlOf) {
   }));
   const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
   /* MCP over Streamable HTTP, stateless: each POST gets one JSON reply, so there is no session or event stream to keep. */
-  function mcp(user, msg) {
+  function mcp(who, msg) {
     if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string')
       return { jsonrpc: '2.0', id: msg?.id ?? null, error: { code: -32600, message: 'Invalid request' } };
     if (msg.id === undefined) return null; // notification
@@ -483,12 +484,12 @@ export function createApi(domain, urlOf) {
       case 'ping':
         return reply({});
       case 'tools/list':
-        return reply({ tools: TOOLS });
+        return reply({ tools: who.readonly ? TOOLS.filter(t => t.annotations.readOnlyHint) : TOOLS });
       case 'tools/call': {
         const op = OPS.find(o => o.name === msg.params?.name);
         if (!op) return error(-32602, `Unknown tool: ${msg.params?.name}`);
         try {
-          return reply({ content: [{ type: 'text', text: JSON.stringify(call(op, user, msg.params.arguments ?? {}), null, 1) }] });
+          return reply({ content: [{ type: 'text', text: JSON.stringify(call(op, who, msg.params.arguments ?? {}), null, 1) }] });
         } catch (e) {
           if (!(e instanceof HttpError)) throw e;
           return reply({ content: [{ type: 'text', text: e.message }], isError: true });

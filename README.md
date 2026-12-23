@@ -78,7 +78,11 @@ docker compose start
 
 ### Back up and restore
 
-Everything is in `DATA_DIR/slate.db`. This makes a consistent copy while the server runs:
+Everything is in `DATA_DIR/slate.db`. The server copies it to `DATA_DIR/backups/slate-YYYY-MM-DD.db` when it starts and
+then once a day (UTC), and keeps the newest seven. Each copy is as large as the database, uploads included. They are on
+the same disk, so copy them to another machine as well.
+
+This makes an extra copy at any time while the server runs:
 
 ```bash
 node -e "new (require('node:sqlite').DatabaseSync)('data/slate.db').exec(\"VACUUM INTO 'backup.db'\")"
@@ -92,7 +96,13 @@ To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put t
   (Members → Invite member). The server sends no email, so you pass the link on.
 - Forgotten password: an admin creates a reset link from the member's menu. If the owner is locked
   out, run `node server/index.js reset-link you@example.com` on the server.
-- Passwords are hashed with scrypt. Session tokens, API keys and links are stored only as hashes.
+- Each person can turn on two-factor sign-in (Settings → Two-factor sign-in) with any authenticator app, and gets eight
+  recovery codes. A password reset link does not skip the code. If someone loses both phone and recovery codes, an admin turns
+  it off from the member's menu; for the owner, run `node server/index.js reset-2fa you@example.com` on the server.
+- Admins see the latest sign-in attempts in Settings → Sign-in log. Behind a reverse proxy, set `TRUST_PROXY=1`, or every
+  entry shows the proxy's address. Attempts refused by the rate limit are not listed. Entries are deleted after 90 days.
+- Passwords are hashed with scrypt. Session tokens, API keys, links and recovery codes are stored only as hashes. The
+  two-factor setup key has to be stored as it is, so keep the database and its backups private.
 
 ### Import from Kaneo
 
@@ -126,7 +136,8 @@ here, so edits made in Slate stay. Task numbers, dates, priorities, labels and c
 ## REST API
 
 Create a key in Settings → API keys & MCP and send it as `Authorization: Bearer slate_…`. A key can do
-what its owner can do with projects and tasks; it cannot manage accounts or keys. Tasks and projects
+what its owner can do with projects and tasks; it cannot manage accounts or keys. When you create a key you can make it read
+only and give it an expiry date. Keys never ask for a two-factor code. Tasks and projects
 are addressed by id or key (`WEB-12`, `WEB`). Errors are `{ "error": "…" }`.
 
 | Method and path              | MCP tool         | What it does                                                               |

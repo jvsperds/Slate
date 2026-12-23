@@ -1,68 +1,31 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { createApp } from './app.js';
 import { openDb } from './db.js';
+import { PW, cookieFrom, harness, op } from './harness.js';
 import { nextDue } from '../src/core/constants.js';
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slate-'));
-const PW = 'correct-horse-1';
-let app, server, base, owner, bea, gus, ownerKey, beaKey;
-
-async function start() {
-  app = createApp({ dataDir, dist: 'dist' });
-  server = http.createServer(app.handler);
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  base = `http://127.0.0.1:${server.address().port}`;
-}
-async function stop() {
-  server.closeAllConnections();
-  await new Promise(r => server.close(r));
-  app.close();
-}
-async function req(method, url, body, headers = {}) {
-  const raw = Buffer.isBuffer(body);
-  const res = await fetch(base + url, {
-    method,
-    body: raw ? body : body && JSON.stringify(body),
-    headers: { ...(body && !raw && { 'Content-Type': 'application/json' }), ...headers },
-  });
-  const text = await res.text();
-  return { status: res.status, headers: res.headers, text, body: res.headers.get('content-type')?.includes('json') && text ? JSON.parse(text) : text };
-}
-const client = cookie => ({
-  cookie,
-  call: (method, url, body, h) => req(method, url, body, { Cookie: cookie, ...h }),
-  sync: (...ops) => req('POST', '/api/sync', { ops }, { Cookie: cookie }),
-  state: async () => (await req('GET', '/api/state', null, { Cookie: cookie })).body,
-});
-const cookieFrom = r => r.headers.get('set-cookie').split(';')[0];
-const v1 = (key, method, url, body) => req(method, '/api/v1' + url, body, { Authorization: `Bearer ${key}` });
-const op = (c, t, id, set) => ({ c, t, id, set });
-async function join(role, email, name) {
-  const { body } = await owner.call('POST', '/api/invites', { emails: [email], role });
-  const token = body.links[0].path.split('/').pop();
-  const r = await req('POST', '/api/auth/join', { token, name, password: PW });
-  assert.equal(r.status, 200);
-  assert.equal((await req('POST', '/api/auth/join', { token, name, password: PW })).status, 400, 'links work once');
-  return client(cookieFrom(r));
-}
+const h = harness();
+const { req, v1, client, join } = h;
+let owner, bea, gus, ownerKey, beaKey;
 
 before(async () => {
-  await start();
-  const code = app.setupPath.split('/').pop();
+  await h.start();
+  const code = h.app.setupPath.split('/').pop();
   const body = { name: 'Olive Owner', email: 'olive@example.com', password: PW };
   assert.equal((await req('POST', '/api/auth/setup', { ...body, code: 'guess' })).status, 403);
   assert.equal((await req('POST', '/api/auth/setup', { ...body, code, password: 'short' })).status, 400);
   const r = await req('POST', '/api/auth/setup', { ...body, code });
   assert.equal(r.status, 200);
   assert.match(r.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
-  owner = client(cookieFrom(r));
+  h.owner = owner = client(cookieFrom(r));
   assert.equal((await req('POST', '/api/auth/setup', { ...body, code })).status, 409);
-  bea = await join('Member', 'bea@example.com', 'Bea Member');
+  const invited = (await owner.call('POST', '/api/invites', { emails: ['bea@example.com'], role: 'Member' })).body.links[0].path.split('/').pop();
+  const useLink = () => req('POST', '/api/auth/join', { token: invited, name: 'Bea Member', password: PW });
+  bea = client(cookieFrom(await useLink()));
+  assert.equal((await useLink()).status, 400, 'links work once');
   gus = await join('Guest', 'gus@example.com', 'Gus Guest');
   ownerKey = (await owner.call('POST', '/api/keys', { name: 'agent' })).body.key;
   beaKey = (await bea.call('POST', '/api/keys', { name: 'agent' })).body.key;
@@ -73,10 +36,7 @@ before(async () => {
   assert.equal(add.status, 200, add.text);
   assert.equal(add.body.rows.find(r => r.id === 't1').row.key, 'WS-1');
 });
-after(async () => {
-  await stop();
-  fs.rmSync(dataDir, { recursive: true, force: true });
-});
+after(() => h.end());
 
 test('nothing is readable without signing in', async () => {
   for (const u of ['/api/state', '/api/v1/tasks', '/api/account', '/api/files/x']) assert.equal((await req('GET', u)).status, 401, u);
@@ -101,16 +61,16 @@ test('login: wrong password, unknown email and throttling', async () => {
 test('cross-site writes and non-JSON bodies are refused', async () => {
   assert.equal((await owner.call('POST', '/api/sync', { ops: [] }, { Origin: 'https://evil.example' })).status, 403);
   assert.equal((await req('POST', '/api/sync', Buffer.from('{}'), { Cookie: owner.cookie })).status, 415);
-  assert.equal((await owner.call('POST', '/api/sync', { ops: [] }, { Origin: base })).status, 200);
+  assert.equal((await owner.call('POST', '/api/sync', { ops: [] }, { Origin: h.base })).status, 200);
 });
 
 test('data, sessions and keys survive a restart', async () => {
-  await stop();
-  await start();
-  assert.equal(app.setupPath, null);
+  await h.stop();
+  await h.start();
+  assert.equal(h.app.setupPath, null);
   assert.ok((await owner.state()).tasks.some(t => t.id === 't1'));
   assert.equal((await v1(ownerKey, 'GET', '/me')).body.email, 'olive@example.com');
-  const raw = fs.readFileSync(path.join(dataDir, 'slate.db'), 'latin1') + fs.readFileSync(path.join(dataDir, 'slate.db-wal'), 'latin1');
+  const raw = fs.readFileSync(path.join(h.dataDir, 'slate.db'), 'latin1') + fs.readFileSync(path.join(h.dataDir, 'slate.db-wal'), 'latin1');
   for (const s of [PW, ownerKey, owner.cookie.split('=')[1]]) assert.ok(!raw.includes(s), 'secrets are stored only as hashes');
 });
 
@@ -226,8 +186,8 @@ test('labels: old ones keep working, people add their own, admins manage them', 
 
   await owner.sync(op('labels', 'add', 'ly', { name: 'Old' }), op('tasks', 'set', 't1', { labels: ['bug', 'ly'] }));
   await owner.sync(op('labels', 'del', 'ly'));
-  app.db.purge(Date.now() + 1000);
-  assert.equal(app.db.row('tasks', 't1').labels.join(), 'bug', 'purging a label clears it from stored tasks');
+  h.app.db.purge(Date.now() + 1000);
+  assert.equal(h.app.db.row('tasks', 't1').labels.join(), 'bug', 'purging a label clears it from stored tasks');
 
   const made = await v1(beaKey, 'POST', '/labels', { name: 'Front desk' });
   assert.deepEqual([made.status, made.body.color], [201, 'gray']);
