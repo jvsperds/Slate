@@ -267,7 +267,7 @@
   padding: 0;
 }
 /* the label is out of sight but still names the link */
-.collapsed .sitem > span:not(.pico) {
+.collapsed .sitem > span:not(.pico, .av) {
   position: absolute;
   width: 1px;
   height: 1px;

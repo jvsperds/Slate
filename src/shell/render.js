@@ -63,7 +63,11 @@ export const ROUTE_ICONS = {
 export function go(route, params = {}, opt = {}) {
   if (route === 'project' && !params.tab) params.tab = 'board';
   const hash = hashFor(route, params);
-  if (location.hash !== hash) history[opt.replace ? 'replaceState' : 'pushState'](null, '', hash);
+  // The state says that the entry before this one is Slate's too.
+  if (location.hash !== hash) {
+    if (opt.replace) history.replaceState(history.state, '', hash);
+    else history.pushState('slate', '', hash);
+  }
   if (route === 'settings') S.ui.account = S.ui.newKey = S.ui.totp = S.ui.kaneo = S.ui.calUrl = S.ui.ghSecret = null;
   const same = S.ui.route === route && JSON.stringify(S.ui.params) === JSON.stringify(params);
   S.ui.route = route;

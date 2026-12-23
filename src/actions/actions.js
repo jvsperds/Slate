@@ -174,7 +174,7 @@ A.go = el => {
   const tabOnly = r === 'project' && S.ui.route === 'project' && S.ui.params.id === p.id;
   go(r, p, { tab: tabOnly });
 };
-A.back = () => (history.length > 1 ? history.back() : go('home'));
+A.back = () => (history.state ? history.back() : go('home'));
 A.reload = () => render();
 A.openProject = el => go('project', { id: el.dataset.id, tab: S.prefs.defaultTab || 'board' });
 A.set = el => {

@@ -311,6 +311,7 @@
   .attc .x,
   .sgroup-h .ibtn,
   .bcol-h .acts,
+  .cday .add,
   .pcard .more,
   .fcard .more {
     opacity: 1;
@@ -335,10 +336,10 @@
     padding-right: 30px;
   }
 }
-/* a narrower day has no room for it beside the date */
-@media (hover: none) and (min-width: 641px) {
+/* a phone's day has no room for it beside the date; New task has a due date */
+@media (hover: none) and (max-width: 640px) {
   .cday .add {
-    opacity: 1;
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
