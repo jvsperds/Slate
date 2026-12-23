@@ -34,15 +34,15 @@ are preserved; changes here do not imply their endorsement.
    for saved items. Search finds work across projects you can access.
 3. **Open Projects.** Choose a project, then switch its view without leaving the project.
 
-| Project view | Use it for                          |
-| ------------ | ----------------------------------- |
-| Overview     | Project context and progress        |
-| Board        | Move tasks between workflow columns |
-| List         | Scan tasks in compact rows          |
-| Table        | Compare task properties in columns  |
-| Calendar     | Plan work by date                   |
-| Timeline     | See work across a date range        |
-| Files        | Find project attachments            |
+| Project view | Use it for                                                               |
+| ------------ | ------------------------------------------------------------------------ |
+| Overview     | Project context and progress                                             |
+| Board        | Move tasks between workflow columns                                      |
+| List         | Scan tasks in compact rows                                               |
+| Table        | Compare task properties in columns                                       |
+| Calendar     | Plan work by date                                                        |
+| Timeline     | See work across a date range, schedule it and compare it with a baseline |
+| Files        | Keep project files in folders, and read images, PDF and Word files       |
 
 4. **Open a task.** The task panel brings its description, properties, subtasks, attachments,
    comments, and time entries together. Use the follow control to receive updates.
@@ -73,7 +73,7 @@ To run it in a container instead, see [Docker Compose](#docker-compose).
 | ------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
 | `PORT`        | `3000`      | Port to listen on                                                                                        |
 | `HOST`        | `127.0.0.1` | Address to listen on. Use `0.0.0.0` to accept other machines                                             |
-| `DATA_DIR`    | `data`      | Folder that holds the database, uploads included                                                         |
+| `DATA_DIR`    | `data`      | Folder that holds the database, the uploads and the daily backups                                        |
 | `APP_URL`     |             | Public address, such as `https://studio.example.com`. Used in links; `https` also makes cookies `Secure` |
 | `TRUST_PROXY` |             | Set to `1` only behind a reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`               |
 
@@ -177,30 +177,51 @@ Back up while it runs:
 docker compose exec slate node -e "new (require('node:sqlite').DatabaseSync)('/data/slate.db').exec('VACUUM INTO \'/data/backup.db\'')"
 docker compose cp slate:/data/backup.db backup.db
 docker compose exec slate rm /data/backup.db
+docker compose cp slate:/data/files files
 ```
 
-Restore `backup.db`, replacing the current data:
+Restore `backup.db` and `files`, replacing the current data:
 
 ```bash
 docker compose stop
 docker compose cp backup.db slate:/data/slate.db
-docker compose run --rm -u root slate sh -c "rm -f /data/slate.db-wal /data/slate.db-shm && chown node:node /data/slate.db"
+docker compose cp files/. slate:/data/files
+docker compose run --rm -u root slate sh -c "rm -f /data/slate.db-wal /data/slate.db-shm && chown -R node:node /data/slate.db /data/files"
 docker compose start
 ```
 
 ### Back up and restore
 
-Everything is in `DATA_DIR/slate.db`. The server copies it to `DATA_DIR/backups/slate-YYYY-MM-DD.db` when it starts and
-then once a day (UTC), and keeps the newest seven. Each copy is as large as the database, uploads included. They are on
-the same disk, so copy them to another machine as well.
+The database is `DATA_DIR/slate.db`, and uploads are in `DATA_DIR/files`. **A full backup needs both.** Files uploaded
+before the file repository was added stay inside the database.
 
-This makes an extra copy at any time while the server runs:
+The server copies the database to `DATA_DIR/backups/slate-YYYY-MM-DD.db` when it starts and then once a day (UTC), and
+keeps the newest seven. These copies do not contain the uploads. A deleted upload stays in `files` for about nine days, so
+each daily copy still finds the files it names. All of this is on the same disk, so copy it to another machine as well.
+
+This makes an extra copy of the database at any time while the server runs. Copy `files` after it, not before:
 
 ```bash
 node -e "new (require('node:sqlite').DatabaseSync)('data/slate.db').exec(\"VACUUM INTO 'backup.db'\")"
 ```
 
-To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put the copy back as `slate.db`.
+To restore, stop the server, delete `slate.db-wal` and `slate.db-shm`, and put the copy back as `slate.db`. Put the
+copied `files` folder back too if the current one is lost.
+
+### File storage
+
+- Uploads count towards three limits in Settings → Storage: the whole workspace (5 GB at first), each project (no limit at
+  first) and one file (100 MB at first, 2 GB at most). Only admins change them.
+- Copies of a file share its space. Deleted files stop counting at once, but use the disk for about nine more days.
+- A reverse proxy has its own limit for uploads. In nginx, set `client_max_body_size` at least as high as the file limit.
+
+### Scheduling and baselines
+
+- **Scheduling: Automatic** on a task starts it on the first working day (Monday to Friday) after its last blocker ends and
+  keeps its length in working days. It moves again, later or earlier, when a blocker does. Auto-schedule on the timeline
+  turns this on for every open task that has a blocker. Picking a start date or dragging the bar turns it off for that task.
+- **Baselines** save the title, status, assignee and dates of every task in a project. Choose one on the timeline to see the
+  old dates under the bars and a list of what changed. A project can have 20.
 
 ### Accounts
 
@@ -347,6 +368,7 @@ server/
   webhook.js            posts notifications to a member's webhook
   import-kaneo.js       copies projects, tasks, labels and comments from Kaneo
   app.js                HTTP: routes, sessions, limits, security headers, static files
+  schedule.js           dates of tasks that follow their blockers
   domain.js             validation, permissions and every write; what each person may see
   api.js                one operation table for both the REST API and the MCP tools
   auth.js  db.js        password hashing, tokens, rate limits; schema and migrations

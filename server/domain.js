@@ -4,6 +4,7 @@ import {
   EMOJIS,
   FILE_TYPES,
   LABEL_COLORS,
+  MAX_FILE,
   PCOLORS,
   PERMS,
   PRIOS,
@@ -13,10 +14,12 @@ import {
   STATUSES,
   ST,
   TEAMS_SEED,
+  fmtMb,
   fmtMins,
   nextDue,
 } from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
+import { schedule } from './schedule.js';
 
 const VIEW = 0,
   COMMENT = 1,
@@ -46,11 +49,18 @@ const id = re(ID);
 const date = v => re(/^\d{4}-\d\d-\d\d$/)(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 const shape = (fields, required) => v =>
   !!v && typeof v === 'object' && !Array.isArray(v) && required.every(k => k in v) && Object.keys(v).every(k => Object.hasOwn(fields, k) && fields[k](v[k]));
+/* A path such as Contracts/2026; '' is the top level. */
+const folder = v => v === '' || (str(300)(v) && v.split('/').every(s => s && s === s.trim() && s !== '.' && s !== '..'));
+const megabytes = max => v => Number.isInteger(v) && v >= 0 && v <= max;
 const icon = re(/^[a-z0-9-]{1,40}$/);
 const color = re(/^#[0-9A-Fa-f]{6}$/);
 
 const FIELDS = {
-  ws: { name: str(80, 1), c: color },
+  ws: {
+    name: str(80, 1),
+    c: color,
+    limits: shape({ total: megabytes(1e8), project: megabytes(1e8), file: megabytes(MAX_FILE) }, ['total', 'project', 'file']),
+  },
   members: {
     name: str(80, 1),
     title: str(80),
@@ -94,12 +104,14 @@ const FIELDS = {
     estimate: nil(str(20)),
     recur: nil(oneOf(RECURS)),
     order: num,
+    auto: bool,
     archived: bool,
     archivedAt: nil(num),
   },
   comments: { task: id, text: str(10000, 1), re: v => !!v && typeof v === 'object' && Object.values(v).every(list(id)) },
   times: { task: id, date, mins: v => Number.isInteger(v) && v > 0 && v <= 10000, note: str(500) },
-  files: { project: id, task: nil(id), name: str(255, 1), type: oneOf(FILE_TYPES), blob: id },
+  files: { project: id, task: nil(id), name: str(255, 1), type: oneOf(FILE_TYPES), blob: id, folder },
+  baselines: { project: id, name: str(120, 1) },
   savedViews: {
     project: id,
     name: str(120, 1),
@@ -127,8 +139,14 @@ const IGNORED = new Set([
   'edited',
   'prs',
   'size',
+  'bytes',
+  'items',
+  'used',
   'key',
 ]);
+/* Megabytes; 0 is no limit, except for one file, where it is the most the server takes. */
+const MB = 1024 * 1024;
+const LIMITS = { total: 5120, project: 0, file: 100 };
 const SETTINGS = ['prefs', 'views', 'projOrder', 'recentSearches', 'notifPrefs', 'collapsed'];
 
 export const DEFAULTS = {
@@ -162,11 +180,13 @@ export const DEFAULTS = {
     desc: '',
     estimate: null,
     recur: null,
+    auto: false,
     archived: false,
     archivedAt: null,
   },
   comments: { re: {} },
   times: { note: '' },
+  files: { folder: '' },
   savedViews: { filters: [] },
 };
 const REQUIRED = {
@@ -177,10 +197,11 @@ const REQUIRED = {
   comments: ['task', 'text'],
   times: ['task', 'date', 'mins'],
   files: ['project', 'name', 'type', 'blob'],
+  baselines: ['project', 'name'],
   savedViews: ['project', 'name', 'type'],
 };
 /* Parents before children, so one batch can add a project and its tasks. */
-const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'times', 'files', 'savedViews', 'notifs'];
+const ORDER = ['ws', 'user', 'teams', 'labels', 'members', 'projects', 'tasks', 'comments', 'times', 'files', 'baselines', 'savedViews', 'notifs'];
 const PHASE = { add: 0, set: 1, del: 2 };
 
 export function clean(c, set) {
@@ -249,11 +270,24 @@ export function createDomain(db, onNotifs = () => {}) {
       };
       db.run('PRAGMA defer_foreign_keys = ON');
       for (const { o } of sorted) write[o.c](cx, o);
+      reschedule(cx, touched);
       db.run('UPDATE ws SET v = v + 1');
       return { v: version(), touched: [...touched.values()] };
     });
     if (sent.length) onNotifs(sent);
     return reply;
+  }
+  /* Moves the automatic tasks that a changed task leaves in the wrong place. */
+  function reschedule(cx, touched) {
+    const projects = new Set([...touched.values()].map(r => (r.c === 'tasks' ? db.row('tasks', r.id)?.project : r.c === 'projects' && r.id)));
+    for (const { project } of projects.size ? db.all('SELECT DISTINCT project FROM tasks WHERE auto = 1 AND deleted IS NULL') : []) {
+      if (!projects.has(project)) continue;
+      for (const { id, ...dates } of schedule(db.all('SELECT * FROM tasks WHERE project = ? AND deleted IS NULL', project))) {
+        db.update('tasks', id, { ...dates, updated: cx.now });
+        cx.touch('tasks', id);
+        cx.log('rescheduled', { id, project }, null, `to ${dates.start} – ${dates.due}`);
+      }
+    }
   }
   function addNotif(user, type, by, t, text, snippet = '') {
     const n = { id: newId('n'), user, type, by, task: t.id, project: t.project, text, snippet: snippet.slice(0, 200), at: Date.now() };
@@ -386,6 +420,18 @@ export function createDomain(db, onNotifs = () => {}) {
     if (t.start && t.due && t.start > t.due) throw new HttpError(400, 'The start date is after the due date');
     if (t.deps.includes(t.id)) throw new HttpError(400, "A task can't block itself");
   }
+  /* Refuses blockers that already wait for this task, directly or through others. */
+  function checkLoop(taskId, added) {
+    const seen = new Set();
+    const next = [...added];
+    while (next.length) {
+      const i = next.pop();
+      if (i === taskId) throw new HttpError(400, 'These tasks would block each other');
+      if (seen.has(i)) continue;
+      seen.add(i);
+      next.push(...(live('tasks', i)?.deps || []));
+    }
+  }
 
   /* A label deleted a moment ago is dropped quietly: the sender may not know yet. */
   function useLabels(set) {
@@ -403,10 +449,13 @@ export function createDomain(db, onNotifs = () => {}) {
       need(cx.u, ch.project, EDIT);
       ch.key = takeKey(ch.project);
       cx.touch('projects', ch.project);
+      cx.touch('projects', old.project); // what it blocked there may move
     }
     if (!Object.keys(ch).length) return;
     const t = { ...old, ...ch };
     checkTask(t);
+    if (ch.deps) checkLoop(t.id, ch.deps.filter(d => !old.deps.includes(d))); // prettier-ignore
+    if ('start' in ch && old.auto && !('auto' in set)) ch.auto = false; // a start picked by hand wins
     if (ch.status) Object.assign(ch, ch.status === 'done' ? { completedAt: cx.now, prevStatus: old.status } : { completedAt: null });
     ch.updated = cx.now;
     db.update('tasks', old.id, ch);
@@ -433,6 +482,7 @@ export function createDomain(db, onNotifs = () => {}) {
     if (ch.title) cx.log('renamed', t, null, `to “${ch.title}”`);
     if ('recur' in ch) cx.log('set repeat on', t, null, ch.recur ? ch.recur.toLowerCase() : 'off');
     if ('estimate' in ch) cx.log('estimated', t, null, ch.estimate || 'none');
+    if ('auto' in ch) cx.log(ch.auto ? 'turned on automatic scheduling for' : 'turned off automatic scheduling for', t);
     if (ch.deps) cx.log('updated dependencies of', t);
     if ('archived' in ch) cx.log(ch.archived ? 'archived' : 'restored', t);
     if (ch.subtasks)
@@ -471,7 +521,7 @@ export function createDomain(db, onNotifs = () => {}) {
     ws(cx, o) {
       if (!isAdmin(cx.u)) deny('Only admins can change workspace settings');
       const set = clean('ws', o.set);
-      for (const k of Object.keys(set)) db.run(`UPDATE ws SET ${k} = ?`, set[k]);
+      db.update('ws', 1, set);
     },
     user(cx, o) {
       const settings = db.row('members', cx.u.id).settings;
@@ -548,7 +598,7 @@ export function createDomain(db, onNotifs = () => {}) {
         need(u, o.id, FULL);
         for (const t of db.all('SELECT id FROM tasks WHERE project = ? AND deleted IS NULL', o.id))
           for (const c of ['comments', 'times']) softDelete(cx, c, 'task = ?', t.id);
-        for (const c of ['tasks', 'files', 'savedViews']) softDelete(cx, c, 'project = ?', o.id);
+        for (const c of ['tasks', 'files', 'baselines', 'savedViews']) softDelete(cx, c, 'project = ?', o.id);
         softDelete(cx, 'projects', 'id = ?', o.id);
         return;
       }
@@ -598,7 +648,7 @@ export function createDomain(db, onNotifs = () => {}) {
         need(u, t.project, EDIT);
         for (const c of ['comments', 'times']) softDelete(cx, c, 'task = ?', t.id);
         softDelete(cx, 'tasks', 'id = ?', t.id);
-        for (const d of db.all('SELECT id, deps FROM tasks WHERE project = ? AND deleted IS NULL', t.project))
+        for (const d of db.all('SELECT id, deps FROM tasks WHERE deleted IS NULL'))
           if (d.deps.includes(t.id)) {
             db.update('tasks', d.id, { deps: d.deps.filter(x => x !== t.id) });
             cx.touch('tasks', d.id);
@@ -616,7 +666,10 @@ export function createDomain(db, onNotifs = () => {}) {
           if (prev) need(u, prev.project, EDIT);
           if (set.project) need(u, set.project, EDIT);
           useLabels(set);
-          if (!prev) checkTask(set);
+          if (!prev) {
+            checkTask(set);
+            checkLoop(o.id, set.deps);
+          }
         },
         set => ({
           key: takeKey(need(u, set.project, EDIT).id),
@@ -742,9 +795,10 @@ export function createDomain(db, onNotifs = () => {}) {
             } else {
               need(u, set.project, EDIT);
               // Copying is allowed only from a file the caller can already open.
-              const src = db.all('SELECT * FROM files WHERE blob = ?', set.blob).find(f => level(u, db.row('projects', f.project)) >= VIEW);
+              const src = db.all('SELECT * FROM files WHERE blob = ? AND deleted IS NULL', set.blob).find(f => level(u, db.row('projects', f.project)) >= VIEW);
               if (!src) throw new HttpError(404, 'File not found');
               set.size = src.size;
+              set.bytes = src.bytes;
             }
           },
           () => ({ by: u.id, at: cx.now }),
@@ -754,12 +808,43 @@ export function createDomain(db, onNotifs = () => {}) {
           delete ch.blob;
           if (ch.project) need(u, ch.project, EDIT);
           db.update('files', o.id, ch);
+          if (ch.project) checkSpace(ch.project);
           cx.touch('files', o.id);
         }
+        if (r.kind === 'added') checkSpace(r.row.project);
         const f = db.row('files', o.id);
         if (f?.task && live('tasks', f.task)?.project !== f.project) throw new HttpError(400, 'A file must belong to the same project as its task');
       }
       taskRefs.forEach(t => cx.touch('tasks', t));
+    },
+    baselines(cx, o) {
+      const old = live('baselines', o.id);
+      if (old) need(cx.u, old.project, EDIT);
+      if (o.t === 'del') return softDelete(cx, 'baselines', 'id = ?', o.id);
+      const r = upsert(
+        cx,
+        o,
+        'baselines',
+        (prev, set) => {
+          need(cx.u, prev?.project || set.project, EDIT);
+          if (prev) return delete set.project;
+          // shortcut: every baseline is sent whole to everyone in the project. Load them on demand if 20 is too few.
+          const { n } = db.get('SELECT count(*) AS n FROM baselines WHERE project = ? AND deleted IS NULL', set.project);
+          if (n >= 20) throw new HttpError(400, 'A project can have 20 baselines. Delete one you no longer need');
+        },
+        set => ({
+          by: cx.u.id,
+          at: cx.now,
+          items: db
+            .all('SELECT * FROM tasks WHERE project = ? AND archived = 0 AND deleted IS NULL ORDER BY created', set.project)
+            .map(({ id, key, title, status, assignee, start, due }) => ({ id, key, title, status, assignee, start, due })),
+        }),
+      );
+      if (r.kind === 'added') cx.log('saved a baseline of', null, r.row.project, r.row.name);
+      if (r.kind === 'set' && r.set.name) {
+        db.update('baselines', o.id, { name: r.set.name });
+        cx.touch('baselines', o.id);
+      }
     },
     savedViews(cx, o) {
       const old = live('savedViews', o.id);
@@ -779,16 +864,39 @@ export function createDomain(db, onNotifs = () => {}) {
     },
   };
 
-  /* Adds an uploaded file; the caller has already been authenticated. */
-  function upload(u, { project, task, name, type, size, data }) {
-    const set = clean('files', { project, task: task || null, name, type, blob: newId('b') });
+  /* ---------- storage ---------- */
+  const limits = () => ({ ...LIMITS, ...db.get('SELECT limits FROM ws').limits });
+  /* Bytes in use, by the whole workspace or one project. Copies of a file share its bytes. */
+  const used = project =>
+    db.get(
+      `SELECT coalesce(sum(bytes), 0) AS n FROM (SELECT DISTINCT blob, bytes FROM files WHERE deleted IS NULL ${project ? 'AND project = ?' : ''})`,
+      ...(project ? [project] : []),
+    ).n;
+  /* Fails when `more` bytes don't fit in the project or the workspace. */
+  function checkSpace(project, more = 0) {
+    const max = limits();
+    if (max.project && used(project) + more > max.project * MB) throw new HttpError(413, `This project is out of storage: its limit is ${fmtMb(max.project)}`);
+    if (more && max.total && used() + more > max.total * MB) throw new HttpError(413, `The workspace is out of storage: its limit is ${fmtMb(max.total)}`);
+  }
+  /* Says whether an upload may start, before any of it is read. Returns the most bytes the file may have. */
+  function checkUpload(u, { project, task, name, type, folder = '' }, bytes = 0) {
+    const set = clean('files', { project, task: task || null, name, type, folder });
+    need(u, project, EDIT);
+    if (set.task && live('tasks', set.task)?.project !== project) throw new HttpError(404, 'Task not found');
+    checkSpace(project, Math.max(bytes, 1));
+    const max = limits().file || MAX_FILE;
+    if (bytes > max * MB) throw new HttpError(413, `Too large: the limit is ${fmtMb(max)} per file`);
+    return { set, max: max * MB };
+  }
+  /* Adds an uploaded file whose bytes are already at db.filePath(blob). */
+  function upload(u, q, { blob, bytes, size }) {
     return db.tx(() => {
-      need(u, project, EDIT);
-      if (set.task && live('tasks', set.task)?.project !== project) throw new HttpError(404, 'Task not found');
-      const f = { id: newId('f'), ...set, size, by: u.id, at: Date.now() };
-      db.run('INSERT INTO blobs (id, data) VALUES (?, ?)', set.blob, data);
+      const { set } = checkUpload(u, q, bytes);
+      const { project } = set;
+      const f = { id: newId('f'), ...set, blob, size, bytes, by: u.id, at: Date.now() };
+      db.run("INSERT INTO blobs (id, data) VALUES (?, x'')", blob);
       db.insert('files', f);
-      db.insert('activity', { id: newId('a'), by: u.id, verb: 'added a file to', task: set.task, project, at: f.at, extra: name });
+      db.insert('activity', { id: newId('a'), by: u.id, verb: 'added a file to', task: set.task, project, at: f.at, extra: f.name });
       db.run('UPDATE ws SET v = v + 1');
       return { v: version(), touched: [{ c: 'files', id: f.id }, ...(set.task ? [{ c: 'tasks', id: set.task }] : [])], id: f.id };
     });
@@ -796,7 +904,9 @@ export function createDomain(db, onNotifs = () => {}) {
   function download(u, fileId) {
     const f = live('files', fileId);
     if (!f || level(u, live('projects', f.project)) < VIEW) throw new HttpError(404, 'File not found');
-    return { name: f.name, data: Buffer.from(db.get('SELECT data FROM blobs WHERE id = ?', f.blob).data) };
+    const { data } = db.get('SELECT data FROM blobs WHERE id = ?', f.blob);
+    if (data.length || !f.bytes) return { name: f.name, data: Buffer.from(data) };
+    return { name: f.name, path: db.filePath(f.blob), bytes: f.bytes };
   }
 
   function removeMember(u, memberId) {
@@ -873,7 +983,7 @@ export function createDomain(db, onNotifs = () => {}) {
     return {
       v: version(),
       me: u.id,
-      ws: { name: db.get('SELECT name FROM ws').name, c: db.get('SELECT c FROM ws').c },
+      ws: { ...db.get('SELECT name, c FROM ws'), limits: limits(), used: used() },
       members: db
         .all("SELECT id, name, email, role, team, title, c, status, tz, seen, totp FROM members WHERE status <> 'removed' ORDER BY rowid")
         .map(({ seen: s, totp, ...m }) => ({ ...m, last: minutes(s), ...(isAdmin(me) && { totp: !!totp }) })),
@@ -899,6 +1009,10 @@ export function createDomain(db, onNotifs = () => {}) {
         .filter(e => taskIds.has(e.task))
         .map(drop),
       files,
+      baselines: db
+        .all('SELECT * FROM baselines WHERE deleted IS NULL ORDER BY at DESC')
+        .filter(b => seen.has(b.project))
+        .map(drop),
       savedViews: db
         .all('SELECT * FROM savedViews WHERE deleted IS NULL ORDER BY rowid')
         .filter(s => seen.has(s.project))
@@ -952,5 +1066,5 @@ export function createDomain(db, onNotifs = () => {}) {
     return db.row('members', m.id);
   }
 
-  return { apply, state, version, upload, download, removeMember, setup, invite, isAdmin, remind, calendarOf, linkPr };
+  return { apply, state, version, checkUpload, upload, download, removeMember, setup, invite, isAdmin, remind, calendarOf, linkPr };
 }

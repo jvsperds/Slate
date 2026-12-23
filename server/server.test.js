@@ -330,6 +330,6 @@ test('a database from before the rename is picked up with its last writes', () =
   const db = openDb(old);
   assert.equal(db.get('SELECT name FROM ws').name, 'Kept');
   db.close();
-  assert.deepEqual(fs.readdirSync(old), ['slate.db']);
+  assert.deepEqual(fs.readdirSync(old), ['files', 'slate.db']);
   for (const d of [dir, old]) fs.rmSync(d, { recursive: true });
 });

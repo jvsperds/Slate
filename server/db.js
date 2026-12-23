@@ -93,11 +93,40 @@ const MIGRATIONS = [
   ALTER TABLE tasks ADD COLUMN prs TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE ws ADD COLUMN github TEXT;
   `,
+  // Automatic scheduling, baselines and the file repository. New uploads are files on disk; older ones stay in 'blobs'.
+  `
+  ALTER TABLE tasks ADD COLUMN auto INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE baselines (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), name TEXT NOT NULL, by TEXT NOT NULL REFERENCES members(id),
+    at INTEGER NOT NULL, items TEXT NOT NULL, deleted INTEGER
+  );
+  ALTER TABLE files ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+  ALTER TABLE files ADD COLUMN bytes INTEGER NOT NULL DEFAULT 0;
+  UPDATE files SET bytes = (SELECT length(data) FROM blobs WHERE id = files.blob);
+  ALTER TABLE blobs ADD COLUMN gone INTEGER;
+  ALTER TABLE ws ADD COLUMN limits TEXT NOT NULL DEFAULT '{}';
+  `,
 ];
 const BACKUPS = 7;
+const KEEP = (BACKUPS + 1) * 864e5;
 
-const JSON_COLS = new Set(['members', 'perms', 'milestones', 'labels', 'subtasks', 'deps', 're', 'filters', 'settings', 'recovery', 'redirects', 'prs']);
-const BOOL_COLS = new Set(['archived', 'read', 'readonly']);
+const JSON_COLS = new Set([
+  'members',
+  'perms',
+  'milestones',
+  'labels',
+  'subtasks',
+  'deps',
+  're',
+  'filters',
+  'settings',
+  'recovery',
+  'redirects',
+  'prs',
+  'items',
+  'limits',
+]);
+const BOOL_COLS = new Set(['archived', 'read', 'readonly', 'auto']);
 const decode = row => {
   if (!row) return null;
   const o = {};
@@ -119,13 +148,20 @@ function adoptOldName(old, file) {
 export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const file = path.join(dataDir, 'slate.db');
+  const filesDir = path.join(dataDir, 'files');
+  fs.mkdirSync(filesDir, { recursive: true, mode: 0o700 });
   adoptOldName(path.join(dataDir, 'docket.db'), file);
   const sql = new DatabaseSync(file);
   sql.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;');
   const cache = new Map();
   const prep = q => cache.get(q) || cache.set(q, sql.prepare(q)).get(q);
 
+  const backupDir = path.join(dataDir, 'backups');
+  const backups = () =>
+    (fs.existsSync(backupDir) ? fs.readdirSync(backupDir) : []).filter(f => /^slate-\d{4}-\d\d-\d\d\.db$/.test(f)).sort(); // prettier-ignore
+
   const db = {
+    filePath: blob => path.join(filesDir, blob),
     all: (q, ...a) =>
       prep(q)
         .all(...a)
@@ -155,6 +191,8 @@ export function openDb(dataDir) {
     },
     /* Deleted rows stay a day so Undo can bring them back intact, then go for good. */
     purge(before = Date.now() - 864e5) {
+      // Daily copies are rotated by number, so after a pause the oldest can be older than KEEP.
+      const unneeded = Math.min(Date.now() - KEEP, ...backups().map(f => fs.statSync(path.join(backupDir, f)).mtimeMs));
       db.tx(() => {
         const old = 'deleted < ?';
         for (const c of ['comments', 'times']) db.run(`DELETE FROM ${c} WHERE ${old} OR task IN (SELECT id FROM tasks WHERE ${old})`, before, before);
@@ -162,6 +200,7 @@ export function openDb(dataDir) {
         db.run(`UPDATE files SET task = NULL WHERE task IN (SELECT id FROM tasks WHERE ${old})`, before);
         db.run(`DELETE FROM tasks WHERE ${old}`, before);
         db.run(`DELETE FROM savedViews WHERE ${old}`, before);
+        db.run(`DELETE FROM baselines WHERE ${old}`, before);
         db.run(`DELETE FROM projects WHERE ${old}`, before);
         db.run(`DELETE FROM teams WHERE ${old}`, before);
         db.run(
@@ -171,7 +210,9 @@ export function openDb(dataDir) {
           before,
         );
         db.run(`DELETE FROM labels WHERE ${old}`, before);
-        db.run('DELETE FROM blobs WHERE id NOT IN (SELECT blob FROM files)');
+        // A file on disk outlives the backups that still name it.
+        db.run('UPDATE blobs SET gone = ? WHERE gone IS NULL AND id NOT IN (SELECT blob FROM files)', Date.now());
+        db.run('DELETE FROM blobs WHERE gone < ? OR (gone IS NOT NULL AND length(data) > 0)', unneeded);
         db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
         db.run('DELETE FROM tokens WHERE expires < ?', Date.now());
         // Access unused for 90 days, and registrations that never led to any. The rest stay: apps keep using theirs to reconnect.
@@ -179,22 +220,23 @@ export function openDb(dataDir) {
         db.run('DELETE FROM oauth_clients WHERE used = 0 AND created < ?', Date.now() - 864e5);
         db.run('DELETE FROM signins WHERE at < ?', Date.now() - 90 * 864e5);
       });
+      // Bytes no row names: deleted long ago, or an upload cut short. Recent ones may belong to an upload in progress or a newer database.
+      const known = new Set(db.all('SELECT id FROM blobs').map(b => b.id));
+      for (const f of fs.readdirSync(filesDir)) {
+        const at = fs.statSync(path.join(filesDir, f), { throwIfNoEntry: false })?.mtimeMs;
+        if (!known.has(f) && at < unneeded) fs.rmSync(path.join(filesDir, f), { force: true });
+      }
     },
     /* Once a day, a consistent copy in DATA_DIR/backups. The newest few are kept. */
     backup() {
-      const dir = path.join(dataDir, 'backups');
-      const to = path.join(dir, `slate-${new Date().toISOString().slice(0, 10)}.db`);
+      const to = path.join(backupDir, `slate-${new Date().toISOString().slice(0, 10)}.db`);
       if (fs.existsSync(to)) return;
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
       const part = to + '.part'; // renamed when complete, so a crash never leaves half a backup under a real name
       fs.rmSync(part, { force: true });
       sql.prepare('VACUUM INTO ?').run(part);
       fs.renameSync(part, to);
-      const all = fs
-        .readdirSync(dir)
-        .filter(f => /^slate-\d{4}-\d\d-\d\d\.db$/.test(f))
-        .sort();
-      for (const f of all.slice(0, -BACKUPS)) fs.rmSync(path.join(dir, f));
+      for (const f of backups().slice(0, -BACKUPS)) fs.rmSync(path.join(backupDir, f));
     },
     close: () => sql.close(),
   };

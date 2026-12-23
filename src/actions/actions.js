@@ -4,7 +4,7 @@
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, plainText, uid } from '../core/utils.js';
 import { PR, PSTAT, fmtMins, nextDue, parseMins } from '../core/constants.js';
 import { D, S, allTasks, canSee, commentsOf, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
-import { api, flush, load, poll, restore, signOut, snapshot, startPolling, upload } from '../core/sync.js';
+import { api, flush, load, poll, restore, signOut, snapshot, startPolling } from '../core/sync.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast } from '../ui/toast.js';
@@ -13,6 +13,7 @@ import { viewOf } from '../shell/view-engine.js';
 import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
 import { closePop, openPop, tgt } from '../overlays/popovers.js';
 import { strengthMeter } from '../pages/settings.js';
+import { handleFiles } from '../features/uploads.js';
 
 export const A = {},
   IN = {},
@@ -49,6 +50,7 @@ export function createTask(f) {
       order: maxO + 1,
       fav: false,
       recur: null,
+      auto: false,
     },
     f,
     { project: p.id },
@@ -86,6 +88,11 @@ export function updateTask(id, patch) {
   const t = task(id);
   if (!t) return;
   let msgs = [];
+  // Otherwise the server would move it straight back.
+  if ('start' in patch && patch.start !== t.start && t.auto) {
+    patch = { ...patch, auto: false };
+    toast(`“${t.title}” is now scheduled by hand`, { kind: 'info' });
+  }
   if (
     mutate(() => {
       msgs = applyPatch(t, patch);
@@ -781,43 +788,6 @@ A.previewFile = el => {
   S.ui.pop = null;
   if (f) openModal({ type: 'filePreview', file: f, tid: f.task });
 };
-export function handleFiles(files, ctx) {
-  if (!files?.length) return;
-  S.ui.uploads ||= [];
-  for (const file of files) {
-    if (file.size > 25 * 1024 * 1024) {
-      toast(`${file.name} is too large. The limit is 25 MB per file.`, { kind: 'err' });
-      continue;
-    }
-    const up = { id: uid('u'), name: file.name, project: ctx.project, task: ctx.task, pct: 0 };
-    S.ui.uploads.push(up);
-    const done = () => {
-      S.ui.uploads = S.ui.uploads.filter(x => x !== up);
-      render();
-    };
-    upload(file, { ...ctx, type: fileType(file.name) }, pct => {
-      up.pct = pct;
-      document.getElementById('upbar-' + up.id)?.style.setProperty('--p', pct / 100);
-      const label = document.getElementById('upct-' + up.id);
-      if (label) label.textContent = pct + '%';
-    }).then(
-      () => {
-        done();
-        toast(`Uploaded ${up.name}`);
-      },
-      e => {
-        done();
-        toast(`Could not upload ${up.name}: ${e.message}`, { kind: 'err', ms: 8000, action: 'Try again', onAction: () => handleFiles([file], ctx) });
-      },
-    );
-  }
-  render();
-}
-IN.uploadFiles = el => {
-  handleFiles(el.files, { project: el.dataset.project, task: el.dataset.task });
-  el.value = '';
-};
-
 /* comments */
 IN.draft = el => {
   const id = el.dataset.id;
@@ -1450,7 +1420,7 @@ A.delProject = el => {
           D().projects = D().projects.filter(x => x !== p);
           D().projOrder = D().projOrder.filter(x => x !== p.id);
           D().files = D().files.filter(f => f.project !== p.id);
-          D().savedViews = D().savedViews.filter(v => v.project !== p.id);
+          for (const c of ['savedViews', 'baselines']) D()[c] = D()[c].filter(x => x.project !== p.id);
         })
       ) {
         if (S.ui.route === 'project' && S.ui.params.id === p.id) go('projects');

@@ -39,6 +39,9 @@
 .modal.lg {
   max-width: 720px;
 }
+.modal.xl {
+  max-width: 960px;
+}
 .modal-h {
   display: flex;
   align-items: center;

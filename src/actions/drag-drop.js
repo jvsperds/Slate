@@ -5,7 +5,8 @@ import { D, S, proj, save, task } from '../core/store.js';
 import { mutate, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
-import { applyPatch, handleFiles, updateTask } from './actions.js';
+import { applyPatch, updateTask } from './actions.js';
+import { handleFiles } from '../features/uploads.js';
 
 export let DRAG = null;
 export function clearDropMarks() {
@@ -121,7 +122,7 @@ document.addEventListener('drop', e => {
     if (!dz) return;
     e.preventDefault();
     clearDropMarks();
-    if (dz.dataset.dropzone) handleFiles(files, { project: dz.dataset.dropzone });
+    if (dz.dataset.dropzone) handleFiles(files, { project: dz.dataset.dropzone, folder: dz.dataset.folder });
     else {
       const t = task(dz.dataset.dropzoneTask || S.ui.drawer);
       if (t) handleFiles(files, { project: t.project, task: t.id });

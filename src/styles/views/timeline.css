@@ -227,3 +227,11 @@
   z-index: 2;
   overflow: visible;
 }
+/* Where a baseline had the task. */
+.bar-was {
+  position: absolute;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--text-3);
+  z-index: 3;
+}
