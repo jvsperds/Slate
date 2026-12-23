@@ -1,11 +1,43 @@
 /* ---------- TIMELINE ---------- */
-import { $, MON, MONL, TODAY, addD, diffD, esc, fmtDate, parse } from '../core/utils.js';
+import { $, $$, MON, MONL, TODAY, addD, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { S, allTasks, canSee, pColor, proj, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
 import { av, empty, stIcon } from '../ui/helpers.js';
 import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { startOfWeek } from './calendar.js';
 import { baselinesOf, changesSince, countChanges, shownBaseline } from '../features/baselines.js';
+
+/* The first day a bar covers. A task without a usable start is one day long. */
+export const barStart = t => (t.start && t.start <= t.due ? t.start : t.due);
+/* A task's dates after its bar, or one `edge` of it ('start' or 'due'), is dragged by whole days. A bar never gets shorter than a day. */
+export function dragDates(t, edge, days) {
+  const by = d => iso(addD(parse(d), days));
+  if (!edge) return { start: t.start ? by(t.start) : null, due: by(t.due) };
+  const s = barStart(t);
+  return edge === 'start' ? { start: [by(s), t.due].sort()[0], due: t.due } : { start: s, due: [by(t.due), s].sort()[1] };
+}
+/* The longest month label that fits in `w` pixels. */
+export function monthLabel(d, w) {
+  if (w >= 124) return `${MONL[d.getMonth()]} ${d.getFullYear()}`;
+  if (w >= 84) return `${MON[d.getMonth()]} ${d.getFullYear()}`;
+  return w >= 44 ? MON[d.getMonth()] : '';
+}
+const depPath = (x1, y1, x2, y2) => {
+  const mx = Math.max(x1 + 10, x2 - 10);
+  return `<path d="M${x1} ${y1} C ${mx} ${y1}, ${Math.min(x1 + 10, x2 - 10)} ${y2}, ${x2 - 1} ${y2}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-dasharray="${x2 < x1 ? '3 3' : ''}"/><path d="M${x2 - 6} ${y2 - 3.5} L${x2 - 1} ${y2} L${x2 - 6} ${y2 + 3.5}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+};
+/* Places a bar while it is dragged, with its label and its dependency lines. */
+export function placeBar(b, left, width) {
+  b.style.left = left + 'px';
+  b.style.width = width + 'px';
+  const lbl = b.nextElementSibling;
+  if (lbl?.matches('.bar-lbl')) lbl.style.left = left + width + 8 + 'px';
+  for (const g of $$('.tl-deps g')) {
+    const [x1, y1, x2, y2] = g.dataset.at.split(' ').map(Number);
+    const from = g.dataset.from === b.dataset.bar;
+    if (from || g.dataset.to === b.dataset.bar) g.innerHTML = from ? depPath(left + width, y1, x2, y2) : depPath(x1, y1, left, y2);
+  }
+}
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export function tlControls(p) {
@@ -22,6 +54,7 @@ export function tlControls(p) {
     ['status', 'Group: Status'],
     ['assignee', 'Group: Assignee'],
     ['project', 'Group: Project'],
+    ['milestone', 'Group: Milestone'],
     ['none', 'No grouping'],
   ]
     .map(([k, n]) => `<option value="${k}" ${S.ui.tlGroup === k ? 'selected' : ''}>${n}</option>`)
@@ -113,12 +146,12 @@ export function timelineHtml(ts, key, p) {
       if (r.type === 'ms') return `<div class="tl-rowbg" style="top:${y}px"></div>` + msLane(ms, X, dw, y);
       const t = r.t;
       const pp = proj(t.project);
-      const s = t.start && t.start <= t.due ? t.start : t.due;
+      const s = barStart(t);
       const x = X(s);
       const w = Math.max(dw, (diffD(parse(t.due), parse(s)) + 1) * dw);
       const c = g === 'status' || g === 'none' ? pColor(pp) : `var(--st-${t.status})`;
       const inside = w > 110;
-      return `<div class="tl-rowbg" style="top:${y}px"></div><div class="bar ${t.status === 'done' ? 'done' : ''}" style="--c:${c};left:${x}px;top:${y + 7}px;width:${w}px" data-bar="${t.id}" data-dw="${dw}" data-a="openTask" data-id="${t.id}" data-ctx="task" title="${esc(t.title)} · ${fmtDate(s)} → ${fmtDate(t.due)}${t.auto ? ' · scheduled automatically' : ''}"><span class="pf" style="width:${taskProg(t)}%"></span>${inside ? `${av(t.assignee, 'sm', false)}<span class="trunc">${esc(t.title)}</span>` : ''}</div>${inside ? '' : `<div class="bar-lbl" style="left:${x + w + 8}px;top:${y + 10}px">${esc(t.title)}</div>`}${wasBar(t, y)}`;
+      return `<div class="tl-rowbg" style="top:${y}px"></div><div class="bar ${t.status === 'done' ? 'done' : ''}" style="--c:${c};left:${x}px;top:${y + 7}px;width:${w}px" data-bar="${t.id}" data-dw="${dw}" data-a="openTask" data-id="${t.id}" data-ctx="task" title="${esc(t.title)} · ${fmtDate(s)} → ${fmtDate(t.due)}${t.auto ? ' · scheduled automatically' : ''}"><span class="pf" style="--p:${taskProg(t)}%"></span>${inside ? `${av(t.assignee, 'sm', false)}<span class="trunc">${esc(t.title)}</span>` : ''}<i class="bar-h" data-edge="start"></i><i class="bar-h" data-edge="due"></i></div>${inside ? '' : `<div class="bar-lbl" style="left:${x + w + 8}px;top:${y + 10}px">${esc(t.title)}</div>`}${wasBar(t, y)}`;
     })
     .join('');
   // dependency paths
@@ -130,11 +163,9 @@ export function timelineHtml(ts, key, p) {
           const a = task(d);
           const x1 = X(a.due) + dw;
           const y1 = rowY[d];
-          const s = t.start && t.start <= t.due ? t.start : t.due;
-          const x2 = X(s);
+          const x2 = X(barStart(t));
           const y2 = rowY[t.id];
-          const mx = Math.max(x1 + 10, x2 - 10);
-          return `<path d="M${x1} ${y1} C ${mx} ${y1}, ${Math.min(x1 + 10, x2 - 10)} ${y2}, ${x2 - 1} ${y2}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-dasharray="${x2 < x1 ? '3 3' : ''}"/><path d="M${x2 - 6} ${y2 - 3.5} L${x2 - 1} ${y2} L${x2 - 6} ${y2 + 3.5}" fill="none" stroke="var(--text-3)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+          return `<g data-from="${d}" data-to="${t.id}" data-at="${x1} ${y1} ${x2} ${y2}">${depPath(x1, y1, x2, y2)}</g>`;
         }),
     )
     .join('');
@@ -142,7 +173,7 @@ export function timelineHtml(ts, key, p) {
     .map(r => {
       if (r.type === 'ms') return `<div class="tl-row g">${ic('diamond', 12)}Milestones<span class="faint" style="font-weight:500">${ms.length}</span></div>`;
       if (r.type === 'g')
-        return `<div class="tl-row g">${r.G.html || ''}${esc(r.G.name)}<span class="faint" style="font-weight:500">${r.G.tasks.length}</span></div>`;
+        return `<div class="tl-row g">${r.G.html || ''}<span class="trunc">${esc(r.G.name)}</span><span class="faint" style="font-weight:500">${r.G.tasks.length}</span></div>`;
       const t = r.t;
       return `<div class="tl-row" data-a="openTask" data-id="${t.id}">${stIcon(t.status, 13)}<span class="trunc grow" style="${t.status === 'done' ? 'color:var(--text-3)' : ''}">${esc(t.title)}</span>${t.subtasks.length ? `<span class="faint num" style="font-size:11px">${t.subtasks.filter(s => s.done).length}/${t.subtasks.length}</span>` : ''}${av(t.assignee, 'sm')}</div>`;
     })
@@ -158,7 +189,7 @@ export function timelineHtml(ts, key, p) {
   return `<div class="tl" data-tl-today="${todayX}" data-tl-key="${key}">
     <div class="tl-left"><div class="tl-head">Task</div><div class="tl-rows" id="tl-rows">${left}<div style="height:40px"></div></div></div>
     <div class="tl-right" id="tl-right" data-keep="tl:${key}:${S.ui.tlZoom}">
-      <div class="tl-head" style="width:${W}px"><div class="tl-months">${months.map(m => `<div style="width:${m.n * dw}px"><span>${MONL[m.d.getMonth()]} ${m.d.getFullYear()}</span></div>`).join('')}</div><div class="tl-days">${days}</div></div>
+      <div class="tl-head" style="width:${W}px"><div class="tl-months">${months.map(m => `<div style="width:${m.n * dw}px"><span>${monthLabel(m.d, m.n * dw)}</span></div>`).join('')}</div><div class="tl-days">${days}</div></div>
       <div class="tl-grid" style="width:${W}px;height:${H + 40}px">
         ${weekend}${glines}
         <div class="tl-today" style="left:${todayX + dw / 2}px" title="Today"></div>

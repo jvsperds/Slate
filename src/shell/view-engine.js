@@ -170,7 +170,14 @@ export function groupTasks(ts, g, p) {
       .filter(canSee)
       .map(p => ({ key: p.id, name: p.name, html: `<span class="pdot" style="--c:${pColor(p)}"></span>`, set: { project: p.id } }));
   else if (g === 'milestone')
-    groups = MILESTONE.opts(p).map(m => ({ key: m.id, name: m.name, html: m.html, set: { milestone: m.id === 'none' ? null : m.id } }));
+    groups = [
+      ...(p ? [p] : D().projects)
+        .flatMap(q =>
+          milestonesOf(q).map(ms => ({ key: ms.id, ms, name: p ? ms.name : `${ms.name} · ${q.name}`, html: ic('flag', 14), set: { milestone: ms.id } })),
+        )
+        .sort((a, b) => a.ms.date.localeCompare(b.ms.date)),
+      { key: 'none', name: 'No milestone', html: ic('flag', 14), set: { milestone: null } },
+    ];
   else if (g === 'due')
     groups = [
       { key: 'overdue', name: 'Overdue' },
@@ -183,7 +190,7 @@ export function groupTasks(ts, g, p) {
     G.tasks = ts.filter(t => {
       if (g === 'status') return colOf(p, t).id === G.key;
       if (g === 'assignee') return (t.assignee || 'none') === G.key;
-      if (g === 'milestone') return (msOf(t)?.id || 'none') === G.key;
+      if (g === 'milestone') return msOf(t) === G.ms; // ids repeat across projects
       if (g === 'due') return matchF(t, { f: 'due', op: 'is', v: [G.key] });
       return t[g] === G.key;
     });

@@ -85,6 +85,7 @@
   padding: 5px 0;
   color: var(--text);
   white-space: nowrap;
+  overflow: clip; /* not hidden: that would stop the name from sticking */
 }
 /* month name sticks to the left edge while its month is scrolled partly out of view */
 .tl-months span {
@@ -149,11 +150,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 8px;
   font-size: var(--fs-xs);
   color: var(--text);
   cursor: grab;
-  overflow: hidden;
   white-space: nowrap;
   z-index: 3;
   user-select: none;
@@ -163,11 +162,52 @@
 }
 .bar .pf {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
+  inset: 0;
+  border-radius: 5px;
+  clip-path: inset(0 calc(100% - var(--p)) 0 0);
   background: color-mix(in srgb, var(--c) 26%, transparent);
   z-index: -1;
+}
+/* Padding on the bar itself would keep a one-day bar from being one day wide. */
+.bar > .av {
+  margin-left: 8px;
+}
+.bar > .trunc {
+  margin-right: 8px;
+}
+/* The edges to resize a bar by. They reach outside it, so a one-day bar still has a middle to grab. */
+.bar-h {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: calc(5px + min(5px, 25%));
+  cursor: ew-resize;
+  touch-action: none;
+}
+.bar-h[data-edge='start'] {
+  left: -5px;
+}
+.bar-h[data-edge='due'] {
+  right: -5px;
+}
+.bar-h::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0;
+}
+.bar-h[data-edge='due']::after {
+  left: auto;
+  right: 6px;
+}
+.bar:hover .bar-h::after,
+.bar.resizing .bar-h::after {
+  opacity: 1;
 }
 .bar.done {
   opacity: 0.6;
@@ -175,6 +215,10 @@
 .bar.dragging {
   cursor: grabbing;
   box-shadow: var(--shadow-drag);
+  overflow: hidden;
+}
+.bar.resizing {
+  cursor: ew-resize;
 }
 .bar-lbl {
   position: absolute;
