@@ -1,5 +1,5 @@
 /* Public operations. One table serves both the REST API (/api/v1) and the MCP tools (/mcp). */
-import { FTYPES, LABEL_COLORS, PCOLORS, PRIOS, PSTAT, RECURS, STATUSES, colOf, colsOf, fieldValue } from '../src/core/constants.js';
+import { FTYPES, LABEL_COLORS, PCOLORS, PRIOS, PSTAT, RECURS, RELS, STATUSES, colOf, colsOf, fieldValue } from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
 
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
@@ -54,6 +54,13 @@ const TASK_FIELDS = {
     additionalProperties: true,
   },
   blocked_by: { type: 'array', items: S('Task id or key'), description: 'Tasks that block this one; replaces the list' },
+  milestone: nullable(S("Milestone name or id, from the project's milestones")),
+  relations: {
+    type: 'array',
+    description:
+      'How this task relates to others; replaces the list. part means this task is part of the other one. Relations set on the other task are listed as related_from',
+    items: { type: 'object', properties: { type: E(Object.keys(RELS), 'Kind of relation'), task: S('Task id or key') }, required: ['type', 'task'] },
+  },
   auto: {
     type: 'boolean',
     description: 'Schedule automatically: start on the first working day after the last blocker ends, keeping the length. Setting start turns it off',
@@ -74,8 +81,12 @@ const PROJECT_FIELDS = {
   access: E(['workspace', 'private'], 'private limits the project to its members'),
   milestones: {
     type: 'array',
-    description: 'Replaces the whole list',
-    items: { type: 'object', properties: { name: S('Name'), date: D('Date') }, required: ['name', 'date'] },
+    description: 'Releases, sprints or other dates that tasks can be put in; replaces the whole list. Matched by id, then by name; send the id to rename one',
+    items: {
+      type: 'object',
+      properties: { id: S('Existing milestone id'), name: S('Name'), date: D('Date it ends'), start: nullable(D('Date it starts')) },
+      required: ['name', 'date'],
+    },
   },
   columns: {
     type: 'array',
@@ -110,9 +121,11 @@ const PROJECT_FIELDS = {
     },
   },
 };
+const PAGE_FIELDS = { title: S('Page title'), text: S('Text, as text or Markdown') };
 const LABEL_ID = { label: S('Label name or id') };
 const LABEL_FIELDS = { name: S('Label name, unique in the workspace'), color: E(LABEL_COLORS, 'Colour') };
 const TASK_ID = { task: S('Task id or key, for example WEB-12') };
+const PAGE_ID = { page: S('Page id') };
 const PROJECT_ID = { project: S('Project id or key, for example WEB') };
 
 // Names win over ids: they are what this API returns.
@@ -132,6 +145,7 @@ export function createApi(domain, urlOf) {
       s,
       project: v => find(s.projects, v, 'Project'),
       task: v => find(s.tasks, v, 'Task'),
+      page: v => find(s.pages, v, 'Page'),
       label(v) {
         const l = byName(s.labels, v);
         if (!l) throw new HttpError(404, `Label not found: ${v}`);
@@ -173,6 +187,7 @@ export function createApi(domain, urlOf) {
       start: t.start,
       labels: t.labels.map(i => cx.s.labels.find(l => l.id === i).name),
       fields: Object.fromEntries(p.fields.map(f => [f.name, outField(cx, f, t.custom[f.id])])),
+      milestone: p.milestones.find(x => x.id === t.milestone)?.name ?? null,
       archived: t.archived,
       updated: new Date(t.updated).toISOString(),
       url: urlOf('task', t.key),
@@ -186,6 +201,9 @@ export function createApi(domain, urlOf) {
       subtasks: t.subtasks,
       auto: t.auto,
       blocked_by: t.deps.map(d => cx.s.tasks.find(x => x.id === d)?.key).filter(Boolean),
+      blocks: cx.s.tasks.filter(x => x.deps.includes(t.id)).map(x => x.key),
+      relations: t.rels.map(r => ({ type: r.type, task: cx.s.tasks.find(x => x.id === r.task)?.key })).filter(r => r.task),
+      related_from: cx.s.tasks.flatMap(x => x.rels.filter(r => r.task === t.id).map(r => ({ type: r.type, task: x.key }))),
       attachments: t.attachments.map(f => ({ id: f.id, name: f.name, size: f.size, url: `/api/files/${f.id}` })),
       created: new Date(t.created).toISOString(),
       completed: t.completedAt ? new Date(t.completedAt).toISOString() : null,
@@ -195,6 +213,14 @@ export function createApi(domain, urlOf) {
     };
   };
   const outTime = (cx, e) => ({ id: e.id, by: person(cx, e.by), date: e.date, minutes: e.mins, note: e.note });
+  const outPage = (cx, g, full) => ({
+    id: g.id,
+    title: g.title,
+    project: cx.project(g.project).key,
+    created_by: person(cx, g.by),
+    updated: new Date(g.updated).toISOString(),
+    ...(full && { text: toText(g.body) }),
+  });
   const outComment = (cx, c) => ({ id: c.id, by: person(cx, c.by), at: new Date(c.at).toISOString(), text: c.text });
 
   const customSet = (cx, fields, p) =>
@@ -224,7 +250,12 @@ export function createApi(domain, urlOf) {
       } else if (k === 'labels') set.labels = a[k].map(cx.label);
       else if (k === 'fields') set.custom = customSet(cx, a[k], p);
       else if (k === 'blocked_by') set.deps = a[k].map(d => cx.task(d).id);
-      else if (k === 'subtasks') set.subtasks = a[k].map(({ id, ...s }) => ({ id: id || newId('s'), done: false, ...s }));
+      else if (k === 'relations') set.rels = a[k].map(r => ({ type: r.type, task: cx.task(r.task).id }));
+      else if (k === 'milestone') {
+        const m = a[k] === null ? null : byName(p.milestones, a[k]);
+        if (m === undefined) throw new HttpError(404, `Milestone not found in ${p.name}: ${a[k]}`);
+        set.milestone = m && m.id;
+      } else if (k === 'subtasks') set.subtasks = a[k].map(({ id, ...s }) => ({ id: id || newId('s'), done: false, ...s }));
       else set[k] = a[k];
     }
     return set;
@@ -544,6 +575,90 @@ export function createApi(domain, urlOf) {
         if (!ctx(u).s.times.some(e => e.id === a.entry)) throw new HttpError(404, 'Time entry not found');
         save(u, 'times', 'del', a.entry);
         return { deleted: a.entry };
+      },
+    },
+    {
+      name: 'list_time',
+      http: 'GET /time',
+      desc: 'Time entries, newest day first, with the total minutes.',
+      read: true,
+      props: { from: D('First day'), to: D('Last day'), project: S('Project id or key'), member: S('Member id, email or "me"') },
+      run(u, a) {
+        const cx = ctx(u);
+        const pid = a.project && cx.project(a.project).id;
+        const who = a.member && cx.member(a.member);
+        const hit = cx.s.times
+          .map(e => ({ e, t: cx.task(e.task) }))
+          .filter(({ e, t }) => (!a.from || e.date >= a.from) && (!a.to || e.date <= a.to) && (!pid || t.project === pid) && (!who || e.by === who))
+          .reverse();
+        return {
+          minutes: hit.reduce((n, { e }) => n + e.mins, 0),
+          entries: hit.map(({ e, t }) => ({ ...outTime(cx, e), task: t.key, title: t.title, project: cx.project(t.project).key })),
+        };
+      },
+    },
+    {
+      name: 'list_pages',
+      http: 'GET /pages',
+      desc: 'Project pages: notes, specs and decisions. Without their text.',
+      read: true,
+      props: { project: S('Project id or key'), q: S('Text in the title or page') },
+      run(u, a) {
+        const cx = ctx(u);
+        const pid = a.project && cx.project(a.project).id;
+        const q = a.q?.toLowerCase();
+        return cx.s.pages.filter(g => (!pid || g.project === pid) && (!q || `${g.title} ${toText(g.body)}`.toLowerCase().includes(q))).map(g => outPage(cx, g));
+      },
+    },
+    {
+      name: 'get_page',
+      http: 'GET /pages/:page',
+      desc: 'One page with its text.',
+      read: true,
+      props: PAGE_ID,
+      required: ['page'],
+      run(u, a) {
+        const cx = ctx(u);
+        return outPage(cx, cx.page(a.page), true);
+      },
+    },
+    {
+      name: 'create_page',
+      http: 'POST /pages',
+      desc: 'Create a page in a project.',
+      props: { project: S('Project id or key'), ...PAGE_FIELDS },
+      required: ['project', 'title'],
+      run(u, a) {
+        const id = newId('g');
+        save(u, 'pages', 'add', id, { project: ctx(u).project(a.project).id, title: a.title, body: toHtml(a.text || '') });
+        const now = ctx(u);
+        return outPage(now, now.page(id), true);
+      },
+    },
+    {
+      name: 'update_page',
+      http: 'PATCH /pages/:page',
+      desc: 'Change a page. text replaces the whole text.',
+      props: { ...PAGE_ID, ...PAGE_FIELDS },
+      required: ['page'],
+      run(u, a) {
+        const { id } = ctx(u).page(a.page);
+        save(u, 'pages', 'set', id, { ...('title' in a && { title: a.title }), ...('text' in a && { body: toHtml(a.text) }) });
+        const now = ctx(u);
+        return outPage(now, now.page(id), true);
+      },
+    },
+    {
+      name: 'delete_page',
+      http: 'DELETE /pages/:page',
+      desc: 'Delete a page.',
+      destroys: true,
+      props: PAGE_ID,
+      required: ['page'],
+      run(u, a) {
+        const { id } = ctx(u).page(a.page);
+        save(u, 'pages', 'del', id);
+        return { deleted: id };
       },
     },
     {

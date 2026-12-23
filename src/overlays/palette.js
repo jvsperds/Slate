@@ -124,6 +124,13 @@ export function paletteItems() {
       name: 'People',
       items: r.people.slice(0, lim).map(m => ({ html: av(m.id, 'sm', false), name: m.name, sub: m.title, run: () => go('member', { id: m.id }) })),
     });
+  if (sc === 'all')
+    groups.push({
+      name: 'Pages',
+      items: r.pages
+        .slice(0, lim)
+        .map(g => ({ icon: 'file-text', name: g.title, sub: proj(g.project).name, run: () => A.openPage({ dataset: { id: g.id } }) })),
+    });
   if (sc === 'all' || sc === 'files')
     groups.push({
       name: 'Files',

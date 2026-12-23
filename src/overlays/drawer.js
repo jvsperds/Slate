@@ -5,13 +5,14 @@ import { MOD, TODAY, ago, diffD, esc, fmtDate, iso, parse, relDate } from '../co
 import { descHtml } from '../core/markdown.js';
 import { ic } from '../core/icons.js';
 import { FTYPES, fmtMins } from '../core/constants.js';
-import { D, S, commentsOf, isOver, mem, minsOf, pColor, proj, task, timesOf } from '../core/store.js';
-import { FT, av, fieldCtl, filePrev, fileType, fmtComment, lbl, progBar } from '../ui/helpers.js';
+import { D, S, commentsOf, isOver, mem, milestonesOf, minsOf, msOf, pColor, proj, task, timesOf } from '../core/store.js';
+import { FT, av, fieldCtl, filePrev, fileType, fmtComment, lbl, progBar, rteTools } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 import { cellAssignee, cellDue, cellPrio, cellProject, cellStatus } from '../components/task-list.js';
 import { modalHtml } from './modals.js';
 import { popHtml } from './popovers.js';
 import { paletteHtml } from './palette.js';
+import { relationsHtml } from '../features/relations.js';
 import { subtaskHtml } from '../features/subtasks.js';
 
 export function renderLayer() {
@@ -74,6 +75,7 @@ export function drawerHtml(t) {
         ${prop('calendar-arrow-up', 'Start date', `<button class="pillbtn ${t.start ? '' : 'empty'}" data-a="pop" data-pop="date" data-field="start" data-id="${t.id}">${ic('calendar', 13)}${t.start ? fmtDate(t.start) : 'Set date'}</button>`)}
         ${prop('folder', 'Project', cellProject(t))}
         ${prop('tag', 'Labels', `<button class="pillbtn ${t.labels.length ? '' : 'empty'}" data-a="pop" data-pop="labels" data-id="${t.id}" style="flex-wrap:wrap;height:auto;min-height:26px;padding:3px 7px">${t.labels.length ? t.labels.map(lbl).join('') : ic('tag', 13) + 'Add labels'}</button>`)}
+        ${milestonesOf(p).length ? prop('flag', 'Milestone', `<button class="pillbtn ${msOf(t) ? '' : 'empty'}" data-a="pop" data-pop="milestone" data-id="${t.id}">${ic('flag', 13)}<span class="trunc">${esc(msOf(t)?.name || 'None')}</span></button>`) : ''}
         ${prop('repeat', 'Repeat', `<button class="pillbtn ${t.recur ? '' : 'empty'}" data-a="pop" data-pop="recur" data-id="${t.id}">${ic('repeat', 13)}${t.recur || 'Does not repeat'}</button>`)}
         ${prop('timer', 'Estimate', `<button class="pillbtn ${t.estimate ? '' : 'empty'}" data-a="pop" data-pop="estimate" data-id="${t.id}">${ic('timer', 13)}${t.estimate ? esc(t.estimate) : 'Add estimate'}</button>`)}
         ${prop('git-branch', 'Blocked by', `<button class="pillbtn ${t.deps.length ? '' : 'empty'}" data-a="pop" data-pop="deps" data-id="${t.id}" style="height:auto;min-height:26px;flex-wrap:wrap">${t.deps.length ? t.deps.map(d => (task(d) ? `<span class="depchip mono" style="font-size:11px;padding:1px 5px;border-radius:4px;background:var(--surface-3)">${task(d).key}</span><span class="trunc" style="max-width:160px">${esc(task(d).title)}</span>` : '')).join('') : ic('git-branch', 13) + 'None'}</button>`)}
@@ -81,18 +83,7 @@ export function drawerHtml(t) {
         ${p.fields.map(f => prop(FTYPES[f.type].icon, `<span class="trunc" title="${esc(f.name)}">${esc(f.name)}</span>`, fieldCtl(t, f, 'pillbtn wrap'))).join('')}
       </dl>
 
-      <div class="dsec"><div class="dsec-h"><h3 id="d-desc-l">Description</h3><div class="rte-tb" role="toolbar" aria-label="Formatting" aria-controls="d-desc">
-          ${[
-            ['bold', 'bold', 'Bold'],
-            ['italic', 'italic', 'Italic'],
-            ['insertUnorderedList', 'list', 'Bulleted list'],
-            ['insertOrderedList', 'list-ordered', 'Numbered list'],
-            ['formatBlock:h4', 'heading', 'Heading'],
-            ['createLink', 'link', 'Link'],
-          ]
-            .map(([c, i, n]) => `<button class="ibtn ibtn-xs" data-cmd="${c}" data-tip="${n}" aria-label="${n}">${ic(i, 13)}</button>`)
-            .join('')}
-        </div></div>
+      <div class="dsec"><div class="dsec-h"><h3 id="d-desc-l">Description</h3>${rteTools('d-desc')}</div>
         <div class="rte"><div class="rte-body" id="d-desc" contenteditable="true" data-rte="${t.id}" data-ph="Add a description…" role="textbox" aria-multiline="true" aria-labelledby="d-desc-l">${descHtml(t.desc)}</div></div>
       </div>
 
@@ -100,6 +91,8 @@ export function drawerHtml(t) {
         ${t.subtasks.map(s => `<div class="subt ${s.done ? 'done' : ''}${fxc('added', s.id)}${fxc('done', s.id)}"><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-a="toggleSub" data-id="${t.id}" data-sid="${s.id}" aria-label="${s.done ? 'Reopen' : 'Complete'} subtask ${esc(s.title)}"><button class="s" data-a="openSub" data-id="${t.id}" data-sid="${s.id}">${esc(s.title)}</button>${s.due ? `<span class="due ${!s.done && diffD(parse(s.due), TODAY) < 0 ? 'over' : ''}">${ic('calendar', 12)}${relDate(s.due)}</span>` : ''}${s.assignee ? av(s.assignee, 'sm') : ''}<button class="ibtn ibtn-xs x" data-a="openSub" data-id="${t.id}" data-sid="${s.id}" aria-label="Open subtask details" tabindex="-1">${ic('chevron-right', 14)}</button></div>`).join('')}
         <div class="subt" style="color:var(--text-3)">${ic('plus', 15)}<input class="inline-in" id="d-sub" data-key-enter="addSub" data-id="${t.id}" placeholder="Add subtask" aria-label="Add subtask" style="font-size:13.5px"></div>
       </div>
+
+      ${relationsHtml(t)}
 
       <div class="dsec"><div class="dsec-h"><h3>Attachments</h3><span class="cnt">${t.attachments.length}</span><div class="acts"><label class="btn btn-sm btn-ghost" style="cursor:pointer">${ic('upload', 13)}Upload<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label></div></div>
         ${ups.map(x => `<div class="upl" style="margin-bottom:6px"><span class="ftype" style="--c:${FT[fileType(x.name)].c}">${ic(FT[fileType(x.name)].i, 14)}</span><div class="grow"><div class="row"><span class="trunc">${esc(x.name)}</span><span class="sp"></span><span class="faint num" id="upct-${x.id}" style="font-size:11px">${x.pct}%</span></div><div class="prog" style="margin-top:5px"><i id="upbar-${x.id}" style="--p:${x.pct / 100}"></i></div></div></div>`).join('')}

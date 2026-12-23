@@ -78,6 +78,9 @@ export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
 export const colOfTask = t => colOf(proj(t.project), t);
 /* What choosing a column sets on a task. In a project without its own columns, the status says it all. */
 export const colPatch = (p, c) => (p?.columns.length ? { status: c.status, col: c.id } : { status: c.status });
+/* Milestones by date, and the one a task is in. */
+export const milestonesOf = p => [...(p?.milestones || [])].sort((a, b) => a.date.localeCompare(b.date));
+export const msOf = t => proj(t.project)?.milestones.find(m => m.id === t.milestone);
 export const fieldVal = (t, f) => fieldValue(f, t.custom[f.id] ?? null) ?? null;
 export function projectFromKey(key) {
   if (!key) return null;

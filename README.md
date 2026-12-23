@@ -27,6 +27,7 @@ from Gr8r Studio. The merged changes in this fork include:
 - Task following, due reminders, notification webhooks, calendar feeds, and daily database backups.
 - Automatic scheduling from blockers, and baselines to compare a project's plan with.
 - Board columns and custom fields per project.
+- Task relations, milestones that tasks can belong to, project pages, and a time report.
 - A file repository with folders, storage limits, and PDF and Word viewing.
 - Markdown descriptions and comments, attachment previews, and layout and branding changes.
 

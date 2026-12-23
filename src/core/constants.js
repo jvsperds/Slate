@@ -156,6 +156,12 @@ export const EMOJIS = ['👍', '🎉', '❤️', '👀', '🚀', '✅'];
 export const MAX_FILE = 2048;
 export const fmtMb = n => (n < 1024 ? `${n} MB` : `${+(n / 1024).toFixed(1)} GB`);
 export const FILE_TYPES = ['fig', 'pdf', 'zip', 'img', 'sheet', 'doc', 'code', 'other'];
+/* How one task relates to another, as stored on the first; `back` is how the other task shows it. */
+export const RELS = {
+  relates: { name: 'Related to', back: 'Related to' },
+  duplicates: { name: 'Duplicates', back: 'Duplicated by' },
+  part: { name: 'Part of', back: 'Includes' },
+};
 /* Next due date (yyyy-mm-dd) of a repeating task. Monthly keeps the day, clamped to shorter months. */
 export function nextDue(due, recur) {
   const [y, m, d] = due.split('-').map(Number);

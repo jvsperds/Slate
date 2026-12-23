@@ -2,7 +2,7 @@
 import { DAY, TODAY, diffD, esc, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { FTYPES, PR, PRIOS, colOf, colsOf } from '../core/constants.js';
-import { D, S, canSee, colPatch, fieldVal, isOver, mem, pColor, proj, projectFromKey, visibleProjects } from '../core/store.js';
+import { D, S, canSee, colPatch, fieldVal, isOver, mem, milestonesOf, msOf, pColor, proj, projectFromKey, visibleProjects } from '../core/store.js';
 import { av, fieldText, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 
 export const FIELDS = {
@@ -56,6 +56,11 @@ export const FIELDS = {
   },
 };
 const EMPTY = { id: 'none', name: 'Empty' };
+const MILESTONE = {
+  name: 'Milestone',
+  icon: 'flag',
+  opts: p => [...milestonesOf(p).map(m => ({ id: m.id, name: m.name, html: ic('flag', 14) })), { id: 'none', name: 'No milestone' }],
+};
 const customOpts = f =>
   FTYPES[f.type].options
     ? [...f.options, EMPTY]
@@ -67,6 +72,7 @@ const customOpts = f =>
 /* What a project's views can filter on. Its own fields have the key `cf:<id>`. */
 export const filterFields = p => ({
   ...FIELDS,
+  ...(p?.milestones.length && { milestone: MILESTONE }),
   ...Object.fromEntries((p?.fields || []).map(f => ['cf:' + f.id, { name: esc(f.name), icon: FTYPES[f.type].icon, opts: () => customOpts(f) }])),
 });
 /* A filter can outlive its field. It then lets every task through. */
@@ -95,7 +101,8 @@ export function matchF(t, f, p) {
     const v = fieldVal(t, F);
     const ids = v === null ? ['none'] : FTYPES[F.type].options || F.type === 'person' ? [v].flat() : ['any'];
     hit = f.v.some(x => ids.includes(x));
-  } else if (f.f === 'status') hit = f.v.includes(colOf(p, t).id);
+  } else if (f.f === 'milestone') hit = f.v.includes(msOf(t)?.id || 'none');
+  else if (f.f === 'status') hit = f.v.includes(colOf(p, t).id);
   else if (f.f === 'labels') hit = f.v.some(v => t.labels.includes(v));
   else if (f.f === 'assignee') hit = f.v.includes(t.assignee || 'none');
   else if (f.f === 'due') {
@@ -138,6 +145,7 @@ export function sortTasks(ts, s, p) {
       created: t => -t.created,
       updated: t => -t.updated,
       estimate: t => t.estimate || 'zzz',
+      milestone: t => msOf(t)?.date || '9999',
       project: t => proj(t.project)?.name,
     }[s.f] ||
     (t => t.order);
@@ -161,6 +169,8 @@ export function groupTasks(ts, g, p) {
     groups = visibleProjects()
       .filter(canSee)
       .map(p => ({ key: p.id, name: p.name, html: `<span class="pdot" style="--c:${pColor(p)}"></span>`, set: { project: p.id } }));
+  else if (g === 'milestone')
+    groups = MILESTONE.opts(p).map(m => ({ key: m.id, name: m.name, html: m.html, set: { milestone: m.id === 'none' ? null : m.id } }));
   else if (g === 'due')
     groups = [
       { key: 'overdue', name: 'Overdue' },
@@ -173,6 +183,7 @@ export function groupTasks(ts, g, p) {
     G.tasks = ts.filter(t => {
       if (g === 'status') return colOf(p, t).id === G.key;
       if (g === 'assignee') return (t.assignee || 'none') === G.key;
+      if (g === 'milestone') return (msOf(t)?.id || 'none') === G.key;
       if (g === 'due') return matchF(t, { f: 'due', op: 'is', v: [G.key] });
       return t[g] === G.key;
     });
@@ -210,12 +221,13 @@ export function viewToolbar(key, opt = {}) {
       start: 'Start date',
       estimate: 'Estimate',
       project: 'Project',
+      milestone: 'Milestone',
     }[F ? '' : v.sort.f] || (F ? esc(F.name) : 'Manual');
   return `<div class="toolbar" role="toolbar">
     <div class="inwrap">${ic('search', 13)}<input class="input search-sm" id="vq-${key}" data-in="viewQ" data-key="${key}" placeholder="Search tasks" value="${esc(v.q)}" aria-label="Search tasks"></div>
     <button class="btn btn-ghost ${v.filters.length ? 'on' : ''}" data-a="pop" data-pop="filter" data-key="${key}">${ic('list-filter', 14)}Filter${v.filters.length ? ` <span class="badge accent" style="height:16px;padding:0 5px">${v.filters.length}</span>` : ''}</button>
     <button class="btn btn-ghost" data-a="pop" data-pop="sort" data-key="${key}">${ic('arrow-up-down', 14)}<span class="hide-m">Sort:</span> ${sortName}</button>
-    ${opt.group !== false ? `<button class="btn btn-ghost" data-a="pop" data-pop="group" data-key="${key}">${ic('rows-3', 14)}<span class="hide-m">Group:</span> ${{ status: 'Status', priority: 'Priority', assignee: 'Assignee', project: 'Project', due: 'Due date', none: 'None' }[v.group]}</button>` : ''}
+    ${opt.group !== false ? `<button class="btn btn-ghost" data-a="pop" data-pop="group" data-key="${key}">${ic('rows-3', 14)}<span class="hide-m">Group:</span> ${{ status: 'Status', priority: 'Priority', assignee: 'Assignee', project: 'Project', due: 'Due date', milestone: 'Milestone', none: 'None' }[v.group]}</button>` : ''}
     ${opt.cols ? `<button class="btn btn-ghost" data-a="pop" data-pop="cols" data-key="${key}">${ic('columns-3', 14)}Columns</button>` : ''}
     ${opt.extra || ''}
     <span class="sp"></span>
