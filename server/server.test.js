@@ -5,9 +5,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from './app.js';
+import { openDb } from './db.js';
 import { nextDue } from '../src/core/constants.js';
 
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'docket-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'slate-'));
 const PW = 'correct-horse-1';
 let app, server, base, owner, bea, gus, ownerKey, beaKey;
 
@@ -84,7 +85,7 @@ test('nothing is readable without signing in', async () => {
     401,
     'MCP needs a key, not a cookie',
   );
-  assert.equal((await v1('docket_nope', 'GET', '/me')).status, 401);
+  assert.equal((await v1('slate_nope', 'GET', '/me')).status, 401);
 });
 
 test('login: wrong password, unknown email and throttling', async () => {
@@ -109,7 +110,7 @@ test('data, sessions and keys survive a restart', async () => {
   assert.equal(app.setupPath, null);
   assert.ok((await owner.state()).tasks.some(t => t.id === 't1'));
   assert.equal((await v1(ownerKey, 'GET', '/me')).body.email, 'olive@example.com');
-  const raw = fs.readFileSync(path.join(dataDir, 'docket.db'), 'latin1') + fs.readFileSync(path.join(dataDir, 'docket.db-wal'), 'latin1');
+  const raw = fs.readFileSync(path.join(dataDir, 'slate.db'), 'latin1') + fs.readFileSync(path.join(dataDir, 'slate.db-wal'), 'latin1');
   for (const s of [PW, ownerKey, owner.cookie.split('=')[1]]) assert.ok(!raw.includes(s), 'secrets are stored only as hashes');
 });
 
@@ -296,4 +297,19 @@ test('password change and member removal end other access at once', async () => 
   assert.equal((await other.call('GET', '/api/state')).status, 401);
   assert.equal((await v1(key, 'GET', '/me')).status, 401);
   assert.equal((await owner.call('DELETE', `/api/members/${(await owner.state()).me}`)).status, 403);
+});
+
+test('a database from before the rename is picked up with its last writes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slate-old-'));
+  const live = openDb(dir);
+  live.insert('ws', { id: 1, name: 'Kept', c: 'blue', v: 1 });
+  // Copied while open, so the row is still only in the WAL, as after a crash.
+  const old = fs.mkdtempSync(path.join(os.tmpdir(), 'slate-old-'));
+  for (const s of ['', '-wal']) fs.copyFileSync(path.join(dir, 'slate.db' + s), path.join(old, 'docket.db' + s));
+  live.close();
+  const db = openDb(old);
+  assert.equal(db.get('SELECT name FROM ws').name, 'Kept');
+  db.close();
+  assert.deepEqual(fs.readdirSync(old), ['slate.db']);
+  for (const d of [dir, old]) fs.rmSync(d, { recursive: true });
 });

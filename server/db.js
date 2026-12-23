@@ -72,9 +72,21 @@ const decode = row => {
 };
 const encode = (k, v) => (JSON_COLS.has(k) ? JSON.stringify(v) : typeof v === 'boolean' ? +v : (v ?? null));
 
+/* The app was called Docket before 1.2. Leaving WAL mode first folds pending writes into the one file that moves. */
+function adoptOldName(old, file) {
+  if (fs.existsSync(file) || !fs.existsSync(old)) return;
+  const sql = new DatabaseSync(old);
+  const { journal_mode: mode } = sql.prepare('PRAGMA journal_mode = DELETE').get();
+  sql.close();
+  if (mode !== 'delete') throw new Error(`${old} is in use. Stop the old server first`);
+  fs.renameSync(old, file);
+}
+
 export function openDb(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const sql = new DatabaseSync(path.join(dataDir, 'docket.db'));
+  const file = path.join(dataDir, 'slate.db');
+  adoptOldName(path.join(dataDir, 'docket.db'), file);
+  const sql = new DatabaseSync(file);
   sql.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA synchronous = FULL;');
   const cache = new Map();
   const prep = q => cache.get(q) || cache.set(q, sql.prepare(q)).get(q);

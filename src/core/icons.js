@@ -14,7 +14,7 @@ export function ic(name, size = 16, cls = '') {
 const MARK = px =>
   `<svg width="${px}" height="${px}" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#4B5BD6"/><path d="M8 10.5l2.3 2.3 4-4.3M18.5 10.5H24M8.5 17H24M8.5 23H18" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export const LOGO = (h = 22) =>
-  `<span class="logo" role="img" aria-label="Docket" style="font-size:${Math.round(h * 0.82)}px">${MARK(h)}<span aria-hidden="true">Docket</span></span>`;
+  `<span class="logo" role="img" aria-label="Slate" style="font-size:${Math.round(h * 0.82)}px">${MARK(h)}<span aria-hidden="true">Slate</span></span>`;
 export function wsLogo(w, px = 22) {
   return `<span class="ws-logo" style="--c:${w.c};width:${px}px;height:${px}px;font-size:${Math.max(9, Math.round(px * 0.46))}px">${esc(w.name[0])}</span>`;
 }
