@@ -51,9 +51,7 @@ are preserved; changes here do not imply their endorsement.
 6. **Configure integrations.** Settings contains account options, notifications, calendar feeds,
    API keys and MCP. Administrative options depend on your role.
 
-Custom project columns and eight custom field types are implemented in
-[PR #42](https://github.com/jvsperds/slate/pull/42). They are pending merge into `main`;
-this guide does not assume they are included in the published `1.2.0` image.
+This guide describes `1.3.0`. The `1.2.0` image lacks many of these features, including custom columns and fields.
 
 ## Run it
 
@@ -141,18 +139,16 @@ Avoid sharing full `docker compose config` output if your configuration contains
 
 #### Use a published image
 
-A package exists at [GitHub Container Registry](https://github.com/users/jvsperds/packages/container/package/slate),
-with `1.2.0` and `latest` tags verified on December 23, 2026. It is currently **private** and does not
-have a repository association. You may need to open the package directly rather than the repository's Packages panel.
-The `main` branch has no GitHub Actions publishing workflow, so a source merge does not publish an image.
+A package exists at [GitHub Container Registry](https://github.com/users/jvsperds/packages/container/package/slate).
+Merges to `main` do not publish an image; see [Publish an image](#publish-an-image).
 
 To use the existing package, replace `build: .` with:
 
 ```yaml
-image: ghcr.io/jvsperds/slate:1.2.0
+image: ghcr.io/jvsperds/slate:1.3.0
 ```
 
-Keep the remaining service settings and volume. Authenticate with a GitHub account that has package access;
+Keep the remaining service settings and volume. If the package is public, skip the login. If it is private, authenticate with a GitHub account that has package access;
 use a classic personal access token with `read:packages`, supplied through standard input:
 
 ```bash
@@ -189,6 +185,15 @@ docker compose cp files/. slate:/data/files
 docker compose run --rm -u root slate sh -c "rm -f /data/slate.db-wal /data/slate.db-shm && chown -R node:node /data/slate.db /data/files"
 docker compose start
 ```
+
+#### Publish an image
+
+1. Merge a version bump to `main` (`package.json`, `package-lock.json` and `serverInfo` in `server/api.js`)
+   and wait for CI to pass.
+2. Run the **Publish image** workflow on `main`. It pushes the version tag and `latest` for `linux/amd64`,
+   and stops if that version already exists.
+
+The package must grant this repository **Write** under **Manage Actions access** in its settings.
 
 ### Back up and restore
 

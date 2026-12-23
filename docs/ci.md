@@ -3,7 +3,8 @@
 CI runs on pull requests into `main`, pushes to `main`, and manual dispatch.
 `Quality` installs the lockfile dependencies and checks lint, formatting, tests, and the production build.
 `Docker` validates Compose, builds the image, checks the upstream license is present, and starts
-it to check the authentication-status endpoint. It does not publish a package or deploy the app.
+it to check the authentication-status endpoint. It does not publish a package or deploy the app;
+the separate, manually run `Publish image` workflow [publishes the image](operations.md#publish-an-image).
 Actions use pinned commit SHAs, read-only repository permissions, and time limits.
 
 ## Main branch policy
