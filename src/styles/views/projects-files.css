@@ -315,3 +315,76 @@
   border-color: var(--accent-line);
   color: var(--text);
 }
+/* ---------- folders, storage, baseline changes ---------- */
+.fhead {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  font-size: var(--fs-sm);
+}
+.fuse {
+  width: 260px;
+  max-width: 100%;
+}
+.fdirs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.fdir {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text-2);
+  text-align: left;
+  cursor: pointer;
+}
+.fdir:hover {
+  border-color: var(--border-strong);
+}
+.fdir .grow {
+  min-width: 0;
+}
+.fdir .fn {
+  display: block;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.fdir .fm {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+.fsub {
+  margin: 0 0 10px;
+  font-size: var(--fs);
+  font-weight: 600;
+}
+.fopen {
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.fopen:hover {
+  text-decoration: underline;
+}
+.bl-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bl-row {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider);
+  font-size: var(--fs-sm);
+}

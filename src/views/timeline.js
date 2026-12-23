@@ -1,12 +1,17 @@
 /* ---------- TIMELINE ---------- */
 import { $, MON, MONL, TODAY, addD, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, allTasks, canSee, pColor, proj, task, taskProg, visibleProjects } from '../core/store.js';
+import { S, allTasks, canSee, pColor, proj, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
 import { av, empty, stIcon } from '../ui/helpers.js';
 import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { startOfWeek } from './calendar.js';
+import { baselinesOf, changesSince, countChanges, shownBaseline } from '../features/baselines.js';
 
-export function tlControls() {
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export function tlControls(p) {
+  const b = p && shownBaseline(p.id);
+  const open = p ? tasksOf(p.id).filter(t => t.deps.length && t.status !== 'done') : [];
+  const auto = open.length > 0 && open.every(t => t.auto);
   return `<div class="seg" style="margin-left:4px">${[
     ['week', 'Weeks'],
     ['month', 'Months'],
@@ -21,7 +26,18 @@ export function tlControls() {
   ]
     .map(([k, n]) => `<option value="${k}" ${S.ui.tlGroup === k ? 'selected' : ''}>${n}</option>`)
     .join('')}</select>
-  <button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>`;
+  <button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>${
+    p
+      ? `<button class="btn btn-ghost ${auto ? 'on' : ''}" data-a="autoAll" data-project="${p.id}" aria-pressed="${auto}" data-tip="Start every task after its last blocker ends">${ic('calendar-clock', 14)}Auto-schedule</button>
+  <select class="select" style="height:26px;width:auto;max-width:200px;font-size:12px" data-in="baseline" data-project="${p.id}" aria-label="Compare with a baseline"><option value="">No baseline</option>${baselinesOf(
+    p.id,
+  )
+    .map(x => `<option value="${x.id}" ${x === b ? 'selected' : ''}>Compare: ${esc(x.name)}</option>`)
+    .join(
+      '',
+    )}<option value="new">Save a baseline…</option></select>${b ? `<button class="btn btn-ghost" data-a="showBaseline" data-id="${b.id}">${ic('git-compare', 14)}${plural(countChanges(changesSince(b)), 'change')}</button>` : ''}`
+      : ''
+  }`;
 }
 export function timelineHtml(ts, key, p) {
   const dw = S.ui.tlZoom === 'week' ? 32 : 11;
@@ -82,6 +98,14 @@ export function timelineHtml(ts, key, p) {
         }).join('')
       : '';
   const glines = Array.from({ length: nDays / 7 }, (_, i) => `<div class="tl-gl" style="left:${i * 7 * dw}px"></div>`).join('');
+  const before = new Map((p && shownBaseline(p.id)?.items.map(i => [i.id, i])) || []);
+  /* Where the baseline had the task, when that is not where it is now. */
+  const wasBar = (t, y) => {
+    const b = before.get(t.id);
+    if (!b?.due || (b.due === t.due && b.start === t.start)) return '';
+    const s = b.start || b.due;
+    return `<div class="bar-was" style="left:${X(s)}px;top:${y + 32}px;width:${(diffD(parse(b.due), parse(s)) + 1) * dw}px" title="Baseline: ${fmtDate(s)} → ${fmtDate(b.due)}"></div>`;
+  };
   const bars = rows
     .map((r, i) => {
       const y = i * RH;
@@ -94,7 +118,7 @@ export function timelineHtml(ts, key, p) {
       const w = Math.max(dw, (diffD(parse(t.due), parse(s)) + 1) * dw);
       const c = g === 'status' || g === 'none' ? pColor(pp) : `var(--st-${t.status})`;
       const inside = w > 110;
-      return `<div class="tl-rowbg" style="top:${y}px"></div><div class="bar ${t.status === 'done' ? 'done' : ''}" style="--c:${c};left:${x}px;top:${y + 7}px;width:${w}px" data-bar="${t.id}" data-dw="${dw}" data-a="openTask" data-id="${t.id}" data-ctx="task" title="${esc(t.title)} · ${fmtDate(s)} → ${fmtDate(t.due)}"><span class="pf" style="width:${taskProg(t)}%"></span>${inside ? `${av(t.assignee, 'sm', false)}<span class="trunc">${esc(t.title)}</span>` : ''}</div>${inside ? '' : `<div class="bar-lbl" style="left:${x + w + 8}px;top:${y + 10}px">${esc(t.title)}</div>`}`;
+      return `<div class="tl-rowbg" style="top:${y}px"></div><div class="bar ${t.status === 'done' ? 'done' : ''}" style="--c:${c};left:${x}px;top:${y + 7}px;width:${w}px" data-bar="${t.id}" data-dw="${dw}" data-a="openTask" data-id="${t.id}" data-ctx="task" title="${esc(t.title)} · ${fmtDate(s)} → ${fmtDate(t.due)}${t.auto ? ' · scheduled automatically' : ''}"><span class="pf" style="width:${taskProg(t)}%"></span>${inside ? `${av(t.assignee, 'sm', false)}<span class="trunc">${esc(t.title)}</span>` : ''}</div>${inside ? '' : `<div class="bar-lbl" style="left:${x + w + 8}px;top:${y + 10}px">${esc(t.title)}</div>`}${wasBar(t, y)}`;
     })
     .join('');
   // dependency paths
@@ -187,5 +211,5 @@ export function pageWsTimeline() {
     S.ui.tlGroup = 'project';
   }
   return `<div class="page flush"><div class="ph"><div><h1>Timeline</h1><p>Schedules, dependencies, and milestones across projects.</p></div></div>
-  ${viewToolbar(key, { group: false, extra: tlControls(key) })}${timelineHtml(applyView(allTasks(), v), key, null)}</div>`;
+  ${viewToolbar(key, { group: false, extra: tlControls() })}${timelineHtml(applyView(allTasks(), v), key, null)}</div>`;
 }

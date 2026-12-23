@@ -3,12 +3,13 @@
    ===================================================================== */
 import { ago, dOff, esc, fmtDate } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
-import { STATUSES } from '../core/constants.js';
+import { MAX_FILE, STATUSES } from '../core/constants.js';
 import { D, S, me } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
 import { toast } from '../ui/toast.js';
 import { reloadAccount } from '../actions/actions.js';
 import { labelsPane } from '../features/labels.js';
+import { storageBar } from '../views/files.js';
 import { permsTable, teamsGrid } from './members.js';
 import { page404 } from './errors.js';
 import { SHORTCUTS } from '../overlays/modals.js';
@@ -30,6 +31,7 @@ export const SET_NAV = [
       ['labels', 'Labels', 'tag'],
       ['projects', 'Projects', 'folder-kanban'],
       ['permissions', 'Permissions', 'shield'],
+      ['storage', 'Storage', 'hard-drive'],
       ['import', 'Import', 'import'],
       ['github', 'GitHub', 'git-pull-request'],
     ],
@@ -234,6 +236,23 @@ export function settingsBody(sec, title) {
             }
       <p class="muted" style="font-size:13px;max-width:560px;margin-top:14px">Name a task in the pull request's title or branch (<code>WEB-12</code>), or write “Closes WEB-12” in its description. The task is completed when the pull request merges into the default branch.</p>
       <div class="row" style="gap:8px"><button class="btn ${a.github ? 'btn-secondary' : 'btn-primary'}" data-a="newGithub" id="gh-new">${a.github ? 'Replace secret' : 'Connect GitHub'}</button>${a.github ? '<button class="btn btn-danger-ghost" data-a="delGithub">Disconnect</button>' : ''}</div>`)
+      );
+    }
+    case 'storage': {
+      const l = d.ws.limits;
+      const num = (id, name, unit, v, hint) =>
+        `<div class="field"><label class="label" for="${id}">${name} (${unit})</label><input class="input num" type="number" min="0" step="any" id="${id}" value="${v}" aria-describedby="${id}-h"><span class="hint" id="${id}-h">${hint}</span></div>`;
+      return (
+        H('What uploaded files may take up. Files are kept on the server next to the database.') +
+        storageBar(d.ws.used, l.total) +
+        (['Owner', 'Admin'].includes(me().role)
+          ? `<form class="sblock col" data-submit="saveLimits" style="gap:14px;max-width:440px">
+      ${num('lim-total', 'Whole workspace', 'GB', +(l.total / 1024).toFixed(3), '0 is no limit.')}
+      ${num('lim-project', 'Each project', 'GB', +(l.project / 1024).toFixed(3), '0 is no limit.')}
+      ${num('lim-file', 'One file', 'MB', l.file, `0 is the most the server takes, ${MAX_FILE} MB.`)}
+      <p class="hint" style="margin:0">Lowering a limit deletes nothing; it stops new uploads. A deleted file leaves the disk after about nine days, once no backup needs it.</p>
+      <div><button class="btn btn-primary" data-a="saveLimits">Save limits</button></div></form>`
+          : '<p class="muted" style="font-size:13px;margin-top:14px">Admins set the limits.</p>')
       );
     }
     case 'permissions':

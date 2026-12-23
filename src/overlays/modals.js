@@ -9,6 +9,7 @@ import { columnsModal } from '../features/columns.js';
 import { fieldsModal } from '../features/fields.js';
 import { labelModal } from '../features/labels.js';
 import { teamModal } from '../features/teams.js';
+import { baselineModal } from '../features/baselines.js';
 
 export function openModal(m) {
   S.ui.modalOpeners = S.ui.modalOpeners || [];
@@ -69,7 +70,9 @@ export function modalHtml(m) {
     case 'label':
       return wrap('sm', labelModal(m, H));
     case 'filePreview':
-      return wrap('lg', filePreviewModal(m, H));
+      return wrap('xl', filePreviewModal(m, H));
+    case 'baseline':
+      return wrap('lg', baselineModal(m, H));
     case 'links':
       return wrap(
         '',
@@ -308,6 +311,8 @@ function shown(f) {
   // Phones often can't show a PDF inside a page, so there is always a way to open it.
   if (/\.pdf$/i.test(f.name))
     return `<iframe src="${src}" title="${esc(f.name)}" style="display:block;width:100%;height:60vh;border:0"></iframe><a class="link" href="${src}" target="_blank" rel="noopener" style="display:block;padding:8px 12px;font-size:12.5px">Open in a new tab</a>`;
+  if (/\.docx$/i.test(f.name))
+    return `<div id="docx-view" data-id="${f.id}" data-keep="docx:${f.id}" tabindex="0" role="document" aria-label="${esc(f.name)}" style="height:60vh;overflow:auto;background:var(--sunken)"></div>`;
   return filePrev(f).replace('class="fprev"', 'class="fprev" style="aspect-ratio:16/9"');
 }
 export function filePreviewModal(m, H) {

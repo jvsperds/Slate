@@ -60,6 +60,8 @@ import './actions/teams.js';
 import './actions/subtasks.js';
 import './actions/archive.js';
 import './actions/export.js';
+import './actions/planning.js';
+import './actions/files.js';
 import { S, D } from './core/store.js';
 import { api, connectUi } from './core/sync.js';
 import { toast } from './ui/toast.js';
