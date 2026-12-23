@@ -156,6 +156,10 @@ export function openDb(dataDir) {
   const cache = new Map();
   const prep = q => cache.get(q) || cache.set(q, sql.prepare(q)).get(q);
 
+  const backupDir = path.join(dataDir, 'backups');
+  const backups = () =>
+    (fs.existsSync(backupDir) ? fs.readdirSync(backupDir) : []).filter(f => /^slate-\d{4}-\d\d-\d\d\.db$/.test(f)).sort(); // prettier-ignore
+
   const db = {
     filePath: blob => path.join(filesDir, blob),
     all: (q, ...a) =>
@@ -187,6 +191,8 @@ export function openDb(dataDir) {
     },
     /* Deleted rows stay a day so Undo can bring them back intact, then go for good. */
     purge(before = Date.now() - 864e5) {
+      // Daily copies are rotated by number, so after a pause the oldest can be older than KEEP.
+      const unneeded = Math.min(Date.now() - KEEP, ...backups().map(f => fs.statSync(path.join(backupDir, f)).mtimeMs));
       db.tx(() => {
         const old = 'deleted < ?';
         for (const c of ['comments', 'times']) db.run(`DELETE FROM ${c} WHERE ${old} OR task IN (SELECT id FROM tasks WHERE ${old})`, before, before);
@@ -206,7 +212,7 @@ export function openDb(dataDir) {
         db.run(`DELETE FROM labels WHERE ${old}`, before);
         // A file on disk outlives the backups that still name it.
         db.run('UPDATE blobs SET gone = ? WHERE gone IS NULL AND id NOT IN (SELECT blob FROM files)', Date.now());
-        db.run('DELETE FROM blobs WHERE gone < ? OR (gone IS NOT NULL AND length(data) > 0)', Date.now() - KEEP);
+        db.run('DELETE FROM blobs WHERE gone < ? OR (gone IS NOT NULL AND length(data) > 0)', unneeded);
         db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
         db.run('DELETE FROM tokens WHERE expires < ?', Date.now());
         // Access unused for 90 days, and registrations that never led to any. The rest stay: apps keep using theirs to reconnect.
@@ -218,24 +224,19 @@ export function openDb(dataDir) {
       const known = new Set(db.all('SELECT id FROM blobs').map(b => b.id));
       for (const f of fs.readdirSync(filesDir)) {
         const at = fs.statSync(path.join(filesDir, f), { throwIfNoEntry: false })?.mtimeMs;
-        if (!known.has(f) && at < Date.now() - KEEP) fs.rmSync(path.join(filesDir, f), { force: true });
+        if (!known.has(f) && at < unneeded) fs.rmSync(path.join(filesDir, f), { force: true });
       }
     },
     /* Once a day, a consistent copy in DATA_DIR/backups. The newest few are kept. */
     backup() {
-      const dir = path.join(dataDir, 'backups');
-      const to = path.join(dir, `slate-${new Date().toISOString().slice(0, 10)}.db`);
+      const to = path.join(backupDir, `slate-${new Date().toISOString().slice(0, 10)}.db`);
       if (fs.existsSync(to)) return;
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.mkdirSync(backupDir, { recursive: true, mode: 0o700 });
       const part = to + '.part'; // renamed when complete, so a crash never leaves half a backup under a real name
       fs.rmSync(part, { force: true });
       sql.prepare('VACUUM INTO ?').run(part);
       fs.renameSync(part, to);
-      const all = fs
-        .readdirSync(dir)
-        .filter(f => /^slate-\d{4}-\d\d-\d\d\.db$/.test(f))
-        .sort();
-      for (const f of all.slice(0, -BACKUPS)) fs.rmSync(path.join(dir, f));
+      for (const f of backups().slice(0, -BACKUPS)) fs.rmSync(path.join(backupDir, f));
     },
     close: () => sql.close(),
   };

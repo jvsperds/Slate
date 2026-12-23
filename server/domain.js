@@ -279,7 +279,7 @@ export function createDomain(db, onNotifs = () => {}) {
   }
   /* Moves the automatic tasks that a changed task leaves in the wrong place. */
   function reschedule(cx, touched) {
-    const projects = new Set([...touched.values()].filter(r => r.c === 'tasks').map(r => db.row('tasks', r.id)?.project));
+    const projects = new Set([...touched.values()].map(r => (r.c === 'tasks' ? db.row('tasks', r.id)?.project : r.c === 'projects' && r.id)));
     for (const { project } of projects.size ? db.all('SELECT DISTINCT project FROM tasks WHERE auto = 1 AND deleted IS NULL') : []) {
       if (!projects.has(project)) continue;
       for (const { id, ...dates } of schedule(db.all('SELECT * FROM tasks WHERE project = ? AND deleted IS NULL', project))) {
@@ -449,12 +449,13 @@ export function createDomain(db, onNotifs = () => {}) {
       need(cx.u, ch.project, EDIT);
       ch.key = takeKey(ch.project);
       cx.touch('projects', ch.project);
+      cx.touch('projects', old.project); // what it blocked there may move
     }
     if (!Object.keys(ch).length) return;
     const t = { ...old, ...ch };
     checkTask(t);
     if (ch.deps) checkLoop(t.id, ch.deps.filter(d => !old.deps.includes(d))); // prettier-ignore
-    if ('start' in ch && old.auto && !('auto' in set) && t.deps.length) ch.auto = false; // a start picked by hand wins
+    if ('start' in ch && old.auto && !('auto' in set)) ch.auto = false; // a start picked by hand wins
     if (ch.status) Object.assign(ch, ch.status === 'done' ? { completedAt: cx.now, prevStatus: old.status } : { completedAt: null });
     ch.updated = cx.now;
     db.update('tasks', old.id, ch);
@@ -794,7 +795,7 @@ export function createDomain(db, onNotifs = () => {}) {
             } else {
               need(u, set.project, EDIT);
               // Copying is allowed only from a file the caller can already open.
-              const src = db.all('SELECT * FROM files WHERE blob = ?', set.blob).find(f => level(u, db.row('projects', f.project)) >= VIEW);
+              const src = db.all('SELECT * FROM files WHERE blob = ? AND deleted IS NULL', set.blob).find(f => level(u, db.row('projects', f.project)) >= VIEW);
               if (!src) throw new HttpError(404, 'File not found');
               set.size = src.size;
               set.bytes = src.bytes;
@@ -826,9 +827,9 @@ export function createDomain(db, onNotifs = () => {}) {
         'baselines',
         (prev, set) => {
           need(cx.u, prev?.project || set.project, EDIT);
-          if (prev) delete set.project;
+          if (prev) return delete set.project;
           // shortcut: every baseline is sent whole to everyone in the project. Load them on demand if 20 is too few.
-          const { n } = db.get('SELECT count(*) AS n FROM baselines WHERE project = ? AND deleted IS NULL', prev?.project || set.project);
+          const { n } = db.get('SELECT count(*) AS n FROM baselines WHERE project = ? AND deleted IS NULL', set.project);
           if (n >= 20) throw new HttpError(400, 'A project can have 20 baselines. Delete one you no longer need');
         },
         set => ({

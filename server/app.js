@@ -200,7 +200,9 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       const size = bytes < 1024 ? `${bytes} B` : bytes < MB ? `${Math.round(bytes / 1024)} KB` : `${(bytes / MB).toFixed(1)} MB`;
       let r;
       try {
-        r = domain.upload(user, q, { blob, bytes, size });
+        const now = db.row('members', user.id); // access may have changed during a long upload
+        if (now.status !== 'active') throw new HttpError(401, 'Sign in to continue');
+        r = domain.upload(now, q, { blob, bytes, size });
       } catch (e) {
         fs.rmSync(db.filePath(blob), { force: true });
         throw e;

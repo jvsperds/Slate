@@ -89,7 +89,7 @@ export function updateTask(id, patch) {
   if (!t) return;
   let msgs = [];
   // Otherwise the server would move it straight back.
-  if ('start' in patch && patch.start !== t.start && t.auto && t.deps.length) {
+  if ('start' in patch && patch.start !== t.start && t.auto) {
     patch = { ...patch, auto: false };
     toast(`“${t.title}” is now scheduled by hand`, { kind: 'info' });
   }

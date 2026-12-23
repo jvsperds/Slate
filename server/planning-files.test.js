@@ -63,6 +63,19 @@ test('automatic tasks follow their blockers, and a start set by hand wins', asyn
   assert.deepEqual(await dates('b'), ['2026-12-10', '2026-12-11', false]);
 });
 
+test('moving a blocker to another project reschedules what it leaves behind', async () => {
+  await owner.sync(
+    op('projects', 'add', 'q1', { name: 'From' }),
+    op('projects', 'add', 'q2', { name: 'To' }),
+    op('tasks', 'add', 'q-late', { project: 'q1', title: 'Late', due: '2026-12-16' }),
+    op('tasks', 'add', 'q-early', { project: 'q1', title: 'Early', due: '2026-12-08' }),
+    op('tasks', 'add', 'q-next', { project: 'q1', title: 'Next', deps: ['q-late', 'q-early'], auto: true }),
+  );
+  assert.equal((await task('q-next')).start, '2026-12-17');
+  await owner.sync(op('tasks', 'set', 'q-late', { project: 'q2' }));
+  assert.equal((await task('q-next')).start, '2026-12-09');
+});
+
 test('blockers that would form a loop are refused', async () => {
   const r = await owner.sync(op('tasks', 'set', 'a', { deps: ['c'] }));
   assert.equal(r.status, 400);
@@ -95,6 +108,23 @@ test('uploads are files on disk, in folders', async () => {
   assert.equal((await owner.call('GET', '/api/files/' + fileIn(await put('empty.txt', '')).id)).text, '');
   for (const bad of ['../x', 'a//b', '/a', 'a/ b', 'a/..']) assert.equal((await put('x.doc', 'x', '&folder=' + encodeURIComponent(bad))).status, 400, bad);
   assert.equal((await put('x.doc', 'x', '', bea)).status, 404, 'a private project');
+});
+
+test('an upload is refused when access ends while it is on its way', async () => {
+  const ann = await h.join('Admin', 'ann@example.com', 'Ann');
+  const { me } = await ann.state();
+  const before = onDisk().length;
+  let more;
+  const sent = fetch(h.base + '/api/files?project=q1&type=doc&name=slow.doc', {
+    method: 'POST',
+    headers: { Cookie: ann.cookie },
+    body: new ReadableStream({ start: c => (c.enqueue(Buffer.from('a')), (more = c)) }),
+    duplex: 'half',
+  });
+  for (let i = 0; i < 200 && !onDisk().some(f => f.endsWith('.part')); i++) await new Promise(r => setTimeout(r, 10));
+  assert.equal((await owner.call('DELETE', '/api/members/' + me)).status, 200);
+  more.close();
+  assert.deepEqual([(await sent).status, onDisk().length], [401, before]);
 });
 
 test('storage limits: only admins set them, and nothing is left behind when one is hit', async () => {
@@ -142,7 +172,14 @@ test('deleted files stay on disk as long as a backup may name them', async () =>
   fs.utimesSync(file, 1, 1);
   h.app.db.purge(later);
   assert.ok(fs.existsSync(file), 'its row is gone, the bytes are kept');
-  h.app.db.run('UPDATE blobs SET gone = 1 WHERE id = ?', f.blob);
+  h.app.db.run('UPDATE blobs SET gone = 1000 WHERE id = ?', f.blob);
+  const dir = path.join(h.dataDir, 'backups');
+  const old = path.join(dir, 'slate-1970-01-01.db');
+  fs.writeFileSync(old, '');
+  fs.utimesSync(old, 0, 0);
+  h.app.db.purge(later);
+  assert.ok(fs.existsSync(file), 'an old backup that was not rotated out still counts');
+  fs.rmSync(old);
   const stray = path.join(h.dataDir, 'files', 'stray.part');
   fs.writeFileSync(stray, 'x');
   h.app.db.purge(later);
