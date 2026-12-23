@@ -17,6 +17,11 @@ project gave me the foundation; this fork is where I make it work the way I want
 I share it in case those choices are useful to someone else. Features and priorities follow
 my own needs, so this fork may take a different direction from upstream.
 
+**Maintenance expectations:** I do not have the capacity to maintain this as a supported
+project. Fixes, updates, issue responses, and pull request reviews are not guaranteed.
+The changes in this fork are heavily AI-generated — “AI slop maxed,” if you will.
+Expect rough edges and check that it works for your needs before relying on it.
+
 Slate is maintained independently and is not an official Gr8r Studio release. Credit for
 the original work belongs to its authors. Their copyright notice and the [MIT license](LICENSE)
 are preserved; changes here do not imply their endorsement.
