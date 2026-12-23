@@ -1,7 +1,7 @@
 /* ---------- drag & drop ---------- */
 import { $, $$, addD, diffD, fmtDate, iso, parse } from '../core/utils.js';
-import { PR, ST } from '../core/constants.js';
-import { D, S, proj, save, task } from '../core/store.js';
+import { PR, colOf, colsOf } from '../core/constants.js';
+import { D, S, colPatch, proj, projectFromKey, save, task } from '../core/store.js';
 import { mutate, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
@@ -82,6 +82,7 @@ document.addEventListener('dragover', e => {
     const ref = after || body.querySelector('.addcard, .composer');
     if (line.nextSibling !== ref || line.parentNode !== body) body.insertBefore(line, ref);
     DRAG.col = col.dataset.dropCol;
+    DRAG.key = col.dataset.key;
     DRAG.before = after ? after.dataset.dragCard : null;
   } else if (DRAG.type === 'row') {
     const row = e.target.closest('.trow[data-task-row]');
@@ -136,8 +137,10 @@ document.addEventListener('drop', e => {
   clearDropMarks();
   if (d.type === 'card' && d.col) {
     const t = task(d.id);
+    const p = proj(projectFromKey(d.key));
+    const to = colsOf(p).find(c => c.id === d.col);
     const colTs = D()
-      .tasks.filter(x => x.status === d.col && x.id !== t.id && !x.archived)
+      .tasks.filter(x => (!p || x.project === p.id) && colOf(p, x).id === d.col && x.id !== t.id && !x.archived)
       .sort((a, b) => a.order - b.order);
     let order;
     if (d.before) {
@@ -146,13 +149,13 @@ document.addEventListener('drop', e => {
       const nx = colTs[i];
       order = prev ? (prev.order + nx.order) / 2 : nx.order - 1;
     } else order = colTs.length ? colTs[colTs.length - 1].order + 1 : t.order;
-    const moved = t.status !== d.col;
+    const moved = colOf(p, t).id !== d.col;
     fxSet({ moved: t.id });
     mutate(() => {
       t.order = order;
-      if (moved) applyPatch(t, { status: d.col });
+      if (moved) applyPatch(t, colPatch(p, to));
     });
-    if (moved) toast(`Moved “${t.title}” to ${ST[d.col].name}`, { ms: 2200 });
+    if (moved) toast(`Moved “${t.title}” to ${to.name}`, { ms: 2200 });
   } else if (d.type === 'row' && d.target) {
     const t = task(d.id),
       tg = task(d.target);
@@ -167,7 +170,9 @@ document.addEventListener('drop', e => {
     const patch = {};
     if (v && d.group) {
       const g = v.group;
-      if (g === 'status' && ST[d.group]) patch.status = d.group;
+      const p = proj(projectFromKey(key));
+      const c = g === 'status' && colsOf(p).find(x => x.id === d.group);
+      if (c) Object.assign(patch, colPatch(p, c));
       if (g === 'priority' && PR[d.group]) patch.priority = d.group;
       if (g === 'assignee') patch.assignee = d.group === 'none' ? null : d.group;
       if (g === 'project' && proj(d.group)) patch.project = d.group;

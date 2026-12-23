@@ -26,11 +26,10 @@ from Gr8r Studio. The merged changes in this fork include:
 - Kaneo import, custom labels, time entries, CSV export, and milestone editing.
 - Task following, due reminders, notification webhooks, calendar feeds, and daily database backups.
 - Automatic scheduling from blockers, and baselines to compare a project's plan with.
+- Board columns and custom fields per project.
 - A file repository with folders, storage limits, and PDF and Word viewing.
 - Markdown descriptions and comments, attachment previews, and layout and branding changes.
 
-Custom project columns and custom fields are still pending in
-[PR #42](https://github.com/jvsperds/slate/pull/42); they are not part of `main` yet.
 These are fork changes, not a claim that the original project lacked every related UI feature.
 
 ## Docker Compose

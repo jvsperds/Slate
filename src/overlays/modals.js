@@ -3,8 +3,10 @@ import { $$, MOD, ago, esc, fmtDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PCOLORS, PERMS, PICONS } from '../core/constants.js';
 import { D, S, mem, pColor, proj, task, teamsList } from '../core/store.js';
-import { FT, av, filePrev, lbl, prPill, stPill } from '../ui/helpers.js';
+import { FT, av, colPill, filePrev, lbl, prPill } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
+import { columnsModal } from '../features/columns.js';
+import { fieldsModal } from '../features/fields.js';
 import { labelModal } from '../features/labels.js';
 import { teamModal } from '../features/teams.js';
 import { baselineModal } from '../features/baselines.js';
@@ -61,6 +63,10 @@ export function modalHtml(m) {
       return wrap('lg', shortcutsModal(H));
     case 'team':
       return wrap('', teamModal(m, H));
+    case 'columns':
+      return wrap('', columnsModal(m, H));
+    case 'fields':
+      return wrap('', fieldsModal(m, H));
     case 'label':
       return wrap('sm', labelModal(m, H));
     case 'filePreview':
@@ -93,7 +99,7 @@ export function taskModal(m, H) {
     <div class="field"><label class="sr" for="f-desc">Description</label><textarea class="textarea" id="f-desc" data-in="form" data-f="desc" placeholder="Add a description… (optional)" rows="3">${esc(f.desc)}</textarea></div>
     <div class="row" style="flex-wrap:wrap;gap:6px">
       ${formChip('project', `<span class="pdot" style="--c:${pColor(p)}"></span>${esc(p?.name || 'Project')}`, 'Project')}
-      ${formChip('status', stPill(f.status), 'Status')}
+      ${formChip('status', colPill(f), 'Status')}
       ${formChip('assignee', `${av(f.assignee, 'sm', false)}${esc(mem(f.assignee)?.name || 'Assignee')}`, 'Assignee')}
       ${formChip('priority', prPill(f.priority), 'Priority')}
       ${formChip('date', `${ic('calendar', 13)}${f.due ? 'Due ' + fmtDate(f.due) : 'Due date'}`, 'due')}

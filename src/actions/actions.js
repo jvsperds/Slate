@@ -2,8 +2,8 @@
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, plainText, uid } from '../core/utils.js';
-import { PR, PSTAT, fmtMins, nextDue, parseMins } from '../core/constants.js';
-import { D, S, allTasks, canSee, commentsOf, me, mem, proj, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { PR, PSTAT, colOf, colsOf, fmtMins, nextDue, parseMins } from '../core/constants.js';
+import { D, S, allTasks, canSee, colPatch, commentsOf, me, mem, proj, projectFromKey, save, task, tasksOf, visibleProjects } from '../core/store.js';
 import { api, flush, load, poll, restore, signOut, snapshot, startPolling } from '../core/sync.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
@@ -11,7 +11,7 @@ import { mutate, toast } from '../ui/toast.js';
 import { ROUTE_NAMES, autosize, focusKey, fxSet, go, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
 import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
-import { closePop, openPop, tgt } from '../overlays/popovers.js';
+import { closePop, openPop, selProject, tgt } from '../overlays/popovers.js';
 import { strengthMeter } from '../pages/settings.js';
 import { handleFiles } from '../features/uploads.js';
 
@@ -35,6 +35,7 @@ export function createTask(f) {
       project: p.id,
       title: 'Untitled',
       status: 'todo',
+      col: null,
       assignee: null,
       priority: 'none',
       due: null,
@@ -50,11 +51,13 @@ export function createTask(f) {
       order: maxO + 1,
       fav: false,
       recur: null,
+      custom: {},
       auto: false,
     },
     f,
     { project: p.id },
   );
+  t.status = colOf(p, t).status;
   t.id = f.id || uid('t');
   t.key = f.key || nextKey(p);
   D().tasks.push(t);
@@ -63,6 +66,7 @@ export function createTask(f) {
 }
 export function applyPatch(t, patch) {
   const msgs = [];
+  if (patch.status || patch.project) patch = { ...patch, status: colOf(proj(patch.project || t.project), { ...t, ...patch }).status };
   for (const k of Object.keys(patch)) {
     const old = t[k],
       nv = patch[k];
@@ -100,6 +104,10 @@ export function updateTask(id, patch) {
   )
     msgs.forEach(m => toast(m, { kind: 'info' }));
 }
+export function setField(id, field, v) {
+  const { [field]: _old, ...rest } = task(id).custom;
+  updateTask(id, { custom: v === null ? rest : { ...rest, [field]: v } });
+}
 export function confirmDlg(o) {
   S.ui.confirmText = '';
   openModal({ type: 'confirm', ...o });
@@ -133,12 +141,6 @@ export async function busy(id, fn) {
 }
 export function curProjectId() {
   if (S.ui.route === 'project') return S.ui.params.id;
-  return null;
-}
-export function projectFromKey(key) {
-  if (!key) return null;
-  if (key.startsWith('p:')) return key.slice(2);
-  if (key.startsWith('sv:')) return D().savedViews.find(v => v.id === key.slice(3))?.project;
   return null;
 }
 
@@ -267,6 +269,10 @@ A.popPick = el => {
     });
     return;
   }
+  if (p.type === 'field') {
+    S.ui.pop = null;
+    return setField(p.id, p.field, v || null);
+  }
   if (p.type === 'pstatus') {
     const pr = proj(p.id);
     mutate(() => {
@@ -295,7 +301,11 @@ A.popPick = el => {
   if (field === 'recur' && v === 'Does not repeat') v = null;
   if ((field === 'estimate' || field === 'due' || field === 'start') && !v) v = null;
   S.ui.pop = null;
-  const patch = { [field]: v };
+  let patch = { [field]: v };
+  if (field === 'status') {
+    const pr = proj(tgt(p).project);
+    patch = colPatch(pr, colsOf(pr).find(c => c.id === v)); // prettier-ignore
+  }
   if (field === 'due' && v && p.id !== '__form') {
     const t = task(p.id);
     if (t.start && t.start > v) patch.start = v;
@@ -501,6 +511,7 @@ A.editTask = el => {
     desc: plainText(t.desc),
     project: t.project,
     status: t.status,
+    col: t.col,
     assignee: t.assignee,
     priority: t.priority,
     due: t.due,
@@ -592,6 +603,7 @@ A.submitTask = () => {
     title,
     project: f.project,
     status: f.status,
+    col: f.col || null,
     assignee: f.assignee,
     priority: f.priority,
     due: f.due,
@@ -931,10 +943,17 @@ A.clearSel = () => {
 };
 A.bulkSet = el => {
   const f = el.dataset.f;
-  let v = el.dataset.v || null;
+  const v = el.dataset.v || null;
   const ids = [...S.ui.sel];
+  const p = f === 'status' && selProject();
+  const patch = p
+    ? colPatch(
+        p,
+        colsOf(p).find(c => c.id === v),
+      )
+    : { [f]: v };
   S.ui.pop = null;
-  if (mutate(() => ids.forEach(id => applyPatch(task(id), { [f]: v })))) toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}`);
+  if (mutate(() => ids.forEach(id => applyPatch(task(id), patch)))) toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}`);
 };
 A.bulkDelete = () => {
   const ids = [...S.ui.sel];
@@ -1109,13 +1128,14 @@ A.colCollapse = el => {
 };
 A.colAdd = el => {
   const key = S.ui.pop.key;
-  const pid = projectFromKey(key);
+  const p = proj(projectFromKey(key));
+  const c = colsOf(p).find(x => x.id === el.dataset.id);
   S.ui.pop = null;
-  A.startComposer({ dataset: { ctx: key, group: el.dataset.id, gb: JSON.stringify({ status: el.dataset.id, ...(pid ? { project: pid } : {}) }) } });
+  A.startComposer({ dataset: { ctx: key, group: c.id, gb: JSON.stringify({ ...colPatch(p, c), ...(p && { project: p.id }) }) } });
 };
-export function colTasks(key, st) {
-  const pid = projectFromKey(key);
-  return (pid ? tasksOf(pid) : allTasks()).filter(t => t.status === st);
+export function colTasks(key, id) {
+  const p = proj(projectFromKey(key));
+  return (p ? tasksOf(p.id) : allTasks()).filter(t => colOf(p, t).id === id);
 }
 A.colDoneAll = el => {
   const ts = colTasks(S.ui.pop.key, el.dataset.id);
@@ -1128,8 +1148,8 @@ A.colDoneAll = el => {
   if (mutate(() => ts.forEach(t => applyPatch(t, { status: 'done' }))))
     toast(`Marked ${ts.length} tasks as done`, { action: 'Undo', onAction: () => restore(snap) });
 };
-A.colArchive = () => {
-  const ts = colTasks(S.ui.pop.key, 'done');
+A.colArchive = el => {
+  const ts = colTasks(S.ui.pop.key, el.dataset.id);
   S.ui.pop = null;
   const snap = snapshot();
   if (
@@ -1243,6 +1263,8 @@ export function createProject(f, tmplId) {
     fav: false,
     members: [...new Set([D().me, f.lead])],
     desc: f.desc || '',
+    columns: f.columns || [],
+    fields: f.fields || [],
     milestones: [],
     perms: {},
     access: 'workspace',

@@ -1,9 +1,9 @@
 /* ---------- small render helpers ---------- */
-import { TODAY, diffD, esc, parse, relDate } from '../core/utils.js';
+import { TODAY, diffD, esc, fmtDate, parse, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { mdHtml } from '../core/markdown.js';
-import { PR, PSTAT, ST } from '../core/constants.js';
-import { D, label, mem, pColor } from '../core/store.js';
+import { FTYPES, PR, PSTAT, ST } from '../core/constants.js';
+import { D, colOfTask, fieldVal, label, mem, pColor } from '../core/store.js';
 
 export function av(id, cls = '', tip = true) {
   const m = mem(id);
@@ -42,8 +42,48 @@ export function prIcon(p, s = 14) {
   const bar = (x, h, on) => `<rect x="${x}" y="${12 - h}" width="2.6" height="${h}" rx="1" fill="${on ? 'var(--text-2)' : 'var(--border-strong)'}"/>`;
   return `<svg width="${s}" height="${s}" viewBox="0 0 14 14" aria-hidden="true" style="flex-shrink:0">${bar(1.8, 4.5, w >= 1)}${bar(5.7, 7.5, w >= 2)}${bar(9.6, 10.5, w >= 3)}</svg>`;
 }
-export const stPill = st => `${stIcon(st)}<span>${ST[st].name}</span>`;
+export const stPill = (st, name = ST[st].name) => `${stIcon(st)}<span class="trunc">${esc(name)}</span>`;
+export function colPill(t) {
+  const c = colOfTask(t);
+  return stPill(c.status, c.name);
+}
 export const prPill = p => `${prIcon(p)}<span>${PR[p || 'none'].name}</span>`;
+/* A custom field's value as text, or a number. */
+export function fieldText(f, v) {
+  const name = i => f.options.find(o => o.id === i)?.name;
+  if (v === null) return '';
+  return f.type === 'select'
+    ? name(v)
+    : f.type === 'multi'
+      ? v.map(name).join('; ')
+      : f.type === 'person'
+        ? mem(v)?.name || ''
+        : f.type === 'check'
+          ? 'Yes'
+          : v;
+}
+/* The same for the screen, with the control that changes it. `cls` styles the button. */
+export function fieldCtl(t, f, cls) {
+  const v = fieldVal(t, f);
+  const name = esc(f.name);
+  if (f.type === 'check')
+    return `<input type="checkbox" class="check" data-a="toggleField" data-id="${t.id}" data-field="${f.id}" ${v ? 'checked' : ''} aria-label="${name}">`;
+  const text = esc(f.type === 'date' && v ? fmtDate(v) : f.type === 'link' && v ? v.replace(/^https?:\/\//, '') : fieldText(f, v));
+  const html =
+    v === null
+      ? '<span class="faint">—</span>'
+      : FTYPES[f.type].options
+        ? [v]
+            .flat()
+            .map(i => `<span class="badge">${esc(f.options.find(o => o.id === i).name)}</span>`)
+            .join('')
+        : `${f.type === 'person' ? av(v, 'sm', false) : ''}<span class="trunc ${f.type === 'number' ? 'num' : ''}">${text}</span>`;
+  return `<button class="${cls}" data-a="pop" data-pop="field" data-id="${t.id}" data-field="${f.id}" aria-label="${name}: ${text || 'empty'}">${html}</button>${
+    f.type === 'link' && v
+      ? `<a class="ibtn ibtn-xs" data-a="openLink" href="${esc(v)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${name}">${ic('external-link', 13)}</a>`
+      : ''
+  }`;
+}
 export const labelDot = l => `<span class="pdot" style="--c:var(--${l.color})"></span>`;
 export function lbl(id) {
   const l = label(id);

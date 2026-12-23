@@ -3,12 +3,16 @@ export const COLLECTIONS = ['members', 'teams', 'labels', 'projects', 'tasks', '
 const SINGLES = ['ws', 'user'];
 export const clone = v => JSON.parse(JSON.stringify(v));
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+/* A task's custom fields are compared one by one, so two people can edit different ones. null stands for a cleared one. */
+const MERGED = 'custom';
 const changed = (a, b) =>
   Object.fromEntries(
     Object.keys(b)
       .filter(k => !same(a[k], b[k]))
-      .map(k => [k, b[k]]),
+      .map(k => [k, k === MERGED && a[k] ? { ...cleared(a[k], b[k]), ...changed(a[k], b[k]) } : b[k]])
+      .filter(([k, v]) => k !== MERGED || !a[k] || Object.keys(v).length),
   );
+const cleared = (a, b) => Object.fromEntries(Object.keys(a).filter(k => !(k in b)).map(k => [k, null])); // prettier-ignore
 
 /* Operations that turn `a` into `b`: { c: collection, t: 'add' | 'set' | 'del', id, set }. */
 export function diff(a, b) {
@@ -36,7 +40,12 @@ export function diff(a, b) {
    With `base`, a field that was edited since `base` keeps its local value: it is about to be saved. */
 export function patch(doc, ops, base) {
   const assign = (to, set, from) => {
-    for (const [k, v] of Object.entries(set)) if (!from || same(to[k], from[k])) to[k] = clone(v);
+    for (const [k, v] of Object.entries(set)) {
+      if (k === MERGED && to[k]) {
+        assign(to[k], v, from && (from[k] || {}));
+        for (const i of Object.keys(to[k])) if (to[k][i] === null) delete to[k][i];
+      } else if (!from || same(to[k], from[k])) to[k] = clone(v);
+    }
   };
   for (const { c, t, id, set } of ops) {
     if (SINGLES.includes(c)) {

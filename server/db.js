@@ -106,6 +106,16 @@ const MIGRATIONS = [
   ALTER TABLE blobs ADD COLUMN gone INTEGER;
   ALTER TABLE ws ADD COLUMN limits TEXT NOT NULL DEFAULT '{}';
   `,
+  // Board columns per project.
+  `
+  ALTER TABLE projects ADD COLUMN columns TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN col TEXT;
+  `,
+  // Custom fields per project, and their values on tasks.
+  `
+  ALTER TABLE projects ADD COLUMN fields TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN custom TEXT NOT NULL DEFAULT '{}';
+  `,
 ];
 const BACKUPS = 7;
 const KEEP = (BACKUPS + 1) * 864e5;
@@ -123,6 +133,9 @@ const JSON_COLS = new Set([
   'recovery',
   'redirects',
   'prs',
+  'columns',
+  'fields',
+  'custom',
   'items',
   'limits',
 ]);

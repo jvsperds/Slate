@@ -1,8 +1,8 @@
 /* ---------- BOARD ---------- */
 import { esc } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { PR, STATUSES } from '../core/constants.js';
-import { S, commentsOf, pColor, proj } from '../core/store.js';
+import { PR, colOf, colsOf } from '../core/constants.js';
+import { S, colPatch, commentsOf, pColor, proj } from '../core/store.js';
 import { av, dueHtml, lbl, prIcon, progBar, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 
@@ -29,23 +29,28 @@ export function kcard(t, opt = {}) {
   </div>`;
 }
 export function boardHtml(ts, key, opt = {}) {
-  return `<div class="board" data-keep="board:${key}">${STATUSES.map(s => {
-    const col = ts.filter(t => t.status === s.id).sort((a, b) => a.order - b.order);
-    const ck = key + ':' + s.id;
-    if (S.ui.collapsedCols[ck])
-      return `<div class="bcol collapsed" data-a="toggleCol" data-ck="${ck}" data-drop-col="${s.id}" data-key="${key}" role="button" aria-label="Expand ${s.name}" title="Expand">${stIcon(s.id)}<span class="vname">${s.name}<span class="faint">${col.length}</span></span></div>`;
-    const comp = S.ui.composer && S.ui.composer.ctx === key && S.ui.composer.group === s.id;
-    return `<section class="bcol" data-drop-col="${s.id}" data-key="${key}" aria-label="${s.name}">
-      <div class="bcol-h">${stIcon(s.id)}<span>${s.name}</span><span class="cnt">${col.length}</span>
-        <span class="acts"><button class="ibtn ibtn-xs" data-a="startComposer" data-ctx="${key}" data-group="${s.id}" data-gb='${JSON.stringify({ status: s.id, ...(opt.project ? { project: opt.project } : {}) })}' data-tip="Add task" aria-label="Add task to ${s.name}">${ic('plus', 14)}</button><button class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="column" data-id="${s.id}" data-key="${key}" aria-label="Column options">${ic('ellipsis', 14)}</button></span></div>
+  const p = proj(opt.project);
+  return `<div class="board" data-keep="board:${key}">${colsOf(p)
+    .map(s => {
+      const name = esc(s.name);
+      const gb = JSON.stringify({ ...colPatch(p, s), ...(p && { project: p.id }) });
+      const col = ts.filter(t => colOf(p, t).id === s.id).sort((a, b) => a.order - b.order);
+      const ck = key + ':' + s.id;
+      if (S.ui.collapsedCols[ck])
+        return `<div class="bcol collapsed" data-a="toggleCol" data-ck="${ck}" data-drop-col="${s.id}" data-key="${key}" role="button" aria-label="Expand ${name}" title="Expand">${stIcon(s.status)}<span class="vname">${name}<span class="faint">${col.length}</span></span></div>`;
+      const comp = S.ui.composer && S.ui.composer.ctx === key && S.ui.composer.group === s.id;
+      return `<section class="bcol" data-drop-col="${s.id}" data-key="${key}" aria-label="${name}">
+      <div class="bcol-h">${stIcon(s.status)}<span>${name}</span><span class="cnt">${col.length}</span>
+        <span class="acts"><button class="ibtn ibtn-xs" data-a="startComposer" data-ctx="${key}" data-group="${s.id}" data-gb='${gb}' data-tip="Add task" aria-label="Add task to ${name}">${ic('plus', 14)}</button><button class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="column" data-id="${s.id}" data-key="${key}" aria-label="Column options">${ic('ellipsis', 14)}</button></span></div>
       <div class="bcol-b" data-col-body="${s.id}">
         ${col.map(t => kcard(t, { showProj: !opt.project })).join('')}
         ${
           comp
             ? `<div class="composer"><textarea id="composer-in" data-key-enter="commitComposer" placeholder="Task name" rows="2" aria-label="New task name"></textarea><div class="row"><span class="faint" style="font-size:11px">Enter to add · Esc to cancel</span><span class="sp"></span><button class="btn btn-sm btn-ghost" data-a="cancelComposer">Cancel</button><button class="btn btn-sm btn-primary" data-a="commitComposer">Add</button></div></div>`
-            : `<button class="addcard" data-a="startComposer" data-ctx="${key}" data-group="${s.id}" data-gb='${JSON.stringify({ status: s.id, ...(opt.project ? { project: opt.project } : {}) })}'>${ic('plus', 14)}Add task</button>`
+            : `<button class="addcard" data-a="startComposer" data-ctx="${key}" data-group="${s.id}" data-gb='${gb}'>${ic('plus', 14)}Add task</button>`
         }
       </div>
     </section>`;
-  }).join('')}</div>`;
+    })
+    .join('')}</div>`;
 }

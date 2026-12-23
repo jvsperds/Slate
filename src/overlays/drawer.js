@@ -4,9 +4,9 @@
 import { MOD, TODAY, ago, diffD, esc, fmtDate, iso, parse, relDate } from '../core/utils.js';
 import { descHtml } from '../core/markdown.js';
 import { ic } from '../core/icons.js';
-import { fmtMins } from '../core/constants.js';
+import { FTYPES, fmtMins } from '../core/constants.js';
 import { D, S, commentsOf, isOver, mem, minsOf, pColor, proj, task, timesOf } from '../core/store.js';
-import { FT, av, filePrev, fileType, fmtComment, lbl, progBar } from '../ui/helpers.js';
+import { FT, av, fieldCtl, filePrev, fileType, fmtComment, lbl, progBar } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 import { cellAssignee, cellDue, cellPrio, cellProject, cellStatus } from '../components/task-list.js';
 import { modalHtml } from './modals.js';
@@ -78,6 +78,7 @@ export function drawerHtml(t) {
         ${prop('timer', 'Estimate', `<button class="pillbtn ${t.estimate ? '' : 'empty'}" data-a="pop" data-pop="estimate" data-id="${t.id}">${ic('timer', 13)}${t.estimate ? esc(t.estimate) : 'Add estimate'}</button>`)}
         ${prop('git-branch', 'Blocked by', `<button class="pillbtn ${t.deps.length ? '' : 'empty'}" data-a="pop" data-pop="deps" data-id="${t.id}" style="height:auto;min-height:26px;flex-wrap:wrap">${t.deps.length ? t.deps.map(d => (task(d) ? `<span class="depchip mono" style="font-size:11px;padding:1px 5px;border-radius:4px;background:var(--surface-3)">${task(d).key}</span><span class="trunc" style="max-width:160px">${esc(task(d).title)}</span>` : '')).join('') : ic('git-branch', 13) + 'None'}</button>`)}
         ${t.deps.length || t.auto ? prop('calendar-clock', 'Scheduling', `<button class="pillbtn" data-a="toggleAuto" data-id="${t.id}" aria-pressed="${!!t.auto}" data-tip="${t.auto ? 'Starts after its last blocker ends' : 'Click to start it after its last blocker ends'}">${ic(t.auto ? 'calendar-clock' : 'hand', 13)}${t.auto ? 'Automatic' : 'By hand'}</button>`) : ''}
+        ${p.fields.map(f => prop(FTYPES[f.type].icon, `<span class="trunc" title="${esc(f.name)}">${esc(f.name)}</span>`, fieldCtl(t, f, 'pillbtn wrap'))).join('')}
       </dl>
 
       <div class="dsec"><div class="dsec-h"><h3 id="d-desc-l">Description</h3><div class="rte-tb" role="toolbar" aria-label="Formatting" aria-controls="d-desc">

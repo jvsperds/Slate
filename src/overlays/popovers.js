@@ -1,12 +1,12 @@
 /* ---------------- POPOVERS ---------------- */
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { EMOJIS, PRIOS, PSTAT, STATUSES } from '../core/constants.js';
-import { D, S, allTasks, canSee, me, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
+import { EMOJIS, PRIOS, PSTAT, colsOf } from '../core/constants.js';
+import { D, S, allTasks, canSee, colOfTask, fieldVal, me, mem, pColor, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 import { av, avStack, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
-import { FIELDS, viewOf } from '../shell/view-engine.js';
-import { TCOLS } from '../views/table.js';
+import { filterField, filterFields, viewOf } from '../shell/view-engine.js';
+import { tcols } from '../views/table.js';
 import { startOfWeek } from '../views/calendar.js';
 import { ctxMenu } from './context-menu.js';
 
@@ -66,6 +66,11 @@ export function closePop() {
 export function tgt(p) {
   return p.id === '__form' ? S.ui.form : task(p.id);
 }
+/* The project all selected tasks are in, if it is only one. */
+export function selProject() {
+  const ids = new Set([...S.ui.sel].map(id => task(id)?.project));
+  return ids.size === 1 ? proj([...ids][0]) : null;
+}
 export function popList(items, opt = {}) {
   const q = (S.ui.pop.q || '').toLowerCase();
   const list = items.filter(it => !q || it.name.toLowerCase().includes(q));
@@ -90,6 +95,40 @@ export function miniCal(p, val) {
       })
       .join('')}</div></div>`;
 }
+function dateList(p, val) {
+  const q = [
+    ['Today', 0],
+    ['Tomorrow', 1],
+    ['Next week', 7 - ((TODAY.getDay() + 6) % 7)],
+    ['In 2 weeks', 14],
+  ];
+  return `<div class="row" style="gap:4px;padding:4px;flex-wrap:wrap">${q.map(([n, d]) => `<button class="badge" data-a="popPick" data-v="${dOff(d)}" style="cursor:pointer">${n}</button>`).join('')}${val ? `<button class="badge" data-a="popPick" data-v="" style="cursor:pointer;color:var(--red)">Clear</button>` : ''}</div><div class="msep"></div>${miniCal(p, val)}`;
+}
+const personList = (on, none = 'Unassigned') => [
+  { id: '', name: none, html: av(null, 'sm', false), on: !on },
+  ...D()
+    .members.filter(m => m.status !== 'deactivated')
+    .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: on === m.id })),
+];
+/* The value of a custom field. */
+function fieldPop(p, f, val) {
+  const clear = val === null ? [] : [{ id: '', name: 'Clear', html: ic('x', 14) }];
+  switch (f.type) {
+    case 'select':
+      return popList([...f.options.map(o => ({ ...o, on: o.id === val })), ...clear], { search: 'Find an option…' });
+    case 'multi':
+      return popList(
+        f.options.map(o => ({ ...o, on: !!val?.includes(o.id), act: 'popToggleOption' })),
+        { search: 'Find an option…' },
+      );
+    case 'person':
+      return popList(personList(val, 'Nobody'), { search: 'Find a person…' });
+    case 'date':
+      p.m ??= iso(val ? parse(val) : TODAY);
+      return dateList(p, val);
+  }
+  return `<form data-submit="saveField" style="padding:6px;width:260px"><div class="field"><label class="label" for="pop-field">${esc(f.name)}</label><input class="input ${p.err ? 'is-error' : ''}" id="pop-field" ${f.type === 'number' ? 'type="number" step="any"' : 'maxlength="2000"'} value="${esc(String(p.val ?? val ?? ''))}" ${f.type === 'link' ? 'placeholder="https://…"' : ''}>${p.err ? `<span class="err" role="alert">${ic('circle-alert', 12)}${p.err}</span>` : ''}</div><div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn btn-primary btn-sm">Save</button></div></form>`;
+}
 export function popHtml(p) {
   let inner = '',
     cls = '',
@@ -104,33 +143,19 @@ export function popHtml(p) {
       const tk = task(p.id);
       const sb = tk?.subtasks[p.i];
       if (!sb) break;
-      inner = popList(
-        [
-          { id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !sb.assignee },
-          ...D()
-            .members.filter(m => m.status !== 'deactivated')
-            .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: sb.assignee === m.id })),
-        ],
-        { search: 'Assign subtask to…' },
-      );
+      inner = popList(personList(sb.assignee), { search: 'Assign subtask to…' });
       break;
     }
     case 'status':
-      inner = popList(STATUSES.map((s, i) => ({ id: s.id, name: s.name, html: stIcon(s.id), on: t?.status === s.id, kbd: i + 1 })));
+      inner = popList(
+        colsOf(proj(t?.project)).map((c, i) => ({ id: c.id, name: c.name, html: stIcon(c.status), on: t && colOfTask(t).id === c.id, kbd: i < 9 && i + 1 })),
+      );
       break;
     case 'priority':
       inner = popList(PRIOS.map(x => ({ id: x.id, name: x.name, html: prIcon(x.id), on: t?.priority === x.id })));
       break;
     case 'assignee':
-      inner = popList(
-        [
-          { id: '', name: 'Unassigned', html: av(null, 'sm', false), on: !t?.assignee },
-          ...D()
-            .members.filter(m => m.status !== 'deactivated')
-            .map(m => ({ id: m.id, name: m.name + (m.id === D().me ? ' (you)' : ''), html: av(m.id, 'sm', false), on: t?.assignee === m.id })),
-        ],
-        { search: 'Assign to…' },
-      );
+      inner = popList(personList(t?.assignee), { search: 'Assign to…' });
       break;
     case 'labels': {
       const name = p.q.trim();
@@ -151,6 +176,13 @@ export function popHtml(p) {
         { search: 'Move to project…' },
       );
       break;
+    case 'field': {
+      const tk = task(p.id);
+      const f = proj(tk?.project)?.fields.find(x => x.id === p.field);
+      if (f) inner = fieldPop(p, f, fieldVal(tk, f));
+      if (f?.type === 'date') style = 'min-width:0';
+      break;
+    }
     case 'recur':
       inner = popList(
         ['Does not repeat', 'Daily', 'Weekly', 'Every 2 weeks', 'Monthly'].map(x => ({
@@ -178,13 +210,7 @@ export function popHtml(p) {
     }
     case 'date': {
       const val = p.field === 'subdue' ? t?.subtasks[p.i]?.due : t?.[p.field];
-      const q = [
-        ['Today', 0],
-        ['Tomorrow', 1],
-        ['Next week', 7 - ((TODAY.getDay() + 6) % 7)],
-        ['In 2 weeks', 14],
-      ];
-      inner = `<div class="row" style="gap:4px;padding:4px;flex-wrap:wrap">${q.map(([n, d]) => `<button class="badge" data-a="popPick" data-v="${dOff(d)}" style="cursor:pointer">${n}</button>`).join('')}${val ? `<button class="badge" data-a="popPick" data-v="" style="cursor:pointer;color:var(--red)">Clear</button>` : ''}</div><div class="msep"></div>${miniCal(p, val)}`;
+      inner = dateList(p, val);
       style = 'min-width:0';
       break;
     }
@@ -251,6 +277,7 @@ export function popHtml(p) {
           ['assignee', 'Assignee'],
           ['created', 'Created'],
           ['updated', 'Last updated'],
+          ...(proj(projectFromKey(p.key))?.fields || []).map(f => ['cf:' + f.id, esc(f.name)]),
         ]
           .map(
             ([k, n]) =>
@@ -284,13 +311,17 @@ export function popHtml(p) {
       const v = viewOf(p.key);
       inner =
         `<div class="mh">Visible columns</div>` +
-        TCOLS.filter(c => c[0] !== 'title')
+        tcols(proj(projectFromKey(p.key)))
+          .filter(c => c[0] !== 'title')
           .map(
             c =>
               `<label class="mi" style="cursor:pointer"><input type="checkbox" class="check" data-a="toggleCol2" data-key="${p.key}" data-v="${c[0]}" ${v.hidden.includes(c[0]) ? '' : 'checked'}>${c[1]}</label>`,
           )
           .join('') +
-        `<div class="msep"></div><button class="mi" data-a="resetCols" data-key="${p.key}">${ic('rotate-ccw', 14)}Reset widths</button>`;
+        `<div class="msep"></div><button class="mi" data-a="resetCols" data-key="${p.key}">${ic('rotate-ccw', 14)}Reset widths</button>` +
+        (projectFromKey(p.key)
+          ? `<button class="mi" data-a="editFields" data-id="${projectFromKey(p.key)}">${ic('list-plus', 14)}Custom fields…</button>`
+          : '');
       break;
     }
     case 'filter':
@@ -302,10 +333,11 @@ export function popHtml(p) {
       const v = viewOf(p.key);
       const f = v.filters[p.i];
       if (!f) break;
+      const pr = proj(projectFromKey(p.key));
+      const F = filterField(pr, f.f);
       inner =
-        `<div class="mh">${FIELDS[f.f].name} ${f.op === 'not' ? 'is not' : 'is'}</div>` +
-        FIELDS[f.f]
-          .opts()
+        `<div class="mh">${F.name} ${f.op === 'not' ? 'is not' : 'is'}</div>` +
+        F.opts(pr)
           .map(
             o =>
               `<label class="mi" style="cursor:pointer"><input type="checkbox" class="check" data-a="fToggleVal" data-key="${p.key}" data-i="${p.i}" data-v="${o.id}" ${f.v.includes(o.id) ? 'checked' : ''}>${o.html || ''}${esc(o.name)}</label>`,
@@ -349,7 +381,9 @@ export function popHtml(p) {
       inner = ctxMenu(p);
       break;
     case 'bulk-status':
-      inner = STATUSES.map(s => `<button class="mi" data-a="bulkSet" data-f="status" data-v="${s.id}">${stIcon(s.id)}${s.name}</button>`).join('');
+      inner = colsOf(selProject())
+        .map(c => `<button class="mi" data-a="bulkSet" data-f="status" data-v="${c.id}">${stIcon(c.status)}${esc(c.name)}</button>`)
+        .join('');
       break;
     case 'bulk-priority':
       inner = PRIOS.map(s => `<button class="mi" data-a="bulkSet" data-f="priority" data-v="${s.id}">${prIcon(s.id)}${s.name}</button>`).join('');
@@ -365,14 +399,19 @@ export function popHtml(p) {
 }
 export function filterBuilder(p) {
   const v = viewOf(p.key);
+  const pr = proj(projectFromKey(p.key));
+  const fields = Object.entries(filterFields(pr));
   const rows = v.filters
     .map((f, i) => {
-      const F = FIELDS[f.f];
-      const opts = F.opts();
-      const names = f.v.map(id => opts.find(o => o.id === id)?.name || id);
+      const F = filterField(pr, f.f);
+      const opts = F.opts(pr);
+      const names = f.v.map(id => opts.find(o => o.id === id)?.name || 'Deleted');
       const open = p.edit === i;
       return `<div class="frow"><span class="conj">${i ? 'and' : 'Where'}</span>
-      <select class="select" data-in="fField" data-key="${p.key}" data-i="${i}" aria-label="Field">${Object.entries(FIELDS)
+      <select class="select" data-in="fField" data-key="${p.key}" data-i="${i}" aria-label="Field">${(fields.some(x => x[0] === f.f)
+        ? fields
+        : [[f.f, F], ...fields]
+      )
         .map(([k, x]) => `<option value="${k}" ${f.f === k ? 'selected' : ''}>${x.name}</option>`)
         .join('')}</select>
       <select class="select" data-in="fOp" data-key="${p.key}" data-i="${i}" aria-label="Operator"><option value="is" ${f.op === 'is' ? 'selected' : ''}>is</option><option value="not" ${f.op === 'not' ? 'selected' : ''}>is not</option></select>
@@ -383,7 +422,7 @@ export function filterBuilder(p) {
     .join('');
   return `<div class="mh fb-h">Filter by${v.filters.length ? `<button class="btn btn-sm btn-ghost" data-a="clearFilters" data-key="${p.key}">Clear all</button>` : ''}</div>
     ${rows ? `<div class="fb-rows">${rows}</div>` : '<p class="fb-empty">No filters applied. Combine filters to narrow the task list, e.g. Status is In Progress and Assignee is you.</p>'}
-    <div class="msep"></div><div class="fb-add"><span class="faint">Add filter:</span>${Object.entries(FIELDS)
+    <div class="msep"></div><div class="fb-add"><span class="faint">Add filter:</span>${fields
       .map(([k, x]) => `<button class="badge" style="cursor:pointer" data-a="addFilter" data-key="${p.key}" data-f="${k}">${ic(x.icon, 11)}${x.name}</button>`)
       .join('')}</div>`;
 }

@@ -1,7 +1,7 @@
 /* ---------- OVERVIEW ---------- */
 import { TODAY, dayBucket, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { STATUSES } from '../core/constants.js';
+import { colOf, colsOf } from '../core/constants.js';
 import { D, TM, isOver, mem, pColor, progressOf, tasksOf } from '../core/store.js';
 import { av, avStack, empty, pStatus, stIcon } from '../ui/helpers.js';
 import { sortTasks } from '../shell/view-engine.js';
@@ -10,7 +10,7 @@ import { actHtml, miniRow } from '../components/task-list.js';
 export function projOverview(p) {
   const ts = tasksOf(p.id);
   const pr = progressOf(p.id);
-  const cnt = STATUSES.map(s => ({ s, n: ts.filter(t => t.status === s.id).length }));
+  const cnt = colsOf(p).map(c => ({ c, n: ts.filter(t => colOf(p, t).id === c.id).length }));
   const over = ts.filter(isOver);
   const soon = sortTasks(
     ts.filter(t => t.status !== 'done' && t.due),
@@ -27,8 +27,8 @@ export function projOverview(p) {
         <section class="panel"><div class="panel-h"><h2>Progress</h2><div class="acts"><span class="faint" style="font-size:12px">${ts.filter(t => t.status === 'done').length} of ${ts.length} tasks done</span></div></div>
           <div class="panel-b">
             <div class="row" style="align-items:baseline;gap:10px;margin-bottom:10px"><span style="font-size:30px;font-weight:600;letter-spacing:-.03em" class="num">${pr}%</span><span class="muted">${daysLeft == null ? 'No target date' : daysLeft >= 0 ? `${daysLeft} days until ${fmtDate(p.due)}` : `Ended ${fmtDate(p.due)}`}</span>${over.length ? `<span class="badge red">${ic('clock-alert', 11)}${over.length} overdue</span>` : ''}</div>
-            <div class="stackbar" style="height:8px;margin-bottom:12px">${cnt.map(c => `<i style="width:${(c.n / Math.max(ts.length, 1)) * 100}%;background:var(--st-${c.s.id})" title="${c.s.name}: ${c.n}"></i>`).join('')}</div>
-            <div class="row" style="flex-wrap:wrap;gap:14px;font-size:12.5px">${cnt.map(c => `<button class="row" style="gap:5px" data-a="goFilteredList" data-id="${p.id}" data-st="${c.s.id}">${stIcon(c.s.id, 12)}<span class="muted">${c.s.name}</span><b class="num" style="font-weight:600">${c.n}</b></button>`).join('')}</div>
+            <div class="stackbar" style="height:8px;margin-bottom:12px">${cnt.map(({ c, n }) => `<i style="width:${(n / Math.max(ts.length, 1)) * 100}%;background:var(--st-${c.status})" title="${esc(c.name)}: ${n}"></i>`).join('')}</div>
+            <div class="row" style="flex-wrap:wrap;gap:14px;font-size:12.5px">${cnt.map(({ c, n }) => `<button class="row" style="gap:5px" data-a="goFilteredList" data-id="${p.id}" data-st="${c.id}">${stIcon(c.status, 12)}<span class="muted">${esc(c.name)}</span><b class="num" style="font-weight:600">${n}</b></button>`).join('')}</div>
           </div></section>
         <section class="panel"><div class="panel-h"><h2>Coming up</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="go" data-r="project" data-id="${p.id}" data-tab="list">View list</button></div></div>${soon.map(t => miniRow(t, { noProj: true })).join('') || empty('circle-check', 'Nothing scheduled', 'Tasks with due dates will show up here.', '', 'sm')}</section>
       </div>

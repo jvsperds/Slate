@@ -1,7 +1,8 @@
 /* ---------------- CONTEXT MENUS ---------------- */
 import { ic } from '../core/icons.js';
-import { ST } from '../core/constants.js';
-import { D, me, mem, proj, task, visibleProjects } from '../core/store.js';
+import { colsOf } from '../core/constants.js';
+import { esc } from '../core/utils.js';
+import { D, me, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 
 export function ctxMenu(p) {
   const I = (act, icon, label, extra = '', r = '') =>
@@ -36,6 +37,8 @@ export function ctxMenu(p) {
       I('openProject', 'arrow-up-right', 'Open') +
       I('toggleFavProj', 'star', pr.fav ? 'Remove from favorites' : 'Add to favorites') +
       I('editProject', 'pencil', 'Rename & edit') +
+      I('editColumns', 'columns-3', 'Board columns…') +
+      I('editFields', 'list-plus', 'Custom fields…') +
       I('share', 'share-2', 'Share') +
       I('copyLink', 'link', 'Copy link') +
       I('dupProject', 'copy', 'Duplicate') +
@@ -49,12 +52,16 @@ export function ctxMenu(p) {
     );
   }
   if (p.ctx === 'column') {
+    const pr = proj(projectFromKey(p.key));
+    const c = colsOf(pr).find(x => x.id === p.id);
+    if (!c) return '';
     return (
-      `<div class="mh">${ST[p.id].name}</div>` +
+      `<div class="mh">${esc(c.name)}</div>` +
       I('colAdd', 'plus', 'Add task') +
       I('colCollapse', 'fold-horizontal', 'Collapse column') +
-      (p.id !== 'done' ? I('colDoneAll', 'check-check', 'Mark all as done') : I('colArchive', 'archive', 'Archive completed')) +
-      I('colSortPrio', 'arrow-down-wide-narrow', 'Sort by priority')
+      (c.status !== 'done' ? I('colDoneAll', 'check-check', 'Mark all as done') : I('colArchive', 'archive', 'Archive completed')) +
+      I('colSortPrio', 'arrow-down-wide-narrow', 'Sort by priority') +
+      (pr ? sep + `<button class="mi" data-a="editColumns" data-id="${pr.id}">${ic('columns-3', 15)}Edit columns…</button>` : '')
     );
   }
   if (p.ctx === 'member') {

@@ -4,7 +4,8 @@
 import { iso, plainText } from '../core/utils.js';
 import { toCsv } from '../core/csv.js';
 import { PR, ST } from '../core/constants.js';
-import { D, S, allTasks, label, mem, minsOf, proj, task } from '../core/store.js';
+import { D, S, allTasks, colOfTask, fieldVal, label, mem, minsOf, proj, task } from '../core/store.js';
+import { fieldText } from '../ui/helpers.js';
 import { toast } from '../ui/toast.js';
 import { render } from '../shell/render.js';
 import { applyView, viewOf } from '../shell/view-engine.js';
@@ -16,6 +17,7 @@ const COLS = [
   ['Title', t => t.title],
   ['Project', t => proj(t.project).name],
   ['Status', t => ST[t.status].name],
+  ['Column', t => colOfTask(t).name],
   ['Priority', t => PR[t.priority].name],
   ['Assignee', t => mem(t.assignee)?.name],
   ['Start date', t => t.start],
@@ -30,11 +32,12 @@ const COLS = [
   ['Archived', t => (t.archived ? 'Yes' : 'No')],
   ['Description', t => plainText(t.desc)],
 ];
-function download(name, tasks) {
+function download(name, tasks, fields = []) {
+  const cols = [...COLS, ...fields.map(f => [f.name, t => fieldText(f, fieldVal(t, f))])];
   S.ui.pop = null;
   render();
   if (!tasks.length) return toast('There are no tasks to export', { kind: 'info' });
-  const url = URL.createObjectURL(new Blob([toCsv([COLS.map(c => c[0]), ...tasks.map(t => COLS.map(c => c[1](t)))])], { type: 'text/csv' }));
+  const url = URL.createObjectURL(new Blob([toCsv([cols.map(c => c[0]), ...tasks.map(t => cols.map(c => c[1](t)))])], { type: 'text/csv' }));
   const a = Object.assign(document.createElement('a'), { href: url, download: `${name}-${day(Date.now())}.csv` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -43,6 +46,6 @@ function download(name, tasks) {
 /* A project's export has everything, archived tasks too. The Tasks page exports what its filters show. */
 A.exportProject = el => {
   const p = proj(el.dataset.id);
-  download(p.key, D().tasks.filter(t => t.project === p.id)); // prettier-ignore
+  download(p.key, D().tasks.filter(t => t.project === p.id), p.fields); // prettier-ignore
 };
 A.exportTasks = () => download('tasks', applyView(allTasks(), viewOf('tasks')));
