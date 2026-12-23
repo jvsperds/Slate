@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker build --tag slate:ci .
+      - name: Verify image attribution
+        run: docker run --rm --entrypoint sh slate:ci -c 'test -s /app/LICENSE && grep -q "Gr8r Studio" /app/LICENSE'
+      - name: Smoke test container
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker logs slate-ci; docker rm -f slate-ci' EXIT
+          docker run -d --name slate-ci -p 127.0.0.1:3000:3000 slate:ci
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/api/auth/status; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1
