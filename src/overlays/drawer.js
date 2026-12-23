@@ -5,8 +5,8 @@ import { MOD, TODAY, ago, diffD, esc, fmtDate, iso, parse, relDate } from '../co
 import { descHtml } from '../core/markdown.js';
 import { ic } from '../core/icons.js';
 import { FTYPES, fmtMins } from '../core/constants.js';
-import { D, S, commentsOf, isOver, mem, milestonesOf, minsOf, msOf, pColor, proj, task, timesOf } from '../core/store.js';
-import { FT, av, fieldCtl, filePrev, fileType, fmtComment, lbl, progBar, rteTools } from '../ui/helpers.js';
+import { D, S, childrenOf, commentsOf, isOver, mem, milestonesOf, minsOf, msOf, pColor, proj, stepsOf, task, timesOf } from '../core/store.js';
+import { FT, av, fieldCtl, filePrev, fileType, fmtComment, lbl, progBar, rteTools, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
 import { cellAssignee, cellDue, cellPrio, cellProject, cellStatus } from '../components/task-list.js';
 import { modalHtml } from './modals.js';
@@ -34,7 +34,7 @@ export function drawerHtml(t) {
   const p = proj(t.project);
   const u = S.ui;
   const cs = commentsOf(t.id);
-  const sd = t.subtasks.filter(s => s.done).length;
+  const steps = stepsOf(t);
   const acts = D().activity.filter(a => a.task === t.id);
   const tab = u.drawerTab;
   const prop = (icon, label, val) => `<dt>${ic(icon, 14)}${label}</dt><dd>${val}</dd>`;
@@ -87,8 +87,14 @@ export function drawerHtml(t) {
         <div class="rte"><div class="rte-body" id="d-desc" contenteditable="true" data-rte="${t.id}" data-ph="Add a description…" role="textbox" aria-multiline="true" aria-labelledby="d-desc-l">${descHtml(t.desc)}</div></div>
       </div>
 
-      <div class="dsec"><div class="dsec-h"><h3>Subtasks</h3><span class="cnt num">${sd}/${t.subtasks.length}</span>${t.subtasks.length ? `<span style="width:90px;display:flex">${progBar(Math.round((sd / t.subtasks.length) * 100), sd === t.subtasks.length ? 'green' : '')}</span>` : ''}</div>
+      <div class="dsec"><div class="dsec-h"><h3>Subtasks</h3><span class="cnt num">${steps.done}/${steps.total}</span>${steps.total ? `<span style="width:90px;display:flex">${progBar(steps.pct, steps.done === steps.total ? 'green' : '')}</span>` : ''}</div>
         ${t.subtasks.map(s => `<div class="subt ${s.done ? 'done' : ''}${fxc('added', s.id)}${fxc('done', s.id)}"><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-a="toggleSub" data-id="${t.id}" data-sid="${s.id}" aria-label="${s.done ? 'Reopen' : 'Complete'} subtask ${esc(s.title)}"><button class="s" data-a="openSub" data-id="${t.id}" data-sid="${s.id}">${esc(s.title)}</button>${s.due ? `<span class="due ${!s.done && diffD(parse(s.due), TODAY) < 0 ? 'over' : ''}">${ic('calendar', 12)}${relDate(s.due)}</span>` : ''}${s.assignee ? av(s.assignee, 'sm') : ''}<button class="ibtn ibtn-xs x" data-a="openSub" data-id="${t.id}" data-sid="${s.id}" aria-label="Open subtask details" tabindex="-1">${ic('chevron-right', 14)}</button></div>`).join('')}
+        ${childrenOf(t)
+          .map(
+            x =>
+              `<div class="subt ${x.status === 'done' ? 'done' : ''}">${stIcon(x.status, 15)}<span class="mono faint" style="font-size:11px">${x.key}</span><button class="s" data-a="openTask" data-id="${x.id}">${esc(x.title)}</button>${x.assignee ? av(x.assignee, 'sm') : ''}</div>`,
+          )
+          .join('')}
         <div class="subt" style="color:var(--text-3)">${ic('plus', 15)}<input class="inline-in" id="d-sub" data-key-enter="addSub" data-id="${t.id}" placeholder="Add subtask" aria-label="Add subtask" style="font-size:13.5px"></div>
       </div>
 

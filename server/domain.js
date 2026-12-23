@@ -543,6 +543,13 @@ export function createDomain(db, onNotifs = () => {}) {
     if (ch.status === 'done') cx.log('completed', t);
     else if (moved) cx.log('moved', t, null, `from ${was.name} to ${now.name}`);
     if (moved) for (const m of new Set([t.assignee, ...followers(t)])) cx.notify(m, 'status', ch.status === 'done' ? 'completed' : `moved to ${now.name}`, t);
+    if (ch.status && (ch.status === 'done' || old.status === 'done'))
+      for (const r of t.rels) {
+        const parent = r.type === 'part' && live('tasks', r.task);
+        // Its title stays out of other projects: people there may not see this one.
+        const title = parent?.project === t.project ? `“${t.title}”` : '';
+        if (parent) cx.log(ch.status === 'done' ? 'completed child task on' : 'reopened child task on', parent, null, title);
+      }
     if ('assignee' in ch) {
       cx.log('assigned', t, null, ch.assignee ? `to ${memberName(ch.assignee)}` : '(unassigned)');
       cx.notify(ch.assignee, 'assign', 'assigned you', t, t.due ? `Due ${t.due}` : '');

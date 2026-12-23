@@ -1,7 +1,7 @@
 /* ---------- TIMELINE ---------- */
 import { $, $$, MON, MONL, TODAY, addD, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, allTasks, canSee, pColor, proj, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
+import { S, allTasks, canSee, pColor, proj, stepsOf, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
 import { av, empty, stIcon } from '../ui/helpers.js';
 import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { startOfWeek } from './calendar.js';
@@ -213,7 +213,8 @@ export function timelineHtml(ts, key, p) {
       if (r.type === 'g')
         return `<div class="tl-row g">${r.G.html || ''}<span class="trunc">${esc(r.G.name)}</span><span class="faint" style="font-weight:500">${r.G.tasks.length}</span></div>`;
       const t = r.t;
-      return `<div class="tl-row" data-a="openTask" data-id="${t.id}">${stIcon(t.status, 13)}<span class="trunc grow" style="${t.status === 'done' ? 'color:var(--text-3)' : ''}">${esc(t.title)}</span>${t.subtasks.length ? `<span class="faint num" style="font-size:11px">${t.subtasks.filter(s => s.done).length}/${t.subtasks.length}</span>` : ''}${av(t.assignee, 'sm')}</div>`;
+      const steps = stepsOf(t);
+      return `<div class="tl-row" data-a="openTask" data-id="${t.id}">${stIcon(t.status, 13)}<span class="trunc grow" style="${t.status === 'done' ? 'color:var(--text-3)' : ''}">${esc(t.title)}</span>${steps.total ? `<span class="faint num" style="font-size:11px">${steps.done}/${steps.total}</span>` : ''}${av(t.assignee, 'sm')}</div>`;
     })
     .join('');
   if (!rows.length)

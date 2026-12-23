@@ -266,6 +266,8 @@ without that field. A duplicated project has the same fields, so values move alo
 
 - **Relations:** a task can be related to, duplicate or be part of another one, in any project. Both tasks show it, and a task
   also shows what it blocks. People who can't open the other task don't see the relation.
+- **Child tasks** are the ones that are “Part of” another task. They count in its progress with its subtasks, and finishing or
+  reopening one is logged on it. When the last part is done, the app offers to complete the parent; it never does so by itself.
 - **Milestones:** add them on the project's overview. With a start date a milestone works as a sprint. Once a project has one,
   its tasks can be put in it, and its views can filter, group and sort by it. The overview shows how much is done. A task that
   moves to another project, or the next one of a repeating task, starts without a milestone.

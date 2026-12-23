@@ -20,7 +20,7 @@ const { barStart, dragDates, linkProblem, monthLabel, timelineHtml } = await vit
 const { S } = await vite.ssrLoadModule('/src/core/store.js');
 const { dOff } = await vite.ssrLoadModule('/src/core/utils.js');
 
-const task = (id, project, milestone, more) => ({ id, title: id, project, milestone, status: 'todo', assignee: null, start: dOff(0), due: dOff(2), deps: [], subtasks: [], custom: {}, ...more }); // prettier-ignore
+const task = (id, project, milestone, more) => ({ id, title: id, project, milestone, status: 'todo', assignee: null, start: dOff(0), due: dOff(2), deps: [], rels: [], subtasks: [], custom: {}, ...more }); // prettier-ignore
 const project = (id, milestones) => ({ id, name: id.toUpperCase(), color: 'indigo', columns: [], fields: [], milestones });
 /* Two projects whose milestones share an id, as migrated ones do. */
 const web = project('web', [{ id: 'ms0', name: 'Launch', date: dOff(20) }, { id: 'ms1', name: 'Beta', date: dOff(5) }]); // prettier-ignore

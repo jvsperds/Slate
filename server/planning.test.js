@@ -143,3 +143,24 @@ test('a database from before gets an id for each milestone', () => {
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('finishing a child task is logged on its parent, without naming it in other projects', async () => {
+  const part = [{ type: 'part', task: 'dad' }];
+  ok(
+    await owner.sync(
+      op('projects', 'add', 'fam', { name: 'Family' }),
+      op('projects', 'add', 'sec', { name: 'Secret', access: 'private' }),
+      op('tasks', 'add', 'dad', { project: 'fam', title: 'Parent' }),
+      op('tasks', 'add', 'kid', { project: 'fam', title: 'Kid', rels: part }),
+      op('tasks', 'add', 'far', { project: 'sec', title: 'Hidden kid', rels: part }),
+    ),
+  );
+  const log = async () => (await owner.state()).activity.filter(a => a.task === 'dad' && a.verb.includes('child')).map(a => [a.verb, a.extra]).reverse(); // prettier-ignore
+  for (const [id, status] of [['kid', 'done'], ['kid', 'todo'], ['kid', 'progress'], ['far', 'done']]) ok(await owner.sync(op('tasks', 'set', id, { status }))); // prettier-ignore
+  assert.deepEqual(await log(), [
+    ['completed child task on', '“Kid”'],
+    ['reopened child task on', '“Kid”'],
+    ['completed child task on', ''],
+  ]);
+  assert.equal((await task('dad')).status, 'todo', 'the parent stays open');
+});

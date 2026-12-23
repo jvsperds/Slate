@@ -3,7 +3,7 @@
    ===================================================================== */
 import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, plainText, uid } from '../core/utils.js';
 import { PR, PSTAT, colOf, colsOf, fmtMins, nextDue, parseMins } from '../core/constants.js';
-import { D, S, allTasks, canSee, colPatch, commentsOf, me, mem, proj, projectFromKey, save, task, tasksOf, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, canSee, colPatch, commentsOf, me, mem, proj, projectFromKey, save, stepsOf, task, tasksOf, visibleProjects } from '../core/store.js';
 import { api, flush, load, poll, restore, signOut, snapshot, startPolling } from '../core/sync.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
@@ -66,6 +66,21 @@ export function createTask(f) {
   fxSet({ added: t.id });
   return t;
 }
+/* Offers to complete a task whose last open subtask or child task was just finished. */
+function suggestDone(t) {
+  const { done, total } = stepsOf(t);
+  if (!total || done < total || t.status === 'done' || t.archived) return;
+  // After the change is shown, and only if the same change did not complete it too.
+  setTimeout(() => {
+    if (t.status === 'done') return;
+    toast(`Everything in “${t.title}” is done`, {
+      kind: 'info',
+      ms: 8000,
+      action: 'Complete it',
+      onAction: () => task(t.id) && task(t.id).status !== 'done' && A.toggleDone({ dataset: { id: t.id } }),
+    });
+  }, 0);
+}
 export function applyPatch(t, patch) {
   const msgs = [];
   if (patch.status || patch.project) patch = { ...patch, status: colOf(proj(patch.project || t.project), { ...t, ...patch }).status };
@@ -82,6 +97,7 @@ export function applyPatch(t, patch) {
       if (t.recur && t.due) msgs.push(`Next “${t.title}” scheduled for ${fmtDate(nextDue(t.due, t.recur))}`);
     } else if (k === 'project') t.key = nextKey(proj(nv));
     t.updated = Date.now();
+    if (k === 'status' && nv === 'done') for (const r of t.rels) if (r.type === 'part' && task(r.task)) suggestDone(task(r.task));
   }
   return msgs;
 }
@@ -752,6 +768,7 @@ A.toggleSub = el => {
   mutate(() => {
     s.done = !s.done;
   });
+  if (s.done) suggestDone(t);
 };
 A.rmSub = el => {
   const t = task(el.dataset.id);
