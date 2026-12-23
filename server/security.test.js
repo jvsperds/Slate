@@ -44,10 +44,12 @@ describe('accounts', { concurrency: true }, () => {
     const dee = await join('Member', 'dee@example.com', 'Dee');
     const old = client(cookieFrom(await req('POST', '/api/auth/login', { email: 'dee@example.com', password: PW })));
     const { secret } = (await dee.call('POST', '/api/totp/new', {})).body;
-    const now = d => totp(secret, Math.floor(Date.now() / 30000) + d);
-    assert.equal((await dee.call('POST', '/api/totp', { secret, code: now(0), password: 'wrong-wrong-1' })).status, 400);
+    // Fixed once, so a 30 second boundary passing mid-test changes nothing.
+    const step = Math.floor(Date.now() / 30000);
+    const [first, next] = [totp(secret, step), totp(secret, step + 1)];
+    assert.equal((await dee.call('POST', '/api/totp', { secret, code: first, password: 'wrong-wrong-1' })).status, 400);
     assert.equal((await dee.call('POST', '/api/totp', { secret, code: 'nope', password: PW })).status, 400);
-    const on = await dee.call('POST', '/api/totp', { secret, code: now(-1), password: PW });
+    const on = await dee.call('POST', '/api/totp', { secret, code: first, password: PW });
     assert.equal(on.body.codes.length, 8, on.text);
     assert.equal((await old.call('GET', '/api/state')).status, 401, 'sessions from before are signed out');
     assert.equal((await dee.call('GET', '/api/state')).status, 200);
@@ -56,8 +58,7 @@ describe('accounts', { concurrency: true }, () => {
     const asked = await login();
     assert.deepEqual([asked.body, asked.headers.get('set-cookie')], [{ totp: true }, null], 'the password alone is not enough');
     assert.equal((await login('')).status, 401);
-    assert.equal((await login(now(-1))).status, 401, 'the code used to turn it on is spent');
-    const next = now(1);
+    assert.equal((await login(first)).status, 401, 'the code used to turn it on is spent');
     assert.equal((await login(next)).status, 200);
     assert.equal((await login(next)).status, 401, 'codes work once');
     assert.equal((await login(on.body.codes[0].toLowerCase())).status, 200);
