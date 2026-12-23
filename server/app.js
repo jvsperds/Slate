@@ -1,8 +1,9 @@
 /* HTTP layer: routing, authentication, limits, security headers and static files. */
 import fs from 'node:fs';
 import path from 'node:path';
+import { finished, pipeline } from 'node:stream/promises';
 import { openDb } from './db.js';
-import { HttpError, checkPassword, createAuth, hashPassword, limiter, newTotpSecret, secret, sha } from './auth.js';
+import { HttpError, checkPassword, createAuth, hashPassword, limiter, newId, newTotpSecret, secret, sha } from './auth.js';
 import { toIcs } from './calendar.js';
 import { createChanges } from './changes.js';
 import { createDomain } from './domain.js';
@@ -11,9 +12,9 @@ import { OauthError, createOauth } from './oauth.js';
 import { createApi } from './api.js';
 import { importKaneo } from './import-kaneo.js';
 import { message, post } from './webhook.js';
+import { fmtMb } from '../src/core/constants.js';
 
 const MB = 1024 * 1024;
-const MAX_FILE = 25 * MB;
 const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']+\.[^\s@<>"']+$/;
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -45,6 +46,30 @@ async function readBody(req, max) {
     chunks.push(c);
   }
   return Buffer.concat(chunks);
+}
+/* Writes a request body to `to`, which appears only once it is complete. Returns its size. */
+async function saveBody(req, to, max) {
+  const part = to + '.part';
+  let n = 0;
+  try {
+    await pipeline(
+      req,
+      async function* (body) {
+        for await (const c of body) {
+          n += c.length;
+          if (n <= max) yield c;
+        }
+        // Refused only once it is all read: a browser that is still sending would report a lost connection instead.
+        if (n > max) throw new HttpError(413, `Too large: the limit is ${fmtMb(max / MB)} per file`);
+      },
+      fs.createWriteStream(part, { mode: 0o600, flush: true }),
+    );
+    fs.renameSync(part, to);
+    return n;
+  } catch (e) {
+    fs.rmSync(part, { force: true });
+    throw e;
+  }
 }
 async function readJson(req) {
   if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw new HttpError(415, 'Send application/json');
@@ -135,7 +160,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   };
   const rowsFor = (user, r) => {
     const s = domain.state(fresh(user.id));
-    return { v: r.v, rows: r.touched.map(({ c, id }) => ({ c, id, row: s[c].find(x => x.id === id) || null })) };
+    return { v: r.v, used: s.ws.used, rows: r.touched.map(({ c, id }) => ({ c, id, row: s[c].find(x => x.id === id) || null })) };
   };
 
   const confirmPassword = async (user, pw) => {
@@ -163,9 +188,24 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     'POST /api/sync': async (req, { user }) => rowsFor(user, domain.apply(user, (await readJson(req)).ops)),
     'POST /api/files': async (req, { user, url }) => {
       const q = Object.fromEntries(url.searchParams);
-      const data = await readBody(req, MAX_FILE);
-      const size = data.length < 1024 ? `${data.length} B` : data.length < MB ? `${Math.round(data.length / 1024)} KB` : `${(data.length / MB).toFixed(1)} MB`;
-      return rowsFor(user, domain.upload(user, { project: q.project, task: q.task, name: q.name, type: q.type, size, data }));
+      let max;
+      try {
+        ({ max } = domain.checkUpload(user, q, Number(req.headers['content-length']) || 0));
+      } catch (e) {
+        await finished(req.resume()).catch(() => {}); // see saveBody
+        throw e;
+      }
+      const blob = newId('b');
+      const bytes = await saveBody(req, db.filePath(blob), max);
+      const size = bytes < 1024 ? `${bytes} B` : bytes < MB ? `${Math.round(bytes / 1024)} KB` : `${(bytes / MB).toFixed(1)} MB`;
+      let r;
+      try {
+        r = domain.upload(user, q, { blob, bytes, size });
+      } catch (e) {
+        fs.rmSync(db.filePath(blob), { force: true });
+        throw e;
+      }
+      return rowsFor(user, r);
     },
     'POST /api/auth/logout': (req, { sid, res }) => {
       db.run('DELETE FROM sessions WHERE id = ?', sid);
@@ -471,7 +511,8 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
         'Content-Disposition',
         `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16))}`,
       );
-      return { raw: f.data, type: type || 'application/octet-stream' };
+      if (f.path && !fs.existsSync(f.path)) throw new HttpError(404, 'This file is missing from the server. Restore it from a backup');
+      return { raw: f.data, file: f.path, bytes: f.bytes, type: type || 'application/octet-stream' };
     }
     const [fn, id] = bearer ? [] : match(session, method, pathname);
     if (!fn) throw new HttpError(404, 'No such endpoint');
@@ -517,6 +558,10 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const r = await route(req, res, url);
+      if (r.file) {
+        res.writeHead(200, { 'Content-Type': r.type, 'Content-Length': r.bytes });
+        return await pipeline(fs.createReadStream(r.file), res).catch(() => res.destroy()); // the reader left
+      }
       const out = r.raw || (r.body === undefined ? '' : JSON.stringify(r.body));
       res.writeHead(r.status || 200, { 'Content-Type': r.type || 'application/json' }).end(out);
     } catch (e) {

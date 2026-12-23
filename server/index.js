@@ -26,6 +26,7 @@ if (process.argv[2] === 'reset-2fa') {
 }
 
 const server = http.createServer(app.handler);
+server.requestTimeout = 36e5; // a large upload on a slow line; headers still have to arrive within a minute
 server.listen(PORT, HOST, () => {
   console.log(`Slate is running at ${base}`);
   if (app.setupPath) console.log(`First run. Create the owner account here:\n  ${base}${app.setupPath}`);

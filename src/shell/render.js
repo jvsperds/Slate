@@ -11,6 +11,7 @@ import { tlAfter } from '../views/timeline.js';
 import { renderLayer } from '../overlays/drawer.js';
 import { placePop } from '../overlays/popovers.js';
 import { renderAuth } from '../pages/auth.js';
+import { mountDocx } from '../features/docx.js';
 
 export const ROUTE_NAMES = {
   home: 'Home',
@@ -24,6 +25,7 @@ export const ROUTE_NAMES = {
   tasks: 'Tasks',
   calendar: 'Calendar',
   timeline: 'Timeline',
+  files: 'Files',
   members: 'Members',
   member: 'Member',
   teams: 'Teams',
@@ -46,6 +48,7 @@ export const ROUTE_ICONS = {
   tasks: 'list-checks',
   calendar: 'calendar',
   timeline: 'chart-gantt',
+  files: 'folder-open',
   members: 'users',
   activity: 'activity',
   teams: 'users',
@@ -152,6 +155,7 @@ export function render() {
   const keep = $$('[data-keep]').map(el => [el.dataset.keep, el.scrollTop, el.scrollLeft]);
   $('#app').innerHTML = S.ui.auth ? renderAuth() : renderShell();
   $('#layer').innerHTML = renderLayer();
+  mountDocx();
   makeFocusable();
   keep.forEach(([k, t, l]) => {
     const el = document.querySelector(`[data-keep="${CSS.escape(k)}"]`);

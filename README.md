@@ -25,6 +25,8 @@ from Gr8r Studio. The merged changes in this fork include:
 - REST and MCP access, including OAuth for MCP clients, plus GitHub pull-request linking.
 - Kaneo import, custom labels, time entries, CSV export, and milestone editing.
 - Task following, due reminders, notification webhooks, calendar feeds, and daily database backups.
+- Automatic scheduling from blockers, and baselines to compare a project's plan with.
+- A file repository with folders, storage limits, and PDF and Word viewing.
 - Markdown descriptions and comments, attachment previews, and layout and branding changes.
 
 Custom project columns and custom fields are still pending in

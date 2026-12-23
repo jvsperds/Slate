@@ -23,6 +23,7 @@ import { pageWsCalendar } from '../views/calendar.js';
 import { pageWsTimeline } from '../views/timeline.js';
 import { pageSettings } from '../pages/settings.js';
 import { pageStates, pageSystem } from '../pages/design-system.js';
+import { pageFiles } from '../views/files.js';
 import { pageArchive } from '../features/archive.js';
 
 export function renderShell() {
@@ -54,6 +55,7 @@ export function renderPage() {
       tasks: pageTasks,
       calendar: pageWsCalendar,
       timeline: pageWsTimeline,
+      files: pageFiles,
       members: pageMembers,
       member: pageMember,
       teams: pageTeams,
@@ -108,6 +110,7 @@ export function renderSidebar() {
         ${sItem('tasks', 'Tasks', 'list-checks')}
         ${sItem('calendar', 'Calendar', 'calendar')}
         ${sItem('timeline', 'Timeline', 'chart-gantt')}
+        ${sItem('files', 'Files', 'folder-open')}
         ${sItem('members', 'Members', 'users')}
         ${sItem('activity', 'Activity', 'activity')}
       </div>

@@ -47,6 +47,10 @@ const TASK_FIELDS = {
   estimate: nullable(S('Estimate such as 2h or 3d')),
   recur: nullable(E(RECURS, 'Repeat; completing the task creates the next one')),
   blocked_by: { type: 'array', items: S('Task id or key'), description: 'Tasks that block this one; replaces the list' },
+  auto: {
+    type: 'boolean',
+    description: 'Schedule automatically: start on the first working day after the last blocker ends, keeping the length. Setting start turns it off',
+  },
   subtasks: {
     type: 'array',
     description: 'Replaces the whole list; keep the id of subtasks that stay',
@@ -130,6 +134,7 @@ export function createApi(domain, urlOf) {
       estimate: t.estimate,
       recur: t.recur,
       subtasks: t.subtasks,
+      auto: t.auto,
       blocked_by: t.deps.map(d => cx.s.tasks.find(x => x.id === d)?.key).filter(Boolean),
       attachments: t.attachments.map(f => ({ id: f.id, name: f.name, size: f.size, url: `/api/files/${f.id}` })),
       created: new Date(t.created).toISOString(),

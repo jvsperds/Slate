@@ -67,6 +67,6 @@ function apiServer() {
 
 export default defineConfig({
   plugins: [lucideSubset(), apiServer()],
-  // The database lives in the project folder by default; the last pattern keeps the dev server from handing it out.
-  server: { port: 5173, fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.db*'] } },
+  // The database lives in the project folder by default; the last patterns keep the dev server from handing it and the uploads out.
+  server: { port: 5173, fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.db*', '**/data/files/**'] } },
 });

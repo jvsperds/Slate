@@ -78,6 +78,7 @@ export function ctxMenu(p) {
     return (
       I('previewFile', 'eye', 'Preview') +
       I('renameFile', 'pencil', 'Rename') +
+      I('moveFile', 'folder-input', 'Move to folder…') +
       I('copyLink', 'link', 'Copy link') +
       I('dupFile', 'copy', 'Duplicate') +
       sep +
