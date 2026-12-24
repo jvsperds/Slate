@@ -1,25 +1,9 @@
-/* Automatic scheduling: a task starts on the first working day after its last blocker ends, and keeps its length. */
-const DAY = 864e5;
-const iso = ms => new Date(ms).toISOString().slice(0, 10);
-const works = ms => ![0, 6].includes(new Date(ms).getUTCDay());
-const nextWorkday = ms => {
-  do ms += DAY;
-  while (!works(ms));
-  return ms;
-};
+/* Automatic scheduling: a task starts on the first working day after its blockers end, plus their lag, and keeps its length. */
+import { addWorkdays, workdayNo } from '../src/core/workdays.js';
 
-/* Working days from `start` to `due`, both included; at least 1. */
-function length(start, due) {
-  const to = Date.parse(due);
-  const from = Date.parse(start);
-  const days = Math.max(Math.round((to - from) / DAY) + 1, 0);
-  let n = Math.floor(days / 7) * 5;
-  for (let d = from + Math.floor(days / 7) * 7 * DAY; d <= to; d += DAY) if (works(d)) n++;
-  return Math.max(n, 1);
-}
-
-/* The new dates of every task that has to move: [{ id, start, due }]. Done and archived tasks stay where they are. */
-export function schedule(tasks) {
+/* The new dates of every task that has to move: [{ id, start, due }]. Done and archived tasks stay where they are.
+   `off` is a Set of holiday dates. */
+export function schedule(tasks, off = new Set()) {
   const by = new Map(tasks.map(t => [t.id, t]));
   const seen = new Set();
   const out = [];
@@ -28,16 +12,15 @@ export function schedule(tasks) {
     seen.add(t.id);
     const blockers = t.deps.map(d => by.get(d)).filter(Boolean);
     blockers.forEach(place);
-    const last = blockers
-      .map(b => by.get(b.id).due)
-      .filter(Boolean)
+    const start = blockers
+      .map(b => by.get(b.id))
+      .filter(b => b.due)
+      .map(b => addWorkdays(b.due, 1 + (t.lags?.[b.id] || 0), off))
       .sort()
       .at(-1);
-    if (!t.auto || t.archived || t.status === 'done' || !last) return;
-    const start = nextWorkday(Date.parse(last));
-    let end = start;
-    for (let n = t.start && t.due ? length(t.start, t.due) : 1; n > 1; n--) end = nextWorkday(end);
-    const moved = { id: t.id, start: iso(start), due: iso(end) };
+    if (!t.auto || t.archived || t.status === 'done' || !start) return;
+    const days = t.start && t.due ? workdayNo(t.due, off) - workdayNo(t.start, off, true) + 1 : 1;
+    const moved = { id: t.id, start, due: addWorkdays(start, days - 1, off) };
     if (moved.start === t.start && moved.due === t.due) return;
     by.set(t.id, { ...t, ...moved });
     out.push(moved);

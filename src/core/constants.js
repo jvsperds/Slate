@@ -151,6 +151,8 @@ export function parseMins(text) {
   return (m && Math.round((m[1] || '0').replace(',', '.') * 60) + +(m[2] || 0)) || null;
 }
 export const fmtMins = n => [n >= 60 && `${Math.floor(n / 60)}h`, n % 60 && `${n % 60}m`].filter(Boolean).join(' ') || '0m';
+/* Most working days a task can wait after a blocker ends. */
+export const MAX_LAG = 365;
 export const EMOJIS = ['👍', '🎉', '❤️', '👀', '🚀', '✅'];
 /* Storage limits are in megabytes. No file may be larger than this, whatever the workspace allows. */
 export const MAX_FILE = 2048;
