@@ -250,8 +250,25 @@
     border-right: 0;
     border-bottom: 1px solid var(--border);
   }
+  /* No room for the names of tasks. Those of groups lie over the chart. */
   .tl-left {
-    display: none;
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 5;
+    max-width: 65%;
+    border: 0;
+    pointer-events: none;
+  }
+  .tl-left .tl-head,
+  .tl-left .tl-row:not(.g) {
+    visibility: hidden;
+  }
+  .tl-row.g {
+    width: fit-content;
+    max-width: 100%;
+    padding: 0 10px 0 12px;
+    border-radius: 0 var(--r-sm) var(--r-sm) 0;
+    pointer-events: auto;
   }
   .tl {
     grid-template-columns: minmax(0, 1fr);

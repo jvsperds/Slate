@@ -47,7 +47,7 @@ export const S = {
     collapsedGroups: {},
     calDate: iso(TODAY),
     calMode: 'month',
-    tlZoom: 'week',
+    tlZoom: 'week', // or month, quarter, fit
     tlGroup: null, // until one is picked, see tlGroupOf()
     fileView: 'grid',
     projView: 'grid',

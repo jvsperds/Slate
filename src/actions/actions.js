@@ -1209,6 +1209,23 @@ A.tlToday = () => {
   const r = $('#tl-right');
   if (r) r.scrollTo({ left: Math.max(0, +$('.tl').dataset.tlToday - 160), behavior: 'smooth' });
 };
+A.tlFlip = el => {
+  S.ui[el.dataset.k] = !S.ui[el.dataset.k];
+  render();
+};
+A.tlAll = el => {
+  const shut = el.getAttribute('aria-expanded') === 'true';
+  $$('.tl [data-gk]').forEach(b => (S.ui.collapsedGroups[b.dataset.gk] = shut));
+  render();
+};
+/* Puts a task without a due date on the day that was clicked, or on today from the keyboard. */
+A.tlSchedule = (el, e) => {
+  const { tlStart, dw } = $('.tl').dataset;
+  const day = e.detail ? iso(addD(parse(tlStart), Math.floor((e.clientX - $('.tl-grid').getBoundingClientRect().left) / dw))) : iso(TODAY);
+  const { id, title, start, due } = task(el.dataset.id);
+  updateTask(id, { start: start && start < day ? start : day, due: day });
+  toast(`Scheduled “${title}” for ${fmtDate(day)}`, { action: 'Undo', onAction: () => updateTask(id, { start, due }) });
+};
 IN.tlGroup = el => {
   S.ui.tlGroup = el.value;
   render();

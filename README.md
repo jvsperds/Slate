@@ -26,6 +26,7 @@ from Gr8r Studio. The merged changes in this fork include:
 - Kaneo import, custom labels, time entries, and CSV export.
 - Task following, due reminders, notification webhooks, calendar feeds, and daily database backups.
 - Automatic scheduling from blockers, and baselines to compare a project's plan with.
+- A timeline with collapsible groups, a one-page view of the whole plan, and the critical path.
 - Board columns and custom fields per project.
 - Task relations, project phases with their tasks nested below them, project pages, and a time report.
 - A file repository with folders, storage limits, and PDF and Word viewing.
