@@ -80,13 +80,14 @@ connectUi({ render, toast });
 async function boot() {
   const link = location.hash.match(/^#(setup|join)\/([\w-]+)$/);
   try {
+    const s = await api('GET', '/api/auth/status');
+    S.ui.canMail = s.mail;
     if (link) {
       history.replaceState(null, '', location.pathname); // one-time secrets don't belong in the history
       S.ui.link = link[2];
       if (link[1] === 'join') S.ui.linkInfo = await api('POST', '/api/auth/link', { token: link[2] });
       S.ui.auth = link[1];
     } else {
-      const s = await api('GET', '/api/auth/status');
       if (s.signedIn) return await enterApp();
       S.ui.auth = s.setUp ? 'login' : 'setup';
     }

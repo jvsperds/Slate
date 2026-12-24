@@ -13,8 +13,8 @@ export const op = (c, t, id, set) => ({ c, t, id, set });
 export function harness() {
   const h = { dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'slate-')) };
   let server;
-  h.start = async () => {
-    h.app = createApp({ dataDir: h.dataDir, dist: 'dist' });
+  h.start = async options => {
+    h.app = createApp({ dataDir: h.dataDir, dist: 'dist', ...options });
     server = http.createServer(h.app.handler);
     await new Promise(r => server.listen(0, '127.0.0.1', r));
     h.base = `http://127.0.0.1:${server.address().port}`;

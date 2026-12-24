@@ -77,7 +77,7 @@ export function modalHtml(m) {
     case 'links':
       return wrap(
         '',
-        `${H(esc(m.title), 'Each link signs in as the person named, works once, and is shown only here.')}<div class="modal-b">${m.links.map(l => `<div class="field"><label class="label" for="link-${esc(l.label)}">${esc(l.label)}</label><div class="row" style="gap:6px"><input class="input mono grow" id="link-${esc(l.label)}" readonly value="${esc(l.url)}" style="font-size:12px"><button class="btn btn-secondary" data-a="copyText" data-text="${esc(l.url)}" aria-label="Copy the link for ${esc(l.label)}">${ic('copy', 14)}Copy</button></div></div>`).join('')}</div><div class="modal-f"><span class="sp"></span><button class="btn btn-primary" data-a="closeModal">Done</button></div>`,
+        `${H(esc(m.title), `${m.links.every(l => l.sent) ? 'The links were emailed. You can also pass them on yourself.' : m.links.some(l => l.sent) ? 'Some links could not be emailed. Pass those on yourself.' : ''} Each link signs in as the person named, works once, and is shown only here.`)}<div class="modal-b">${m.links.map(l => `<div class="field"><label class="label" for="link-${esc(l.label)}">${esc(l.label)}${l.sent ? ` <span class="badge green">${ic('mail', 11)}Emailed</span>` : ''}</label><div class="row" style="gap:6px"><input class="input mono grow" id="link-${esc(l.label)}" readonly value="${esc(l.url)}" style="font-size:12px"><button class="btn btn-secondary" data-a="copyText" data-text="${esc(l.url)}" aria-label="Copy the link for ${esc(l.label)}">${ic('copy', 14)}Copy</button></div></div>`).join('')}</div><div class="modal-f"><span class="sp"></span><button class="btn btn-primary" data-a="closeModal">Done</button></div>`,
       );
     case 'saveView':
       return wrap(

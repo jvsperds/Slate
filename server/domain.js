@@ -1233,5 +1233,6 @@ export function createDomain(db, onNotifs = () => {}) {
     return db.row('members', m.id);
   }
 
-  return { apply, state, version, checkUpload, upload, download, removeMember, setup, invite, isAdmin, remind, calendarOf, linkPr };
+  const canView = (u, project) => level(u, db.row('projects', project)) >= VIEW;
+  return { apply, canView, state, version, checkUpload, upload, download, removeMember, setup, invite, isAdmin, remind, calendarOf, linkPr };
 }

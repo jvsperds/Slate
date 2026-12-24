@@ -212,7 +212,7 @@ test('files stored in the database by older versions still open', async () => {
   const sql = new DatabaseSync(file);
   sql.prepare('UPDATE blobs SET data = ? WHERE id = ?').run(Buffer.from('legacy'), f.blob);
   // Back to the schema before this release, then through its migration.
-  sql.exec(`ALTER TABLE ws DROP COLUMN holidays; ALTER TABLE tasks DROP COLUMN lags; ALTER TABLE tasks DROP COLUMN auto; DROP TABLE baselines; ALTER TABLE files DROP COLUMN folder; ALTER TABLE files DROP COLUMN bytes;
+  sql.exec(`DROP TABLE deliveries; ALTER TABLE ws DROP COLUMN holidays; ALTER TABLE tasks DROP COLUMN lags; ALTER TABLE tasks DROP COLUMN auto; DROP TABLE baselines; ALTER TABLE files DROP COLUMN folder; ALTER TABLE files DROP COLUMN bytes;
     ALTER TABLE blobs DROP COLUMN gone; ALTER TABLE ws DROP COLUMN limits;
     ALTER TABLE projects DROP COLUMN columns; ALTER TABLE tasks DROP COLUMN col; ALTER TABLE projects DROP COLUMN fields; ALTER TABLE tasks DROP COLUMN custom;
     ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN phase; ALTER TABLE projects RENAME COLUMN phases TO milestones; DROP TABLE pages; PRAGMA user_version = 7`);

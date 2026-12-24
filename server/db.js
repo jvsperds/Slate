@@ -142,6 +142,15 @@ const MIGRATIONS = [
   ALTER TABLE ws ADD COLUMN holidays TEXT NOT NULL DEFAULT '[]';
   ALTER TABLE tasks ADD COLUMN lags TEXT NOT NULL DEFAULT '{}';
   `,
+  // Notifications still to be sent by email or webhook.
+  `
+  CREATE TABLE deliveries (
+    id INTEGER PRIMARY KEY, notif TEXT NOT NULL REFERENCES notifs(id) ON DELETE CASCADE, channel TEXT NOT NULL,
+    at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX deliveries_at ON deliveries(at);
+  CREATE INDEX deliveries_notif ON deliveries(notif);
+  `,
 ];
 const BACKUPS = 7;
 const KEEP = (BACKUPS + 1) * 864e5;

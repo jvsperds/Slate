@@ -54,7 +54,11 @@ function apiServer() {
     name: 'api-server',
     apply: 'serve',
     configureServer(server) {
-      const app = createApp({ dataDir: path.resolve(process.env.DATA_DIR || 'data') });
+      const app = createApp({
+        dataDir: path.resolve(process.env.DATA_DIR || 'data'),
+        appUrl: process.env.APP_URL,
+        smtp: { url: process.env.SMTP_URL, from: process.env.SMTP_FROM },
+      });
       server.middlewares.use(app.handler);
       server.httpServer?.once('close', () => app.close());
       if (app.setupPath)

@@ -24,7 +24,7 @@ from Gr8r Studio. The merged changes in this fork include:
   session handling, API key controls, and sign-in logs.
 - REST and MCP access, including OAuth for MCP clients, plus GitHub pull-request linking.
 - Kaneo import, custom labels, time entries, and CSV export.
-- Task following, due reminders, notification webhooks, calendar feeds, and daily database backups.
+- Task following, due reminders, email and webhook notifications, calendar feeds, and daily database backups.
 - Automatic scheduling from blockers, with lag and holidays, and baselines to compare a project's plan with.
 - A timeline with collapsible groups, a one-page view of the whole plan, printing, and the critical path.
 - Estimates that add up, and planned hours per person per week.

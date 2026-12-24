@@ -3,9 +3,15 @@ import http from 'node:http';
 import path from 'node:path';
 import { createApp } from './app.js';
 
-const { PORT = 3000, HOST = '127.0.0.1', DATA_DIR = 'data', APP_URL = '', TRUST_PROXY } = process.env;
+const { PORT = 3000, HOST = '127.0.0.1', DATA_DIR = 'data', APP_URL = '', TRUST_PROXY, SMTP_URL, SMTP_FROM } = process.env;
 const appUrl = APP_URL.replace(/\/+$/, '');
-const app = createApp({ dataDir: path.resolve(DATA_DIR), dist: path.resolve(import.meta.dirname, '../dist'), appUrl, trustProxy: TRUST_PROXY === '1' });
+const app = createApp({
+  dataDir: path.resolve(DATA_DIR),
+  dist: path.resolve(import.meta.dirname, '../dist'),
+  appUrl,
+  trustProxy: TRUST_PROXY === '1',
+  smtp: { url: SMTP_URL, from: SMTP_FROM },
+});
 const base = appUrl || `http://localhost:${PORT}`;
 
 if (process.argv[2] === 'reset-link') {
