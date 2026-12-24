@@ -124,11 +124,52 @@ button.stat:hover {
 .page.ov {
   padding-top: 22px;
 }
-.big-num {
-  font-size: 30px;
+/* project Overview: description leads the page, then the same stats strip as Home */
+.ov-lead {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.ov-lead .btn {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ov-bar {
+  height: 8px;
+  margin-bottom: 12px;
+}
+.ov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: var(--fs-sm);
+}
+.ov-legend .row {
+  gap: 5px;
+}
+.ov-legend b {
   font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1;
+}
+.ov-phase {
+  padding: 4px 0;
+}
+.ov-phase-h {
+  height: 28px;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+}
+.ov-phase-p {
+  gap: 8px;
+  width: 100%;
+  padding-left: 17px;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+/* the browser's default dl margin left a gap above Details */
+.panel .kv {
+  margin: 0;
 }
 .prose {
   margin: 0;

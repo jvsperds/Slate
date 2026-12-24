@@ -24,39 +24,79 @@ export function projOverview(p) {
   const sum = list => list.reduce((a, n) => a + n, 0);
   const daysLeft = p.due ? diffD(parse(p.due), TODAY) : null;
   const mix = cnt.map(({ c, n }) => `${c.name} ${n}`).join(', ');
+  const inProg = ts.filter(t => t.status === 'progress').length;
+  const doneN = ts.filter(t => t.status === 'done').length;
+  const stat = (k, v, d, cls = '') => `<div class="stat"><span class="k">${k}</span><span class="v ${cls}">${v}</span><span class="d ${cls}">${d}</span></div>`;
+  const panel = (id, title, acts, body) =>
+    `<section class="panel" aria-labelledby="${id}"><div class="panel-h"><h2 id="${id}">${title}</h2><div class="acts">${acts}</div></div>${body}</section>`;
   return `<div class="page dash ov">
+    <div class="ov-lead">${
+      p.desc
+        ? `<p class="prose">${esc(p.desc)}</p><button class="btn btn-sm btn-ghost" data-a="editProject" data-id="${p.id}">${ic('pencil', 13)}Edit</button>`
+        : `<button class="btn btn-sm btn-ghost" data-a="editProject" data-id="${p.id}">${ic('pencil', 13)}Add a description</button>`
+    }</div>
+    <div class="stats">
+      ${stat(`${ic('chart-pie', 14)}Progress`, `${pr}%`, `${doneN} of ${ts.length} tasks done`)}
+      ${stat(`${ic('circle-dashed', 14)}Open tasks`, ts.length - doneN, `${inProg} in progress`)}
+      ${stat(`${ic('clock-alert', 14)}Overdue`, over.length, over.length ? 'need attention' : 'all on track', over.length ? 'bad' : '')}
+      ${stat(`${ic('flag', 14)}Target date`, daysLeft == null ? '–' : daysLeft >= 0 ? `${daysLeft} days` : 'Ended', p.due ? `${daysLeft >= 0 ? 'left until ' : ''}${fmtDate(p.due, true)}` : 'Not set', daysLeft != null && daysLeft < 0 && p.status !== 'complete' ? 'bad' : '')}
+    </div>
     <div class="grid2">
       <div class="stack">
-        <section class="panel" aria-labelledby="h-about"><div class="panel-h"><h2 id="h-about">About</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="editProject" data-id="${p.id}">${ic('pencil', 13)}Edit</button></div></div><div class="panel-b"><p class="prose">${p.desc ? esc(p.desc) : '<span class="faint">No description yet.</span>'}</p></div></section>
-        <section class="panel" aria-labelledby="h-prog"><div class="panel-h"><h2 id="h-prog">Progress</h2><div class="acts"><span class="faint" style="font-size:12px">${ts.filter(t => t.status === 'done').length} of ${ts.length} tasks done</span></div></div>
-          <div class="panel-b">
-            <div class="row" style="align-items:baseline;gap:10px;margin-bottom:10px"><span class="num big-num">${pr}%</span><span class="muted">${daysLeft == null ? 'No target date' : daysLeft >= 0 ? `${daysLeft} days until ${fmtDate(p.due)}` : `Ended ${fmtDate(p.due)}`}</span>${over.length ? `<span class="badge red">${ic('clock-alert', 11)}${over.length} overdue</span>` : ''}</div>
-            <div class="stackbar" style="height:8px;margin-bottom:12px" role="img" aria-label="Tasks by status: ${esc(mix)}">${cnt.map(({ c, n }) => `<i style="width:${(n / Math.max(ts.length, 1)) * 100}%;background:var(--st-${c.status})" title="${esc(c.name)}: ${n}"></i>`).join('')}</div>
-            <div class="row" style="flex-wrap:wrap;gap:14px;font-size:12.5px">${cnt.map(({ c, n }) => `<button class="row" style="gap:5px" data-a="goFilteredList" data-id="${p.id}" data-st="${c.id}">${stIcon(c.status, 12)}<span class="muted">${esc(c.name)}</span><b class="num" style="font-weight:600">${n}</b></button>`).join('')}</div>
-          </div></section>
-        <section class="panel" aria-labelledby="h-soon"><div class="panel-h"><h2 id="h-soon">Coming up</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="go" data-r="project" data-id="${p.id}" data-tab="list">View list</button></div></div>${soon.map(t => miniRow(t, { noProj: true })).join('') || empty('circle-check', 'Nothing scheduled', 'Tasks with due dates will show up here.', '', 'sm')}</section>
+        ${panel(
+          'h-status',
+          'Tasks by status',
+          `<button class="btn btn-sm btn-ghost" data-a="go" data-r="project" data-id="${p.id}" data-tab="board">Board</button>`,
+          `<div class="panel-b">
+            <div class="stackbar ov-bar" role="img" aria-label="Tasks by status: ${esc(mix)}">${cnt.map(({ c, n }) => `<i style="width:${(n / Math.max(ts.length, 1)) * 100}%;background:var(--st-${c.status})" title="${esc(c.name)}: ${n}"></i>`).join('')}</div>
+            <div class="ov-legend">${cnt.map(({ c, n }) => `<button class="row" data-a="goFilteredList" data-id="${p.id}" data-st="${c.id}">${stIcon(c.status, 12)}<span class="muted">${esc(c.name)}</span><b class="num">${n}</b></button>`).join('')}</div>
+          </div>`,
+        )}
+        ${panel(
+          'h-soon',
+          'Coming up',
+          `<button class="btn btn-sm btn-ghost" data-a="go" data-r="project" data-id="${p.id}" data-tab="list">View list</button>`,
+          soon.map(t => miniRow(t, { noProj: true })).join('') ||
+            empty('circle-check', 'Nothing scheduled', 'Tasks with due dates will show up here.', '', 'sm'),
+        )}
+        ${panel(
+          'h-pact',
+          'Recent activity',
+          `<button class="btn btn-sm btn-ghost" data-a="go" data-r="project" data-id="${p.id}" data-tab="activity">View all</button>`,
+          acts.length
+            ? `<div class="panel-b feed lined">${acts.map(a => actHtml(a)).join('')}</div>`
+            : empty('activity', 'No activity yet', 'Changes to this project will appear here.', '', 'sm'),
+        )}
       </div>
       <div class="stack">
-        <section class="panel" aria-labelledby="h-details"><div class="panel-h"><h2 id="h-details">Details</h2></div><div class="panel-b"><dl class="kv">
+        ${panel(
+          'h-details',
+          'Details',
+          '',
+          `<div class="panel-b"><dl class="kv">
           <dt>${ic('circle-dot', 14)}Status</dt><dd><button class="pillbtn" data-a="pop" data-pop="pstatus" data-id="${p.id}">${pStatus(p.status)}</button></dd>
           <dt>${ic('user', 14)}Lead</dt><dd><span class="pillbtn">${av(p.lead, 'sm', false)}${esc(mem(p.lead)?.name)}</span></dd>
           <dt>${ic('users', 14)}Team</dt><dd><button class="pillbtn" data-a="go" data-r="team" data-id="${p.team}">${ic(TM[p.team].icon, 13)}${esc(TM[p.team].name)}</button></dd>
           <dt>${ic('calendar', 14)}Start</dt><dd><span class="pillbtn num">${p.start ? fmtDate(p.start, true) : 'Not set'}</span></dd>
-          <dt>${ic('flag', 14)}Due</dt><dd><span class="pillbtn num">${p.due ? fmtDate(p.due, true) : 'Not set'}</span></dd>
           <dt>${ic('timer', 14)}Estimated</dt><dd><span class="pillbtn num">${fmtMins(sum(ests))}</span>${unread ? `<span class="faint" style="font-size:12px">${unread} open task${unread > 1 ? 's' : ''} without a readable estimate</span>` : ''}</dd>
           <dt>${ic('clock', 14)}Tracked</dt><dd><span class="pillbtn num">${fmtMins(sum(ts.map(t => minsOf(t.id))))}</span></dd>
           <dt>${ic('user-plus', 14)}Members</dt><dd><button class="pillbtn" data-a="share" data-id="${p.id}">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></button></dd>
-        </dl></div></section>
-        <section class="panel" aria-labelledby="h-phases"><div class="panel-h"><h2 id="h-phases">Phases</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="editPhase" data-id="${p.id}">${ic('plus', 13)}Add</button></div></div><div class="panel-b">${
-          phasesOf(p)
-            .map(f => {
-              const { done, total, pct } = phaseProgress(p, f);
-              const c = total && done === total ? 'var(--green)' : diffD(parse(f.end), TODAY) < 0 && total ? 'var(--red)' : pColor(p);
-              return `<div style="padding:4px 0"><button class="row" style="height:28px;font-size:13px;width:100%;text-align:left" data-a="editPhase" data-id="${p.id}" data-v="${f.id}"><span class="pdot" style="--c:${c}"></span><span class="grow trunc">${esc(f.name)}</span><span class="num muted">${phaseDates(f)}</span></button><button class="row" style="gap:8px;width:100%;padding-left:17px;font-size:12px" data-a="goPhase" data-id="${p.id}" data-v="${f.id}" aria-label="Show the tasks of ${esc(f.name)}">${progBar(pct, total && done === total ? 'green' : '', `${f.name} progress`)}<span class="num muted" style="white-space:nowrap">${total ? `${done} of ${total} done` : 'Add tasks'}</span></button></div>`;
-            })
-            .join('') || empty('flag', 'No phases yet', 'Split the project into phases to track each stage.', '', 'sm')
-        }</div></section>
-        <section class="panel" aria-labelledby="h-pact"><div class="panel-h"><h2 id="h-pact">Recent activity</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="go" data-r="project" data-id="${p.id}" data-tab="activity">View all</button></div></div>${acts.length ? `<div class="panel-b feed lined">${acts.map(a => actHtml(a)).join('')}</div>` : empty('activity', 'No activity yet', 'Changes to this project will appear here.', '', 'sm')}</section>
+        </dl></div>`,
+        )}
+        ${panel(
+          'h-phases',
+          'Phases',
+          `<button class="btn btn-sm btn-ghost" data-a="editPhase" data-id="${p.id}">${ic('plus', 13)}Add</button>`,
+          `<div class="panel-b">${
+            phasesOf(p)
+              .map(f => {
+                const { done, total, pct } = phaseProgress(p, f);
+                const c = total && done === total ? 'var(--green)' : diffD(parse(f.end), TODAY) < 0 && total ? 'var(--red)' : pColor(p);
+                return `<div class="ov-phase"><button class="row ov-phase-h" data-a="editPhase" data-id="${p.id}" data-v="${f.id}"><span class="pdot" style="--c:${c}"></span><span class="grow trunc">${esc(f.name)}</span><span class="num muted">${phaseDates(f)}</span></button><button class="row ov-phase-p" data-a="goPhase" data-id="${p.id}" data-v="${f.id}" aria-label="Show the tasks of ${esc(f.name)}">${progBar(pct, total && done === total ? 'green' : '', `${f.name} progress`)}<span class="num muted">${total ? `${done} of ${total} done` : 'Add tasks'}</span></button></div>`;
+              })
+              .join('') || empty('flag', 'No phases yet', 'Split the project into phases to track each stage.', '', 'sm')
+          }</div>`,
+        )}
       </div>
     </div>
   </div>`;
