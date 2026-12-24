@@ -1698,15 +1698,15 @@ IN.shareAccess = el => {
     p.private = el.value === 'private';
   });
 };
-/* Creates sign-in links for new people. There is no mail server, so the inviter passes the links on. */
+/* Creates sign-in links for new people. The server emails them if it can; otherwise the inviter passes them on. */
 async function invite(emails, role, team) {
   await flush();
   const { links } = await api('POST', '/api/invites', { emails, role, team });
   await poll();
   return links;
 }
-export function showLinks(links, title = 'Send these invite links') {
-  openModal({ type: 'links', title, links: links.map(l => ({ label: l.email, url: location.origin + l.path })) });
+export function showLinks(links, title = links.every(l => l.sent) ? 'Invites sent' : 'Send these invite links') {
+  openModal({ type: 'links', title, links: links.map(l => ({ label: l.email, url: location.origin + l.path, sent: l.sent })) });
 }
 const isAdmin = () => ['Owner', 'Admin'].includes(me().role);
 A.invite = () => {
@@ -1753,8 +1753,9 @@ A.newLink = el => {
   S.ui.pop = null;
   render();
   busy('', async () => {
-    const { path } = await api('POST', `/api/members/${m.id}/reset`);
-    showLinks([{ email: m.email, path }], m.status === 'invited' ? 'Send this invite link' : 'Send this password reset link');
+    const { path, sent } = await api('POST', `/api/members/${m.id}/reset`);
+    const what = m.status === 'invited' ? 'invite link' : 'password reset link';
+    showLinks([{ email: m.email, path, sent }], sent ? `The ${what} was emailed` : `Send this ${what}`);
   });
 };
 A.viewProfile = el => go('member', { id: el.dataset.id });
@@ -2011,6 +2012,7 @@ IN.prefToggle = el => {
 IN.npToggle = el => {
   D().notifPrefs[el.dataset.k] = el.checked;
   save();
+  render(); // email depends on the switch before it
   toast('Notification preferences saved', { ms: 1500 });
 };
 IN.prefSel = el => {
@@ -2141,6 +2143,15 @@ A.delHook = () =>
     await api('DELETE', '/api/webhook');
     await reloadAccount();
     toast('Webhook removed');
+  });
+A.testMail = () =>
+  busy('mail-test', async () => {
+    try {
+      await api('POST', '/api/mail/test', {});
+      toast(`Test message sent to ${me().email}`);
+    } finally {
+      await reloadAccount();
+    }
   });
 A.newCalendar = () =>
   busy('cal-new', async () => {
@@ -2371,6 +2382,24 @@ A.doLogin = () => {
     S.ui.auth = 'code';
     render();
     $('#l-code').focus();
+  });
+};
+A.doForgot = () => {
+  const email = $('#fg-email').value.trim();
+  S.ui.af.email = email;
+  S.ui.errors = EMAIL_RE.test(email) ? {} : { email: 'Enter a valid email, like name@company.com' };
+  if (S.ui.errors.email) {
+    render();
+    return $('#fg-email').focus();
+  }
+  busy('forgot-btn', async () => {
+    try {
+      await api('POST', '/api/auth/forgot', { email });
+      S.ui.auth = 'mailed';
+    } catch (err) {
+      S.ui.errors = { login: err.message };
+    }
+    render();
   });
 };
 A.doCode = () => {

@@ -151,6 +151,9 @@ export function parseMins(text) {
   return (m && Math.round((m[1] || '0').replace(',', '.') * 60) + +(m[2] || 0)) || null;
 }
 export const fmtMins = n => [n >= 60 && `${Math.floor(n / 60)}h`, n % 60 && `${n % 60}m`].filter(Boolean).join(' ') || '0m';
+/* The kinds of notification, and which of them are emailed until someone chooses. A due reminder and a status change are both stored as 'update'. */
+export const NOTIFS = { mention: true, assign: true, comment: false, status: false, due: true };
+export const mailsNotif = (prefs, type) => prefs?.[type] !== false && (prefs?.['mail_' + type] ?? NOTIFS[type]) === true;
 /* Working minutes in an estimate such as “4h”, “1.5d” or “1w 2d”, with days of 8 hours and weeks of 5 days; null when it can't be read. */
 export function parseEstimate(text) {
   const m = /^(?:([\d.,]+)\s*w)?\s*(?:([\d.,]+)\s*d)?\s*(?:([\d.,]+)\s*h)?\s*(?:([\d.,]+)\s*m)?$/.exec((text || '').trim().toLowerCase());

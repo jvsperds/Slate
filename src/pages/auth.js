@@ -61,6 +61,15 @@ export function renderAuth() {
       `<button class="btn btn-primary btn-lg btn-block" data-a="retryBoot">Try again</button>`,
     );
   if (s === 'badlink') return problem('This link no longer works', 'It was already used, or it has expired. Ask an admin for a new one.', back);
+  if (s === 'forgot' && S.ui.canMail)
+    return authShell(`<form class="auth-card" data-submit="doForgot" novalidate>${badge('mail', 'var(--accent)')}
+    <h1>Forgot your password?</h1><p class="sub">We'll email you a link to choose a new one.</p>
+    ${e.login ? `<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span>${esc(e.login)}</span></div>` : ''}
+    <div class="field"><label class="label" for="fg-email">Email</label><input class="input input-lg ${icls('email')}" id="fg-email" type="email" value="${esc(f.email)}" autocomplete="email" aria-invalid="${!!e.email}" aria-describedby="email-err">${ferr('email')}</div>
+    <button class="btn btn-primary btn-lg btn-block" data-a="doForgot" id="forgot-btn">Email me a link</button>${back}</form>`);
+  if (s === 'mailed')
+    return authShell(`<div class="auth-card" role="status">${badge('mail', 'var(--green)')}<h1>Check your email</h1>
+    <p class="sub">If <b>${esc(f.email)}</b> has an account here, a link is on its way. It works once. Nothing after a few minutes? Look in the spam folder, or ask an admin for a link.</p>${back}</div>`);
   if (s === 'forgot')
     return problem(
       'Forgot your password?',
@@ -131,7 +140,7 @@ export function renderOnboarding() {
       .map(t => opt('tmpl', t.id, t.icon, t.name, t.tasks.length + ' starter tasks'))
       .join('')}</div>${nav()}`;
   if (st === 4)
-    body = `<h1>Invite your team</h1><p class="sub">You'll get a personal invite link for each person to pass on.</p><div class="col" style="gap:8px">${[0, 1, 2].map(i => `<input class="input input-lg" id="o-inv-${i}" placeholder="teammate@company.com" type="email" value="${esc(o.invites[i] || '')}" data-in="onbInv" data-i="${i}" aria-label="Teammate email ${i + 1}">`).join('')}</div>${nav('Continue', true)}`;
+    body = `<h1>Invite your team</h1><p class="sub">${S.ui.canMail ? 'Each person gets an email with a personal link.' : "You'll get a personal invite link for each person to pass on."}</p><div class="col" style="gap:8px">${[0, 1, 2].map(i => `<input class="input input-lg" id="o-inv-${i}" placeholder="teammate@company.com" type="email" value="${esc(o.invites[i] || '')}" data-in="onbInv" data-i="${i}" aria-label="Teammate email ${i + 1}">`).join('')}</div>${nav('Continue', true)}`;
   if (st === 5) {
     const n = o.invites.filter(Boolean).length;
     body = `<div style="display:flex;justify-content:center"><span class="ftype ready-badge" style="--c:var(--green);width:48px;height:48px;border-radius:12px">${ic('circle-check', 22)}</span></div><h1>Your workspace is ready</h1><p class="sub">Here's what we'll set up for you.</p>
@@ -145,7 +154,7 @@ export function renderOnboarding() {
       [
         'user-plus',
         n ? `${n} invite${n > 1 ? 's' : ''} ready` : 'No invites yet',
-        n ? 'You get the links to send in the next step' : 'Invite people any time from the sidebar',
+        n ? (S.ui.canMail ? 'They are emailed in the next step' : 'You get the links to send in the next step') : 'Invite people any time from the sidebar',
       ],
     ]
       .map(

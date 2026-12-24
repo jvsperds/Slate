@@ -3,7 +3,7 @@
    ===================================================================== */
 import { ago, dOff, esc, fmtDate } from '../core/utils.js';
 import { ic, wsLogo } from '../core/icons.js';
-import { MAX_FILE, STATUSES } from '../core/constants.js';
+import { MAX_FILE, STATUSES, mailsNotif } from '../core/constants.js';
 import { D, S, me } from '../core/store.js';
 import { av, pIcon } from '../ui/helpers.js';
 import { toast } from '../ui/toast.js';
@@ -280,12 +280,17 @@ export function settingsBody(sec, title) {
       return H("What each role can do. Change a person's role on the Members page.") + `${permsTable()}`;
     case 'notifications':
       return (
-        H('What reaches your inbox.') +
-        srow('Mentions', 'When someone @mentions you in a comment.', tog('mention', np.mention !== false, 'np')) +
-        srow('Assignments', 'When someone assigns a task to you.', tog('assign', np.assign !== false, 'np')) +
-        srow('Comments', 'On tasks you created, are assigned or follow.', tog('comment', np.comment !== false, 'np')) +
-        srow('Status changes', 'When someone else moves or completes a task you are assigned or follow.', tog('status', np.status !== false, 'np')) +
-        srow('Due dates', 'The morning before a task assigned to you is due, and when it is overdue.', tog('due', np.due !== false, 'np')) +
+        H('What reaches your inbox in Slate, and what is also sent elsewhere.') +
+        [
+          ['mention', 'Mentions', 'When someone @mentions you in a comment.'],
+          ['assign', 'Assignments', 'When someone assigns a task to you.'],
+          ['comment', 'Comments', 'On tasks you created, are assigned or follow.'],
+          ['status', 'Status changes', 'When someone else moves or completes a task you are assigned or follow.'],
+          ['due', 'Due dates', 'The morning before a task assigned to you is due, and when it is overdue.'],
+        ]
+          .map(([k, name, text]) => srow(name, text, notifTogs(k, name, np)))
+          .join('') +
+        mailPane() +
         hookPane()
       );
     case 'calendar': {
@@ -434,6 +439,26 @@ export function settingsBody(sec, title) {
 }
 const copyBox = (text, label) =>
   `<div class="row" style="gap:8px;align-items:flex-start"><code class="mono grow" style="font-size:12px;padding:9px 11px;border:1px solid var(--border);border-radius:var(--r);background:var(--sunken);overflow-wrap:anywhere;user-select:all">${esc(text)}</code><button class="btn btn-secondary btn-sm" data-a="copyText" data-text="${esc(text)}" aria-label="${label}">${ic('copy', 13)}Copy</button></div>`;
+/* A kind of notification that is off in Slate isn't sent anywhere. */
+function notifTogs(k, name, np) {
+  const one = (key, label, on, off) =>
+    `<label class="row" style="gap:6px;font-size:12.5px;color:var(--text-2)">${label}<input type="checkbox" class="toggle" data-in="npToggle" data-k="${key}" ${on ? 'checked' : ''} ${off ? 'disabled' : ''} aria-label="${name}: ${label}"></label>`;
+  const on = np[k] !== false;
+  return `<div class="row" style="gap:16px">${one(k, 'Slate', on)}${account()?.mail.on ? one('mail_' + k, 'Email', mailsNotif(np, k), !on) : ''}</div>`;
+}
+function mailPane() {
+  const mail = account()?.mail;
+  const admin = ['Owner', 'Admin'].includes(me().role);
+  if (!mail || (!mail.on && !admin)) return '';
+  const why = mail.problem || mail.error;
+  return `<div class="sblock"><h2>Email</h2><p class="muted" style="font-size:13px;max-width:520px">${
+    mail.on
+      ? `Messages go to ${esc(me().email)}, a few minutes after something happens and only if you haven't read it in Slate by then.`
+      : 'This server does not send email. Set <code>SMTP_URL</code> and <code>SMTP_FROM</code> on the server to send invites, password resets and notifications. The operations guide explains how.'
+  }</p>${why && admin ? `<div class="alert danger" role="alert" style="max-width:520px;margin-bottom:10px">${ic('circle-alert', 15)}<span>${mail.problem ? '' : 'The last message could not be sent: '}${esc(why)}</span></div>` : ''}${
+    mail.on && admin ? '<button class="btn btn-secondary" data-a="testMail" id="mail-test">Send me a test message</button>' : ''
+  }</div>`;
+}
 function hookPane() {
   const a = account();
   return `<div class="sblock"><h2>Send them to another app</h2><p class="muted" style="font-size:13px;max-width:520px">Slate posts each notification to a webhook address, such as one from Slack, Discord or Mattermost. A test message is sent when you save.</p>${

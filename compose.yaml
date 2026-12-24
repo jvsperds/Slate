@@ -6,6 +6,9 @@ services:
       - '127.0.0.1:3000:3000' # drop the address to accept other machines, behind HTTPS
     environment:
       APP_URL: http://localhost:3000
+      # To send email, put both in a .env file next to this one; see docs/operations.md.
+      SMTP_URL: '${SMTP_URL:-}'
+      SMTP_FROM: '${SMTP_FROM:-}'
     volumes:
       - slate-data:/data
 

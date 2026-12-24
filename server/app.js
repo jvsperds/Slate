@@ -5,6 +5,8 @@ import zlib from 'node:zlib';
 import { promisify } from 'node:util';
 import { finished, pipeline } from 'node:stream/promises';
 import { openDb } from './db.js';
+import { createDelivery } from './deliver.js';
+import { createMailer } from './mail.js';
 import { HttpError, checkPassword, createAuth, hashPassword, limiter, newId, newTotpSecret, secret, sha } from './auth.js';
 import { toIcs } from './calendar.js';
 import { createChanges } from './changes.js';
@@ -14,7 +16,7 @@ import { OauthError, createOauth } from './oauth.js';
 import { createApi } from './api.js';
 import { importKaneo } from './import-kaneo.js';
 import { message, post } from './webhook.js';
-import { fmtMb } from '../src/core/constants.js';
+import { fmtMb, mailsNotif } from '../src/core/constants.js';
 
 const MB = 1024 * 1024;
 const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']+\.[^\s@<>"']+$/;
@@ -94,33 +96,81 @@ const email = v => {
   return v.trim().toLowerCase();
 };
 
-export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
+export function createApp({ dataDir, dist, appUrl = '', trustProxy = false, smtp }) {
   const db = openDb(dataDir);
   const auth = createAuth(db);
   const urlOf = (kind, key) => `${appUrl}/#${kind}/${key}`;
-  /* One message per person for each batch of changes.
-     shortcut: tried once, so a webhook that is down misses it; the notification is still in Slate. Queue and retry if that hurts. */
-  const domain = createDomain(db, notifs => {
-    for (const [user, list] of Object.entries(Object.groupBy(notifs, n => n.user))) {
-      const m = db.row('members', user);
-      if (!m.webhook) continue;
-      const items = list.slice(0, 20).map(n => {
-        const t = db.row('tasks', n.task);
-        return {
-          type: n.type,
-          by: n.by && db.row('members', n.by).name,
-          text: n.text,
-          snippet: n.snippet,
-          task: t.key,
-          title: t.title,
-          url: appUrl && urlOf('task', t.key),
-        };
-      });
-      const lines = items.map(i => [i.by, i.by && i.text, i.task, i.title, !i.by && i.text, i.url].filter(Boolean).join(' '));
-      if (list.length > items.length) lines.push(`and ${list.length - items.length} more`);
-      post(m.webhook, message(lines, items), { lan: m.role === 'Owner' }).catch(e => console.error(`Webhook of ${m.name} failed: ${e.message}`));
-    }
+  const mailer = createMailer({ ...smtp, appUrl });
+  if (mailer.problem) console.error(`Email is off. ${mailer.problem}`);
+  /* What notifications say outside Slate. Leaves out tasks that were deleted, or that the member can't open any more. */
+  const itemsOf = (m, notifs) =>
+    notifs.flatMap(n => {
+      const t = db.row('tasks', n.task);
+      if (m.status !== 'active' || !t || t.deleted || !domain.canView(m, t.project)) return [];
+      return {
+        type: n.type,
+        by: n.by && db.row('members', n.by).name,
+        text: n.text,
+        snippet: n.snippet,
+        task: t.key,
+        title: t.title,
+        url: appUrl && urlOf('task', t.key),
+      };
+    });
+  const lineOf = i => [i.by, i.by && i.text, i.task, i.title, !i.by && i.text].filter(Boolean).join(' ');
+  const more = (all, shown) => (all.length > shown.length ? [`and ${all.length - shown.length} more`] : []);
+  const kindOf = n => (n.type === 'update' ? (n.by ? 'status' : 'due') : n.type);
+  const delivery = createDelivery(db, {
+    webhook: {
+      delay: 0,
+      wants: m => !!m.webhook,
+      async send(m, notifs) {
+        const all = itemsOf(m, notifs);
+        const items = all.slice(0, 20);
+        const lines = items.map(i => [lineOf(i), i.url].filter(Boolean).join(' '));
+        if (m.webhook && items.length) await post(m.webhook, message([...lines, ...more(all, items)], items), { lan: m.role === 'Owner' });
+      },
+    },
+    email: {
+      delay: 2 * 6e4, // so one message can tell about all that happens together, and nothing about what is read at once
+      wants: (m, n) => mailer.on && mailsNotif(m.settings.notifPrefs, kindOf(n)),
+      async send(m, notifs) {
+        const all = itemsOf(
+          m,
+          notifs.filter(n => !n.read && mailsNotif(m.settings.notifPrefs, kindOf(n))),
+        );
+        if (!mailer.on || !all.length) return;
+        const items = all.slice(0, 20);
+        const ws = db.get('SELECT name FROM ws').name;
+        await mailer.send(m, {
+          subject: all.length === 1 ? lineOf(all[0]) : `${all.length} updates in ${ws}`,
+          lines: [...items.map(i => ({ text: lineOf(i), url: i.url, note: i.snippet })), ...more(all, items)],
+          foot: `You get this because of your notification settings in ${ws}. Change them: ${appUrl}/#settings/notifications`,
+        });
+      },
+    },
   });
+  const domain = createDomain(db, delivery.queue);
+  /* Emails a one-time link. It is never stored: the database only knows its hash. Returns whether it was sent. */
+  const mailLink = async (m, path, by) => {
+    if (!mailer.on) return false;
+    const ws = db.get('SELECT name FROM ws').name;
+    const invited = m.status === 'invited';
+    try {
+      await mailer.send(m, {
+        subject: invited ? `Join ${ws} on Slate` : `Choose a new password for ${ws}`,
+        lines: [
+          invited ? `${by ? `${by} invited you` : 'You are invited'} to ${ws}, a workspace on Slate.` : `Here is the link to choose a new password for ${ws}.`,
+        ],
+        button: { text: invited ? 'Join the workspace' : 'Choose a new password', url: appUrl + path },
+        foot: `The link works once, for ${invited ? '7 days' : 'one day'}. ${invited ? "If you don't know the sender, ignore this message." : "If you didn't ask for this, ignore this message: your password stays the same."}`,
+      });
+      return true;
+    } catch (e) {
+      console.error(`Could not email a link: ${e.message}`);
+      return false;
+    }
+  };
   const api = createApi(domain, urlOf);
   const changes = createChanges(domain);
   const oauth = createOauth(db);
@@ -132,6 +182,8 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   let importing = false;
   const byCode = limiter(10, 60 * 6e4);
   const byHook = limiter(10, 60 * 6e4);
+  const forgotByIp = limiter(10, 15 * 6e4);
+  const forgotByEmail = limiter(3, 60 * 6e4);
   const byApp = limiter(20, 60 * 6e4);
   const backup = () => {
     try {
@@ -255,6 +307,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       totp: !!user.totp,
       recovery: user.recovery.length,
       webhook: user.webhook,
+      mail: { on: mailer.on, ...(domain.isAdmin(user) && { problem: mailer.problem, error: mailer.error }) },
       calendar: !!user.calendar,
       ...(domain.isAdmin(user) && {
         github: !!db.get('SELECT github FROM ws').github,
@@ -276,6 +329,21 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     'DELETE /api/github/secret': (req, { user }) => {
       if (!domain.isAdmin(user)) throw new HttpError(403, 'Only admins can disconnect GitHub');
       db.run('UPDATE ws SET github = NULL');
+      return { ok: true };
+    },
+    'POST /api/mail/test': async (req, { user }) => {
+      if (!domain.isAdmin(user)) throw new HttpError(403, 'Only admins can test email');
+      if (!mailer.on) throw new HttpError(400, 'Email is not set up on this server');
+      byHook.take(user.id);
+      try {
+        await mailer.send(user, {
+          subject: 'Email from Slate works',
+          lines: ['Slate can send email from this server.'],
+          foot: 'You asked for this test in Slate.',
+        });
+      } catch (e) {
+        throw new HttpError(400, `The test message failed: ${e.message}`);
+      }
       return { ok: true };
     },
     /* Saved only when a test message arrives. */
@@ -345,17 +413,18 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       const b = await readJson(req);
       if (!Array.isArray(b.emails) || !b.emails.length || b.emails.length > 50) throw new HttpError(400, 'Enter between 1 and 50 email addresses');
       const emails = [...new Set(b.emails.map(email))];
-      return {
-        links: emails.map(e => {
-          const m = domain.invite(user, { email: e, role: b.role || 'Member', team: b.team });
-          return { id: m.id, email: e, path: `/#join/${auth.createLink(m.id, 7)}` };
-        }),
-      };
+      const links = emails.map(e => {
+        const m = domain.invite(user, { email: e, role: b.role || 'Member', team: b.team });
+        return { m, path: `/#join/${auth.createLink(m.id, 7)}` };
+      });
+      return { links: await Promise.all(links.map(async ({ m, path }) => ({ id: m.id, email: m.email, path, sent: await mailLink(m, path, user.name) }))) };
     },
-    'POST /api/members/:id/reset': (req, { user, id }) => {
+    'POST /api/members/:id/reset': async (req, { user, id }) => {
       const m = db.row('members', id);
       if (!canReset(user, m)) throw new HttpError(403, "You can't create a link for this person");
-      return { path: `/#join/${auth.createLink(id, m.status === 'invited' ? 7 : 1)}` };
+      const path = `/#join/${auth.createLink(id, m.status === 'invited' ? 7 : 1)}`;
+      // A deactivated member has to get the link from the admin.
+      return { path, sent: ['active', 'invited'].includes(m.status) && (await mailLink(m, path, user.name)) };
     },
     'DELETE /api/members/:id/totp': (req, { user, id }) => {
       // Not for yourself: that would skip the code.
@@ -393,7 +462,7 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   };
 
   const open = {
-    'GET /api/auth/status': req => ({ setUp: isSetUp(), signedIn: !!auth.bySession(cookieOf(req)) }),
+    'GET /api/auth/status': req => ({ setUp: isSetUp(), signedIn: !!auth.bySession(cookieOf(req)), mail: mailer.on }),
     'POST /api/auth/setup': async (req, { res }) => {
       const b = await readJson(req);
       if (isSetUp()) throw new HttpError(409, 'This workspace is already set up. Sign in instead.');
@@ -422,6 +491,22 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       }
       byIp.clear(ipOf(req));
       return signIn(req, res, m, b.remember !== false);
+    },
+    /* The answer is the same, and as fast, whether or not someone has that address. */
+    'POST /api/auth/forgot': async req => {
+      if (!mailer.on) throw new HttpError(400, 'Email is not set up on this server. Ask an admin for a reset link.');
+      forgotByIp.take(ipOf(req));
+      const e = email((await readJson(req)).email);
+      setImmediate(() => {
+        try {
+          forgotByEmail.take(e); // nobody's mailbox gets flooded
+          const m = db.get("SELECT * FROM members WHERE email = ? AND status IN ('active', 'invited')", e);
+          if (m) mailLink(m, `/#join/${auth.createLink(m.id, m.status === 'invited' ? 7 : 1)}`);
+        } catch (err) {
+          console.error(`No reset link sent: ${err.message}`);
+        }
+      });
+      return { ok: true };
     },
     'POST /api/auth/link': async req => {
       const m = auth.byLink((await readJson(req)).token);
@@ -607,11 +692,14 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
   return {
     handler,
     remind: domain.remind,
+    deliver: delivery.run,
     db,
     auth,
     setupPath: setupCode && `/#setup/${setupCode}`,
     close() {
       clearInterval(hourly);
+      delivery.close();
+      mailer.close();
       db.close();
     },
   };

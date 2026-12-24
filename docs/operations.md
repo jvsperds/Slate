@@ -74,9 +74,32 @@ To run it in a container instead, see [Docker Compose](#docker-compose).
 | `DATA_DIR`    | `data`      | Folder that holds the database, the uploads and the daily backups                                        |
 | `APP_URL`     |             | Public address, such as `https://studio.example.com`. Used in links; `https` also makes cookies `Secure` |
 | `TRUST_PROXY` |             | Set to `1` only behind a reverse proxy that sets `X-Forwarded-For` and `X-Forwarded-Proto`               |
+| `SMTP_URL`    |             | Mail server to send email through; see [Email](#email)                                                   |
+| `SMTP_FROM`   |             | Address the messages come from, such as `Slate <slate@example.com>`                                      |
 
 Put a reverse proxy with HTTPS in front of the server before you expose it beyond your own machine:
 passwords and API keys travel in the requests.
+
+### Email
+
+Slate can email invites, password resets and notifications through any SMTP server, such as the one of your mail provider.
+Without it, everything works as before and you pass links on by hand. Set all three:
+
+```dotenv
+APP_URL=https://slate.example.com
+SMTP_URL=smtp://USER:PASSWORD@smtp.example.com:587
+SMTP_FROM=Slate <slate@example.com>
+```
+
+- Use `smtp://` with port 587 (STARTTLS) or `smtps://` with port 465. With a user name, Slate refuses to sign in over an
+  unencrypted connection. A relay on your own network can go without a user name: `smtp://relay:25`.
+- URL-encode special characters in the user name and password: `@` is `%40`, `/` is `%2F`, `#` is `%23`, `%` is `%25`.
+- Many providers need an app password, and only accept a `SMTP_FROM` address that belongs to the account.
+- The password stays in the environment. It is not stored in the database or its backups. Keep it out of Git.
+- With Compose, put `SMTP_URL` and `SMTP_FROM` in `.env` next to `compose.yaml`, set `APP_URL` in `compose.yaml`, and run
+  `docker compose up -d`. Put a value with a `$` in single quotes.
+- Then use Settings → Notifications → **Send me a test message** (admins). The last error shows there too, and in the log.
+- **People start to get email** once this is on: mentions, assignments and due dates, unless they turn them off.
 
 ### Docker Compose
 
@@ -260,8 +283,9 @@ copied `files` folder back too if the current one is lost.
 ### Accounts
 
 - There is no open sign-up. Owners and admins create a personal link for each person
-  (Members → Invite member). The server sends no email, so you pass the link on.
-- Forgotten password: an admin creates a reset link from the member's menu. If the owner is locked
+  (Members → Invite member). It is emailed if [email](#email) is set up; you can also pass it on yourself.
+- Forgotten password: with email set up, “Forgot password?” on the sign-in page sends a link that works once, for a day. An
+  admin can also create a reset link from the member's menu. If the owner is locked
   out, run `node server/index.js reset-link you@example.com` on the server.
 - Each person can turn on two-factor sign-in (Settings → Two-factor sign-in) with any authenticator app, and gets eight
   recovery codes. A password reset link does not skip the code. If someone loses both phone and recovery codes, an admin turns
@@ -312,8 +336,13 @@ Time in the sidebar adds up what was logged in a period, by person, project, tas
 - **Reminders** arrive from 8:00 in your own time zone, which the app takes from your browser: the day before a task
   assigned to you is due, and once when it is overdue.
 - **Webhook:** Settings → Notifications can also send your notifications to Slack, Discord, Mattermost or your own
-  endpoint. The JSON has `text`, `content` (the same text, for Discord) and `items`. Each message is tried once. Only the
+  endpoint. The JSON has `text`, `content` (the same text, for Discord) and `items`. A message that fails is tried
+  again five times over about 14 hours. Only the
   owner can use an address on a private network. Set `APP_URL` to get links in the messages.
+- **Email:** with [email](#email) set up, Settings → Notifications has a second switch per kind. Mentions, assignments and
+  due dates are emailed until you change that; comments and status changes are not. A message waits two minutes, so it
+  can group what happens together, and leaves out what you have read in Slate by then. Failed messages are tried again
+  like webhooks.
 - **Calendar feed:** Settings → Calendar feed makes a private address that calendar apps can subscribe to. It shows your
   open tasks that have a due date.
 
@@ -441,6 +470,8 @@ server/
   github.js             reads pull request webhooks
   calendar.js           due dates as an iCalendar feed
   webhook.js            posts notifications to a member's webhook
+  mail.js               sends email through SMTP
+  deliver.js            queue of notifications for email and webhooks, with retries
   import-kaneo.js       copies projects, tasks, labels and comments from Kaneo
   app.js                HTTP: routes, sessions, limits, security headers, static files
   schedule.js           dates of tasks that follow their blockers
