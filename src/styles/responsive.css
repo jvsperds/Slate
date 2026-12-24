@@ -104,6 +104,12 @@
   :root {
     --topbar-h: 50px;
   }
+  .bulkbar {
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+  .bulkbar > b {
+    flex: none;
+  }
   .bottomnav {
     display: flex;
     position: fixed;

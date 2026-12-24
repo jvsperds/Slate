@@ -31,6 +31,7 @@ export const SET_NAV = [
       ['labels', 'Labels', 'tag'],
       ['projects', 'Projects', 'folder-kanban'],
       ['permissions', 'Permissions', 'shield'],
+      ['holidays', 'Holidays', 'calendar-off'],
       ['storage', 'Storage', 'hard-drive'],
       ['import', 'Import', 'import'],
       ['github', 'GitHub', 'git-pull-request'],
@@ -236,6 +237,26 @@ export function settingsBody(sec, title) {
             }
       <p class="muted" style="font-size:13px;max-width:560px;margin-top:14px">Name a task in the pull request's title or branch (<code>WEB-12</code>), or write “Closes WEB-12” in its description. The task is completed when the pull request merges into the default branch.</p>
       <div class="row" style="gap:8px"><button class="btn ${a.github ? 'btn-secondary' : 'btn-primary'}" data-a="newGithub" id="gh-new">${a.github ? 'Replace secret' : 'Connect GitHub'}</button>${a.github ? '<button class="btn btn-danger-ghost" data-a="delGithub">Disconnect</button>' : ''}</div>`)
+      );
+    }
+    case 'holidays': {
+      const admin = ['Owner', 'Admin'].includes(me().role);
+      return (
+        H('Days nobody works, besides Saturdays and Sundays. Automatic scheduling, lag, the critical path and the workload skip them.') +
+        (admin
+          ? `<form class="row" data-submit="addHoliday" style="gap:8px;flex-wrap:wrap;margin-bottom:14px"><input type="date" class="input" id="hol-date" aria-label="Date" style="width:150px"><input class="input grow" id="hol-name" maxlength="60" placeholder="Name (optional)" aria-label="Name" style="min-width:140px;max-width:280px"><button class="btn btn-primary" data-a="addHoliday">Add holiday</button></form>`
+          : '<p class="muted" style="font-size:13px">Admins set the holidays.</p>') +
+        (d.ws.holidays
+          .map(h =>
+            srow(
+              fmtDate(h.date, true),
+              esc(h.name),
+              admin
+                ? `<button class="ibtn ibtn-sm" data-a="delHoliday" data-v="${h.date}" aria-label="Delete ${fmtDate(h.date, true)}">${ic('trash-2', 14)}</button>`
+                : '',
+            ),
+          )
+          .join('') || '<p class="faint" style="font-size:13px">No holidays yet</p>')
       );
     }
     case 'storage': {

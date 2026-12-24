@@ -1,7 +1,7 @@
 /* =====================================================================
    EVENT WIRING
    ===================================================================== */
-import { $$ } from '../core/utils.js';
+import { $, $$ } from '../core/utils.js';
 import { S } from '../core/store.js';
 import { render } from '../shell/render.js';
 import { tlAfter } from '../views/timeline.js';
@@ -90,6 +90,18 @@ document.addEventListener('mouseover', e => {
   $$('.pi.hl').forEach(x => x.classList.remove('hl'));
   el.classList.add('hl');
 });
+/* On paper the timeline shows the whole plan. */
+for (const [name, on] of [
+  ['beforeprint', true],
+  ['afterprint', false],
+])
+  // prettier-ignore
+  addEventListener(name, () => {
+    if (!$('.tl') || !!S.ui.printing === on) return;
+    S.ui.printing = on;
+    document.body.classList.toggle('print-tl', on);
+    render();
+  });
 addEventListener('resize', () => {
   const redraw = tlAfter();
   if (S.ui.pop || redraw) {

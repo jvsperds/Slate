@@ -1,7 +1,8 @@
 /* ---------- TIMELINE ---------- */
-import { $, $$, DAY, MON, MONL, TODAY, addD, clamp, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
+import { isWorkday, workdayNo } from '../core/workdays.js';
+import { $, $$, MON, MONL, TODAY, addD, clamp, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { S, allTasks, isOver, pColor, phaseProgress, phaseStart, proj, stepsOf, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
+import { D, S, allTasks, daysOff, isOver, pColor, phaseProgress, phaseStart, proj, stepsOf, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
 import { av, empty, stIcon } from '../ui/helpers.js';
 import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { startOfWeek } from './calendar.js';
@@ -45,24 +46,19 @@ function headerCells(unit, rs, nDays) {
   }
   return cells;
 }
-/* The number of a date when only Monday to Friday count. A weekend counts as the Friday before it, or as the Monday after it for a start. */
-function workdayNo(date, isStart) {
-  const n = Date.parse(date) / DAY + 3; // day 0 is a Monday
-  const day = ((n % 7) + 7) % 7;
-  return Math.floor(n / 7) * 5 + (day < 5 ? day : isStart ? 5 : 4);
-}
-/* How many working days each open task can slip before the last of them ends later: Map of id to days. Those with 0 or less are the critical path. */
-export function slackOf(tasks) {
+/* How many working days each open task can slip before the last of them ends later: Map of id to days. Those with 0 or less are the critical path.
+   `off` is a Set of holidays. */
+export function slackOf(tasks, off = new Set()) {
   const open = tasks.filter(t => t.due && t.status !== 'done');
-  const end = Math.max(...open.map(t => workdayNo(t.due)));
+  const end = Math.max(...open.map(t => workdayNo(t.due, off)));
   const next = new Map(open.map(t => [t.id, []]));
   for (const t of open) for (const d of t.deps) next.get(d)?.push(t);
   const slack = new Map();
   const find = t => {
     if (!slack.has(t.id)) {
       slack.set(t.id, Infinity); // ends a loop saved before loops were refused
-      const due = workdayNo(t.due);
-      slack.set(t.id, Math.min(end - due, ...next.get(t.id).map(n => workdayNo(barStart(n), true) + find(n) - due - 1)));
+      const due = workdayNo(t.due, off);
+      slack.set(t.id, Math.min(end - due, ...next.get(t.id).map(n => workdayNo(barStart(n), off, true) + find(n) - due - 1 - (n.lags?.[t.id] || 0))));
     }
     return slack.get(t.id);
   };
@@ -126,13 +122,24 @@ export function aimLink(x, y) {
 }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+/* How a person looks at a timeline, saved with the rest of the view. `shut` holds the collapsed groups: { group key: true }. */
+export const tlOf = key => (viewOf(key).tl ||= { zoom: 'week', group: null, shut: {} });
 /* A project with phases starts out nested under them. */
-const tlGroupOf = p => (p && S.ui.tlGroup === 'project' ? null : S.ui.tlGroup) || (!p ? 'project' : p.phases.length ? 'phase' : 'status');
+const tlGroupOf = (key, p) => tlOf(key).group || (!p ? 'project' : p.phases.length ? 'phase' : 'status');
+const PAGE = { w: 975, h: 660 }; // what fits on a landscape page, Letter or A4, under the title
+/* The zoom to draw with, and the room there is for the chart. On paper the whole plan goes on one page: `k` is how much it has to shrink.
+   shortcut: a plan of more than about 90 rows runs on to more pages, as smaller text can't be read; repeat the header there if people print such plans. */
+function tlFrame(key, rows) {
+  if (!S.ui.printing) return { zoom: tlOf(key).zoom, k: 1, box: S.ui.tlBox || { w: 900, h: 600 } }; // tlAfter() measures it
+  const k = clamp((52 + rows * 22) / PAGE.h, 1, 3);
+  return { zoom: 'fit', k, box: { w: PAGE.w * k - 300, h: PAGE.h * k } };
+}
 /* Open tasks the timeline has no place for. */
 const undatedIn = ts => ts.filter(t => !t.due && t.status !== 'done');
 const flip = (k, icon, text, tip) =>
   `<button class="btn btn-ghost ${S.ui[k] ? 'on' : ''}" data-a="tlFlip" data-k="${k}" aria-pressed="${!!S.ui[k]}" data-tip="${tip}">${ic(icon, 14)}${text}</button>`;
-export function tlControls(p, ts) {
+export function tlControls(key, p, ts) {
+  const { zoom } = tlOf(key);
   const b = p && shownBaseline(p.id);
   const open = p ? tasksOf(p.id).filter(t => t.deps.length && t.status !== 'done') : [];
   const undated = undatedIn(ts).length;
@@ -143,18 +150,18 @@ export function tlControls(p, ts) {
     ['quarter', 'Quarters'],
     ['fit', 'Whole plan'],
   ]
-    .map(([k, n]) => `<button class="${S.ui.tlZoom === k ? 'on' : ''}" data-a="set" data-k="tlZoom" data-v="${k}">${n}</button>`)
+    .map(([k, n]) => `<button class="${zoom === k ? 'on' : ''}" data-a="tlZoom" data-key="${key}" data-v="${k}">${n}</button>`)
     .join('')}</div>
-  <select class="select" style="height:26px;width:auto;font-size:12px;margin-left:4px" data-in="tlGroup" aria-label="Group by">${[
+  <select class="select" style="height:26px;width:auto;font-size:12px;margin-left:4px" data-in="tlGroup" data-key="${key}" aria-label="Group by">${[
     ['status', 'Group: Status'],
     ['assignee', 'Group: Assignee'],
-    ['project', 'Group: Project'],
+    ...(p ? [] : [['project', 'Group: Project']]),
     ['phase', 'Group: Phase'],
     ['none', 'No grouping'],
   ]
-    .map(([k, n]) => `<option value="${k}" ${tlGroupOf(p) === k ? 'selected' : ''}>${n}</option>`)
+    .map(([k, n]) => `<option value="${k}" ${tlGroupOf(key, p) === k ? 'selected' : ''}>${n}</option>`)
     .join('')}</select>
-  ${S.ui.tlZoom === 'fit' ? '' : `<button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>`}${undated ? flip('tlUndated', 'calendar-off', `${undated} undated`, 'Show open tasks without a due date') : ''}${
+  ${zoom === 'fit' ? '' : `<button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>`}${undated ? flip('tlUndated', 'calendar-off', `${undated} undated`, 'Show open tasks without a due date') : ''}${
     p
       ? `<button class="btn btn-ghost ${auto ? 'on' : ''}" data-a="autoAll" data-project="${p.id}" aria-pressed="${auto}" data-tip="Start every task after its last blocker ends">${ic('calendar-clock', 14)}Auto-schedule</button>${flip('tlCritical', 'route', 'Critical path', 'Tasks that can’t slip without moving the finish')}
   <select class="select" style="height:26px;width:auto;max-width:200px;font-size:12px" data-in="baseline" data-project="${p.id}" aria-label="Compare with a baseline"><option value="">No baseline</option>${baselinesOf(
@@ -165,15 +172,15 @@ export function tlControls(p, ts) {
       '',
     )}<option value="new">Save a baseline…</option></select>${b ? `<button class="btn btn-ghost" data-a="showBaseline" data-id="${b.id}">${ic('git-compare', 14)}${plural(countChanges(changesSince(b)), 'change')}</button>` : ''}`
       : ''
-  }`;
+  }<button class="ibtn ibtn-sm" data-a="tlPrint" data-tip="Print, or save as PDF" aria-label="Print, or save as PDF">${ic('printer', 14)}</button>`;
 }
 /* From a month before the first date to a month after the last, in whole weeks, and always some time around today.
    Just the plan itself when all of it has to fit the page.
    shortcut: stops 5 years from today, as every day is drawn; draw only the visible days if plans get longer. */
-export function timelineRange(dates) {
+export function timelineRange(dates, zoom) {
   const at = dates.filter(Boolean).map(d => diffD(parse(d), TODAY));
-  const fit = S.ui.tlZoom === 'fit' && at.length > 0;
-  const [before, after] = fit ? [Infinity, -Infinity] : { month: [-56, 182], quarter: [-90, 365] }[S.ui.tlZoom] || [-21, 70];
+  const fit = zoom === 'fit' && at.length > 0;
+  const [before, after] = fit ? [Infinity, -Infinity] : { month: [-56, 182], quarter: [-90, 365] }[zoom] || [-21, 70];
   const pad = fit ? 1 : 30;
   const from = clamp(
     at.reduce((a, n) => Math.min(a, n - pad), before),
@@ -189,17 +196,8 @@ export function timelineRange(dates) {
   return { rs, nDays: Math.ceil((diffD(addD(TODAY, to), rs) + 1) / 7) * 7 };
 }
 export function timelineHtml(ts, key, p) {
-  const fit = S.ui.tlZoom === 'fit';
-  const box = S.ui.tlBox || { w: 900, h: 600 }; // tlAfter() measures it
-  // Every task counts, also those a filter hides, so filtering does not move the view.
-  const { rs, nDays } = timelineRange([
-    ...(p ? tasksOf(p.id) : allTasks()).flatMap(t => (t.due ? [barStart(t), t.due] : [])),
-    ...(p ? [p] : visibleProjects()).flatMap(q => [q.start, q.due, ...q.phases.flatMap(f => [f.start, f.end])]),
-    ...((p && shownBaseline(p.id)?.items) || []).flatMap(i => [i.start, i.due]),
-  ]);
-  const dw = fit ? box.w / nDays : { month: 11, quarter: 4 }[S.ui.tlZoom] || 32;
-  const X = ds => diffD(parse(ds), rs) * dw;
-  const g = tlGroupOf(p);
+  const { shut } = tlOf(key);
+  const g = tlGroupOf(key, p);
   const groups = groupTasks(
     ts.filter(t => t.due || (S.ui.tlUndated && t.status !== 'done')),
     g,
@@ -207,15 +205,26 @@ export function timelineHtml(ts, key, p) {
   ).filter(G => G.tasks.length || G.phase);
   const rows = [];
   groups.forEach(G => {
-    const gk = [key, 'tl', g, G.project?.id, G.key].join(':');
-    const shut = g !== 'none' && !!S.ui.collapsedGroups[gk];
-    if (g !== 'none') rows.push({ type: 'g', G, gk, shut });
-    if (shut) return;
+    const gk = [g, G.project?.id, G.key].join(':');
+    if (g !== 'none') rows.push({ type: 'g', G, gk, shut: !!shut[gk] });
+    if (g !== 'none' && shut[gk]) return;
     // In the order of the plan, until someone picks a sort.
     const at = t => (t.due ? barStart(t) : '9999');
     if (viewOf(key).sort.f === 'manual') G.tasks.sort((a, b) => at(a).localeCompare(at(b)));
     G.tasks.forEach(t => rows.push({ type: 't', t }));
   });
+  const { zoom, k, box } = tlFrame(key, rows.length);
+  const fit = zoom === 'fit';
+  const off = daysOff();
+  // Every task counts, also those a filter hides, so filtering does not move the view.
+  const dates = [
+    ...(p ? tasksOf(p.id) : allTasks()).flatMap(t => (t.due ? [barStart(t), t.due] : [])),
+    ...(p ? [p] : visibleProjects()).flatMap(q => [q.start, q.due, ...q.phases.flatMap(f => [f.start, f.end])]),
+    ...((p && shownBaseline(p.id)?.items) || []).flatMap(i => [i.start, i.due]),
+  ];
+  const { rs, nDays } = timelineRange(dates, zoom);
+  const dw = fit ? box.w / nDays : { month: 11, quarter: 4 }[zoom] || 32;
+  const X = ds => diffD(parse(ds), rs) * dw;
   const HEAD = 52;
   const RH = fit ? clamp(Math.floor((box.h - HEAD) / Math.max(rows.length, 1)), 22, 36) : 36;
   const BH = Math.min(24, RH - 4);
@@ -230,30 +239,38 @@ export function timelineHtml(ts, key, p) {
     .map(({ d, n }) => `<div style="width:${n * dw}px"><span>${high === 'month' ? monthLabel(d, n * dw) : CELLS.year.label(d, n * dw)}</span></div>`)
     .join('');
   const now = diffD(TODAY, rs);
+  const named = new Map(D().ws.holidays.map(h => [h.date, h.name || 'Holiday']));
   const days = headerCells(low, rs, nDays)
-    .map(({ d, i, n }) => `<div style="width:${n * dw}px" class="${now >= i && now < i + n ? 'today' : ''}">${CELLS[low].label(d, n * dw)}</div>`)
+    .map(
+      ({ d, i, n }) =>
+        `<div style="width:${n * dw}px" class="${now >= i && now < i + n ? 'today' : ''}" ${low === 'day' && named.has(iso(d)) ? `title="${esc(named.get(iso(d)))}"` : ''}>${CELLS[low].label(d, n * dw)}</div>`,
+    )
     .join('');
   const weekend =
     low === 'day'
       ? Array.from({ length: nDays }, (_, i) => {
           const d = addD(rs, i);
-          return d.getDay() === 0 || d.getDay() === 6 ? `<div class="tl-we" style="left:${i * dw}px;width:${dw}px"></div>` : '';
+          return !isWorkday(iso(d), off) ? `<div class="tl-we" style="left:${i * dw}px;width:${dw}px"></div>` : '';
         }).join('')
       : '';
   const glines = headerCells(low === 'day' ? 'week' : low, rs, nDays)
     .map(c => `<div class="tl-gl" style="left:${c.i * dw}px"></div>`)
     .join('');
   const before = new Map((p && shownBaseline(p.id)?.items.map(i => [i.id, i])) || []);
-  const slack = p && S.ui.tlCritical ? slackOf(tasksOf(p.id)) : null;
+  const slack = p && S.ui.tlCritical ? slackOf(tasksOf(p.id), off) : null;
   const critical = id => slack?.get(id) <= 0;
+  const tooLate = (a, t) => {
+    const lag = t.lags?.[a.id] || 0;
+    return a.due >= barStart(t) || (lag > 0 && workdayNo(barStart(t), off, true) - workdayNo(a.due, off) - 1 < lag);
+  };
   /* The blockers that are not finished in time for `t` to start. */
-  const lateFor = t => (t.status === 'done' ? [] : t.deps.map(task).filter(a => a?.due && a.status !== 'done' && a.due >= barStart(t)));
+  const lateFor = t => (t.status === 'done' ? [] : t.deps.map(task).filter(a => a?.due && a.status !== 'done' && tooLate(a, t)));
   /* What the colours and marks of a bar say, in words. */
   const notes = t =>
     [
       t.auto && 'scheduled automatically',
       isOver(t) && `${plural(diffD(TODAY, parse(t.due)), 'day')} overdue`,
-      ...lateFor(t).map(a => `starts before its blocker “${a.title}” ends`),
+      ...lateFor(t).map(a => `starts ${a.due >= barStart(t) ? `before its blocker “${a.title}” ends` : `too soon after its blocker “${a.title}”`}`),
       slack?.has(t.id) && (critical(t.id) ? 'on the critical path' : `can slip ${plural(slack.get(t.id), 'working day')}`),
     ]
       .filter(Boolean)
@@ -305,7 +322,7 @@ export function timelineHtml(ts, key, p) {
   const left = rows
     .map(r => {
       if (r.type === 'g')
-        return `<div class="tl-row g"><button class="ibtn ibtn-xs" data-a="toggleGroup" data-gk="${esc(r.gk)}" aria-expanded="${!r.shut}" aria-label="${esc(r.G.name)}">${ic(r.shut ? 'chevron-right' : 'chevron-down', 13)}</button>${r.G.html || ''}<span class="trunc">${esc(r.G.name)}</span><span class="faint" style="font-weight:500">${r.G.tasks.length}</span></div>`;
+        return `<div class="tl-row g"><button class="ibtn ibtn-xs" data-a="tlShut" data-gk="${esc(r.gk)}" aria-expanded="${!r.shut}" aria-label="${esc(r.G.name)}">${ic(r.shut ? 'chevron-right' : 'chevron-down', 13)}</button>${r.G.html || ''}<span class="trunc">${esc(r.G.name)}</span><span class="faint" style="font-weight:500">${r.G.tasks.length}</span></div>`;
       const t = r.t;
       const steps = stepsOf(t);
       return `<div class="tl-row" data-a="openTask" data-id="${t.id}">${stIcon(t.status, 13)}<span class="trunc grow" style="${t.status === 'done' ? 'color:var(--text-3)' : ''}">${esc(t.title)}</span>${isOver(t) ? `<span class="tl-late num">${diffD(TODAY, parse(t.due))}d late</span>` : ''}${steps.total ? `<span class="faint num" style="font-size:11px">${steps.done}/${steps.total}</span>` : ''}${av(t.assignee, 'sm')}</div>`;
@@ -323,9 +340,9 @@ export function timelineHtml(ts, key, p) {
   const all = open ? 'Collapse all groups' : 'Expand all groups';
   // The names get more room at the end than the chart, which may have a scrollbar there.
   const [end, namesEnd] = fit ? [0, 0] : [40, 60];
-  return `<div class="tl ${fit ? 'fit' : ''} ${slack ? 'critical' : ''}" style="--rh:${RH}px;--bh:${BH}px" data-tl-today="${todayX}" data-tl-key="${key}" data-tl-start="${iso(rs)}" data-dw="${dw}">
+  return `<div class="tl ${fit ? 'fit' : ''} ${slack ? 'critical' : ''}" style="--rh:${RH}px;--bh:${BH}px;--k:${k}" data-tl-today="${todayX}" data-tl-key="${key}" data-tl-start="${iso(rs)}" data-dw="${dw}">
     <div class="tl-left"><div class="tl-head"><span class="grow">Task</span>${g === 'none' ? '' : `<button class="ibtn ibtn-xs" data-a="tlAll" aria-expanded="${open}" data-tip="${all}" aria-label="${all}">${ic(open ? 'chevrons-down-up' : 'chevrons-up-down', 14)}</button>`}</div><div class="tl-rows" id="tl-rows">${left}<div style="height:${namesEnd}px"></div></div></div>
-    <div class="tl-right" id="tl-right" data-keep="tl:${key}:${S.ui.tlZoom}">
+    <div class="tl-right" id="tl-right" data-keep="tl:${key}:${zoom}">
       <div class="tl-head" style="width:${W}px"><div class="tl-months">${top}</div><div class="tl-days">${days}</div></div>
       <div class="tl-grid" style="width:${W}px;height:${H + end}px">
         ${weekend}${glines}
@@ -346,19 +363,21 @@ function groupBar({ phase: f, project, name, note, tasks, key }, g, p, X, dw, y)
   const pct = f ? phaseProgress(project, f).pct : Math.round((done / tasks.length) * 100);
   const c = pColor(project || p || (g === 'project' && proj(key)));
   const x = X(from);
-  return `<div class="tl-phase" style="--c:${c};--p:${pct}%;left:${x}px;top:${y}px;width:${Math.max(X(to) + dw - x, MIN_BAR)}px" title="${esc(name)} · ${note || `${fmtDate(from)} – ${fmtDate(to)} · ${done} of ${tasks.length} done`}"></div>`;
+  return `<div class="tl-phase" ${f ? `data-phase="${f.id}" data-project="${project.id}" data-dw="${dw}"` : ''} style="--c:${c};--p:${pct}%;left:${x}px;top:${y}px;width:${Math.max(X(to) + dw - x, MIN_BAR)}px" title="${esc(name)} · ${note || `${fmtDate(from)} – ${fmtDate(to)} · ${done} of ${tasks.length} done`}${f ? ' · drag to move it with its open tasks' : ''}"></div>`;
 }
 /* Lines the timeline up with where it was. Returns true if it has to be drawn again to fit the page. */
 export function tlAfter() {
   const r = $('#tl-right'),
     l = $('#tl-rows');
-  if (!r || !l) return false;
-  if (S.ui.tlZoom === 'fit' && (S.ui.tlBox?.w !== r.clientWidth || S.ui.tlBox.h !== r.clientHeight)) {
+  if (!r || !l || S.ui.printing) return false;
+  const key = $('.tl').dataset.tlKey;
+  const { zoom } = tlOf(key);
+  if (zoom === 'fit' && (S.ui.tlBox?.w !== r.clientWidth || S.ui.tlBox.h !== r.clientHeight)) {
     S.ui.tlBox = { w: r.clientWidth, h: r.clientHeight };
     return true;
   }
   // Kept as the distance from today: the first day moves when the plan does.
-  const k = $('.tl').dataset.tlKey + S.ui.tlZoom;
+  const k = key + zoom;
   const today = +$('.tl').dataset.tlToday;
   S.ui.tlAt ||= {};
   r.scrollLeft = today + (S.ui.tlAt[k] ?? -160);
@@ -376,5 +395,5 @@ export function pageWsTimeline() {
   const v = viewOf(key);
   const ts = applyView(allTasks(), v);
   return `<div class="page flush"><div class="ph"><div><h1>Timeline</h1><p>Schedules, dependencies, and phases across projects.</p></div></div>
-  ${viewToolbar(key, { group: false, extra: tlControls(null, ts) })}${timelineHtml(ts, key, null)}</div>`;
+  ${viewToolbar(key, { group: false, extra: tlControls(key, null, ts) })}${timelineHtml(ts, key, null)}</div>`;
 }

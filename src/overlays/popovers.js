@@ -403,6 +403,27 @@ export function popHtml(p) {
     case 'bulk-priority':
       inner = PRIOS.map(s => `<button class="mi" data-a="bulkSet" data-f="priority" data-v="${s.id}">${prIcon(s.id)}${s.name}</button>`).join('');
       break;
+    case 'bulk-phase':
+      inner = [{ id: '', name: 'No phase' }, ...phasesOf(selProject())]
+        .map(
+          f =>
+            `<button class="mi" data-a="bulkSet" data-f="phase" data-v="${f.id}">${ic(f.id ? 'layers' : 'minus', 14)}<span class="trunc">${esc(f.name)}</span></button>`,
+        )
+        .join('');
+      break;
+    case 'bulk-due':
+      p.m ??= iso(TODAY);
+      inner = dateList(p, 'several');
+      style = 'min-width:0';
+      break;
+    case 'bulk-labels': {
+      const ts = [...S.ui.sel].map(task).filter(Boolean);
+      inner = popList(
+        D().labels.map(l => ({ id: l.id, name: l.name, html: labelDot(l), on: ts.every(x => x.labels.includes(l.id)), act: 'bulkLabel' })),
+        { search: 'Find a label…' },
+      );
+      break;
+    }
     case 'bulk-assignee':
       inner = [{ id: '', name: 'Unassigned' }, ...D().members]
         .map(m => `<button class="mi" data-a="bulkSet" data-f="assignee" data-v="${m.id}">${av(m.id || null, 'sm', false)}${esc(m.name)}</button>`)

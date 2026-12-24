@@ -4,7 +4,7 @@
 import { MOD, TODAY, ago, diffD, esc, fmtDate, iso, parse, relDate } from '../core/utils.js';
 import { descHtml } from '../core/markdown.js';
 import { ic } from '../core/icons.js';
-import { FTYPES, fmtMins } from '../core/constants.js';
+import { FTYPES, fmtMins, parseEstimate } from '../core/constants.js';
 import { D, S, childrenOf, commentsOf, isOver, mem, phasesOf, minsOf, phaseOf, pColor, proj, stepsOf, task, timesOf } from '../core/store.js';
 import { FT, av, fieldCtl, filePrev, fileType, fmtComment, lbl, progBar, rteTools, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
@@ -48,6 +48,7 @@ export function drawerHtml(t) {
           .slice(0, 5)
       : [];
   const sub = u.subOpen && u.subOpen.tid === t.id ? t.subtasks.find(s => s.id === u.subOpen.sid) : null;
+  const est = parseEstimate(t.estimate);
   return `<div class="drawer ${u.drawerFull ? 'full' : ''} ${u.fx.drawer ? 'enter' : ''} ${u.fx.tabs ? 'fx-tabs' : ''}" role="dialog" aria-modal="${u.drawerFull}" aria-labelledby="d-h" tabindex="-1">
     <h2 class="sr" id="d-h">${sub ? 'Subtask: ' + esc(sub.title) : 'Task: ' + esc(t.title)}</h2>
     <div class="drawer-h">
@@ -77,8 +78,23 @@ export function drawerHtml(t) {
         ${prop('tag', 'Labels', `<button class="pillbtn ${t.labels.length ? '' : 'empty'}" data-a="pop" data-pop="labels" data-id="${t.id}" style="flex-wrap:wrap;height:auto;min-height:26px;padding:3px 7px">${t.labels.length ? t.labels.map(lbl).join('') : ic('tag', 13) + 'Add labels'}</button>`)}
         ${phasesOf(p).length ? prop('layers', 'Phase', `<button class="pillbtn ${phaseOf(t) ? '' : 'empty'}" data-a="pop" data-pop="phase" data-id="${t.id}">${ic('layers', 13)}<span class="trunc">${esc(phaseOf(t)?.name || 'None')}</span></button>`) : ''}
         ${prop('repeat', 'Repeat', `<button class="pillbtn ${t.recur ? '' : 'empty'}" data-a="pop" data-pop="recur" data-id="${t.id}">${ic('repeat', 13)}${t.recur || 'Does not repeat'}</button>`)}
-        ${prop('timer', 'Estimate', `<button class="pillbtn ${t.estimate ? '' : 'empty'}" data-a="pop" data-pop="estimate" data-id="${t.id}">${ic('timer', 13)}${t.estimate ? esc(t.estimate) : 'Add estimate'}</button>`)}
+        ${prop('timer', 'Estimate', `<button class="pillbtn ${t.estimate ? '' : 'empty'}" data-a="pop" data-pop="estimate" data-id="${t.id}">${ic('timer', 13)}${t.estimate ? esc(t.estimate) : 'Add estimate'}</button>${t.estimate && !est ? `<span class="hint" style="color:var(--amber)">Not counted: write it like 4h, 1.5d or 1w 2d</span>` : ''}`)}
         ${prop('git-branch', 'Blocked by', `<button class="pillbtn ${t.deps.length ? '' : 'empty'}" data-a="pop" data-pop="deps" data-id="${t.id}" style="height:auto;min-height:26px;flex-wrap:wrap">${t.deps.length ? t.deps.map(d => (task(d) ? `<span class="depchip mono" style="font-size:11px;padding:1px 5px;border-radius:4px;background:var(--surface-3)">${task(d).key}</span><span class="trunc" style="max-width:160px">${esc(task(d).title)}</span>` : '')).join('') : ic('git-branch', 13) + 'None'}</button>`)}
+        ${
+          t.deps.some(task)
+            ? prop(
+                'hourglass',
+                'Lag',
+                t.deps
+                  .filter(task)
+                  .map(
+                    d =>
+                      `<button class="pillbtn ${t.lags[d] ? '' : 'empty'}" data-a="editLag" data-id="${t.id}" data-v="${d}" data-tip="Working days to wait after ${task(d).key} ends">${t.lags[d] ? `${t.lags[d]}d` : 'None'}<span class="mono faint" style="font-size:11px">after ${task(d).key}</span></button>`,
+                  )
+                  .join(''),
+              )
+            : ''
+        }
         ${t.deps.length || t.auto ? prop('calendar-clock', 'Scheduling', `<button class="pillbtn" data-a="toggleAuto" data-id="${t.id}" aria-pressed="${!!t.auto}" data-tip="${t.auto ? 'Starts after its last blocker ends' : 'Click to start it after its last blocker ends'}">${ic(t.auto ? 'calendar-clock' : 'hand', 13)}${t.auto ? 'Automatic' : 'By hand'}</button>`) : ''}
         ${p.fields.map(f => prop(FTYPES[f.type].icon, `<span class="trunc" title="${esc(f.name)}">${esc(f.name)}</span>`, fieldCtl(t, f, 'pillbtn wrap'))).join('')}
       </dl>
@@ -116,7 +132,7 @@ export function drawerHtml(t) {
           : ''
       }
 
-      <div class="dsec"><div class="dsec-h"><h3>Time</h3><span class="cnt num">${fmtMins(minsOf(t.id))}${t.estimate ? ` of ${esc(t.estimate)}` : ''}</span></div>
+      <div class="dsec"><div class="dsec-h"><h3>Time</h3><span class="cnt num" ${est && minsOf(t.id) > est ? 'style="color:var(--red)"' : ''}>${fmtMins(minsOf(t.id))}${t.estimate ? ` of ${esc(t.estimate)}` : ''}${est && minsOf(t.id) > est ? ` · ${fmtMins(minsOf(t.id) - est)} over` : ''}</span></div>
         ${timesOf(t.id)
           .map(
             e =>

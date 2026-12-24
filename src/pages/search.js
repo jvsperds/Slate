@@ -4,14 +4,13 @@ import { ic } from '../core/icons.js';
 import { D, S, allTasks, canSee, mem, pColor, proj, task, visibleProjects } from '../core/store.js';
 import { FT, av, empty, hl, pIcon, pStatus, stIcon } from '../ui/helpers.js';
 
+const SHOWN = 30; // tasks among the other results
 export function searchAll(q) {
   q = (q || '').trim().toLowerCase();
   if (!q) return { tasks: [], projects: [], people: [], files: [], comments: [], pages: [] };
   const has = s => (s || '').toLowerCase().includes(q);
   return {
-    tasks: allTasks()
-      .filter(t => has(t.title) || has(t.key) || has(t.desc.replace(/<[^>]+>/g, '')))
-      .slice(0, 30),
+    tasks: allTasks().filter(t => has(t.title) || has(t.key) || has(t.desc.replace(/<[^>]+>/g, ''))),
     projects: visibleProjects().filter(p => has(p.name) || has(p.desc)),
     people: D().members.filter(m => has(m.name) || has(m.email) || has(m.title)),
     files: D().files.filter(f => has(f.name) && canSee(proj(f.project))),
@@ -50,11 +49,15 @@ export function pageSearch() {
               'tasks',
               'Tasks',
               r.tasks
+                .slice(0, cat === 'all' ? SHOWN : undefined)
                 .map(
                   t =>
                     `<div class="mini" data-a="openTask" data-id="${t.id}">${stIcon(t.status)}<span class="mono faint" style="font-size:11px">${t.key}</span><span class="tt">${hl(t.title, q)}</span><span class="pj"><span class="pdot" style="--c:${pColor(proj(t.project))}"></span>${esc(proj(t.project).name)}</span>${av(t.assignee, 'sm')}</div>`,
                 )
-                .join(''),
+                .join('') +
+                (cat === 'all' && r.tasks.length > SHOWN
+                  ? `<button class="mini" style="width:100%;color:var(--accent)" data-a="set" data-k="searchCat" data-v="tasks">Show all ${r.tasks.length} tasks</button>`
+                  : ''),
             ) +
             sec(
               'projects',

@@ -7,6 +7,7 @@ import { PR } from '../core/constants.js';
 import { D, S, colOfTask, commentsOf, isOver, label, mem, pColor, proj, stepsOf, task } from '../core/store.js';
 import { av, colPill, dueHtml, empty, lbl, prIcon, prPill, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
+import { selProject } from '../overlays/popovers.js';
 
 /* ---------- shared list renderer ---------- */
 export const LCOLS = {
@@ -117,6 +118,9 @@ export function bulkBar(ids) {
     <button class="btn btn-sm" data-a="pop" data-pop="bulk-status">${ic('circle-dot', 14)}Status</button>
     <button class="btn btn-sm" data-a="pop" data-pop="bulk-assignee">${ic('user', 14)}Assignee</button>
     <button class="btn btn-sm" data-a="pop" data-pop="bulk-priority">${ic('signal-high', 14)}Priority</button>
+    <button class="btn btn-sm" data-a="pop" data-pop="bulk-due">${ic('calendar', 14)}Due</button>
+    <button class="btn btn-sm" data-a="pop" data-pop="bulk-labels">${ic('tag', 14)}Labels</button>
+    ${selProject()?.phases.length ? `<button class="btn btn-sm" data-a="pop" data-pop="bulk-phase">${ic('layers', 14)}Phase</button>` : ''}
     <button class="btn btn-sm" data-a="bulkDelete">${ic('trash-2', 14)}Delete</button><span class="sep"></span>
     <button class="btn btn-sm" data-a="clearSel" aria-label="Clear selection">${ic('x', 14)}</button></div>`;
 }

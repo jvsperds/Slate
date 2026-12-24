@@ -1,0 +1,60 @@
+/* ============================================================
+   PRINT: the page itself, without the app around it
+   ============================================================ */
+@media print {
+  html,
+  body,
+  #app,
+  .shell,
+  .main,
+  .content,
+  .page,
+  .pbody {
+    display: block;
+    height: auto;
+    overflow: visible;
+    background: none;
+  }
+  .side,
+  .topbar,
+  .bottomnav,
+  .offline-bar,
+  .toolbar,
+  .chipsbar,
+  .skip,
+  .proj-h :is(.tabs, button),
+  .ph .acts,
+  .bulkbar,
+  #layer,
+  #toasts {
+    display: none;
+  }
+}
+/* The whole timeline, shrunk to one landscape page. */
+@page timeline {
+  size: landscape;
+  margin: 10mm;
+}
+@media print {
+  .print-tl {
+    page: timeline;
+    print-color-adjust: exact;
+  }
+  .print-tl .tl {
+    zoom: calc(1 / var(--k));
+    width: calc(975px * var(--k));
+    grid-template-columns: 300px minmax(0, 1fr); /* also when the paper counts as a small screen */
+    border: 1px solid var(--border);
+  }
+  .print-tl .tl :is(.tl-right, .tl-rows) {
+    overflow: hidden;
+  }
+  /* Sticky boxes in a zoomed page crash the print preview of Chromium. */
+  .print-tl :is(.tl-head, .tl-months span) {
+    position: relative;
+    left: 0;
+  }
+  .print-tl .tl-head .ibtn {
+    display: none;
+  }
+}

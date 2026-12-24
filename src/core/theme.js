@@ -6,8 +6,9 @@ export function applyPrefs() {
   const r = document.documentElement,
     p = S.prefs;
   setDateFormat(p.dateFmt);
-  if (p.theme === 'system') r.removeAttribute('data-theme');
-  else r.setAttribute('data-theme', p.theme);
+  const theme = S.ui.printing ? 'light' : p.theme;
+  if (theme === 'system') r.removeAttribute('data-theme');
+  else r.setAttribute('data-theme', theme);
   if (p.accent === 'indigo') r.removeAttribute('data-accent');
   else r.setAttribute('data-accent', p.accent);
   r.setAttribute('data-side', p.side);
