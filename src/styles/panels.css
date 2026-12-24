@@ -44,7 +44,8 @@
 .stat + .stat {
   border-left: 1px solid var(--border);
 }
-.stat:hover {
+/* only clickable stats react to hover */
+button.stat:hover {
   background: var(--surface-2);
 }
 .stat .k {
@@ -68,7 +69,8 @@
 .stat .d.up {
   color: var(--green);
 }
-.stat .d.bad {
+.stat .d.bad,
+.stat .v.bad {
   color: var(--red);
 }
 .grid2 {
@@ -81,6 +83,193 @@
   flex-direction: column;
   gap: 16px;
 }
+/* Dashboards (Home, project Overview) lay out from their own width, not the viewport,
+   so they stay balanced with the sidebar open or collapsed. */
+.dash {
+  container: dash / inline-size;
+}
+.dash .stats {
+  margin-bottom: 16px;
+}
+.dash .grid2 {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container dash (width >= 860px) {
+  .dash .grid2 {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+}
+@container dash (width >= 620px) {
+  .dash .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .dash .stat:nth-child(3) {
+    border-left: 1px solid var(--border);
+  }
+  .dash .stat:nth-child(n + 3) {
+    border-top: 0;
+  }
+}
+@container dash (width < 620px) {
+  .dash .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash .stat:nth-child(3) {
+    border-left: 0;
+  }
+  .dash .stat:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+}
+.page.ov {
+  padding-top: 22px;
+}
+.big-num {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.prose {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+  max-width: 70ch;
+  text-wrap: pretty;
+}
+
+/* Data table in a panel. It scrolls by keyboard (the wrapper is a focusable region) and,
+   when its panel is narrow, each row stacks into a labelled block instead of shrinking. */
+.dtable-wrap {
+  overflow-x: auto;
+  container-type: inline-size;
+}
+.dtable {
+  width: 100%;
+  min-width: 560px;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.dtable :where(th, td) {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+}
+.dtable :where(th, td):where(:first-child) {
+  padding-left: 14px;
+}
+.dtable :where(th, td):where(:last-child) {
+  padding-right: 14px;
+}
+.dtable th {
+  font-weight: 500;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+.dtable tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.dtable tr[data-a] {
+  cursor: pointer;
+  transition: background var(--dur);
+}
+.dtable tr[data-a]:hover {
+  background: var(--surface-2);
+}
+.dtable .end {
+  text-align: right;
+}
+.dtable .num-c {
+  text-align: center;
+}
+.dtable .c-prog {
+  width: 24%;
+}
+.dtable .pct {
+  font-size: var(--fs-2xs);
+  width: 30px;
+}
+.dtable .bad {
+  color: var(--red);
+}
+@container (width < 560px) {
+  .dtable {
+    min-width: 0;
+  }
+  .dtable thead {
+    display: none;
+  }
+  .dtable,
+  .dtable tbody {
+    display: block;
+  }
+  .dtable tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .dtable tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .dtable td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .dtable td:first-child,
+  .dtable .c-prog {
+    flex-basis: 100%;
+    width: auto;
+  }
+  .dtable .num-c {
+    text-align: left;
+  }
+  .dtable td[data-label]::before {
+    content: attr(data-label) ' ';
+    color: var(--text-3);
+  }
+}
+
+/* Upcoming deadlines on Home: each task is a real button so keyboard users can open it */
+.dl-g + .dl-g {
+  margin-top: 10px;
+}
+.dl-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.dl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% + 12px);
+  height: 30px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  font-size: 13px;
+  text-align: left;
+  transition: background var(--dur);
+}
+.dl-row:hover {
+  background: var(--surface-2);
+}
+.dl-note {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  padding: 2px 0 2px 16px;
+}
+
 /* rows inside a bordered panel draw separators between themselves only, never against the panel edge */
 .panel > .mini:first-child {
   border-top: 0;

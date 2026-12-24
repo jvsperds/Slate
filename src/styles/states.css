@@ -25,6 +25,7 @@
   margin: 0;
 }
 .empty-state p {
+  text-wrap: pretty;
   color: var(--text-2);
   font-size: var(--fs-sm);
   margin: 0 0 10px;
