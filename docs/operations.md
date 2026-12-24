@@ -51,7 +51,7 @@ are preserved; changes here do not imply their endorsement.
 6. **Configure integrations.** Settings contains account options, notifications, calendar feeds,
    API keys and MCP. Administrative options depend on your role.
 
-This guide describes `1.4.0`. Older images lack some of these features, such as linking tasks on the timeline.
+This guide describes `1.5.0`. Older images lack some of these features, such as project phases.
 
 ## Run it
 
@@ -145,7 +145,7 @@ Merges to `main` do not publish an image; see [Publish an image](#publish-an-ima
 To use the existing package, replace `build: .` with:
 
 ```yaml
-image: ghcr.io/jvsperds/slate:1.4.0
+image: ghcr.io/jvsperds/slate:1.5.0
 ```
 
 Keep the remaining service settings and volume. If the package is public, skip the login. If it is private, authenticate with a GitHub account that has package access;
