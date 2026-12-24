@@ -1,11 +1,14 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb } from './db.js';
 import { harness, op } from './harness.js';
 import { schedule } from './schedule.js';
+import { addWorkdays, workdayNo } from '../src/core/workdays.js';
 
 const h = harness();
 let owner, bea;
@@ -209,7 +212,7 @@ test('files stored in the database by older versions still open', async () => {
   const sql = new DatabaseSync(file);
   sql.prepare('UPDATE blobs SET data = ? WHERE id = ?').run(Buffer.from('legacy'), f.blob);
   // Back to the schema before this release, then through its migration.
-  sql.exec(`ALTER TABLE tasks DROP COLUMN auto; DROP TABLE baselines; ALTER TABLE files DROP COLUMN folder; ALTER TABLE files DROP COLUMN bytes;
+  sql.exec(`ALTER TABLE ws DROP COLUMN holidays; ALTER TABLE tasks DROP COLUMN lags; ALTER TABLE tasks DROP COLUMN auto; DROP TABLE baselines; ALTER TABLE files DROP COLUMN folder; ALTER TABLE files DROP COLUMN bytes;
     ALTER TABLE blobs DROP COLUMN gone; ALTER TABLE ws DROP COLUMN limits;
     ALTER TABLE projects DROP COLUMN columns; ALTER TABLE tasks DROP COLUMN col; ALTER TABLE projects DROP COLUMN fields; ALTER TABLE tasks DROP COLUMN custom;
     ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN phase; ALTER TABLE projects RENAME COLUMN phases TO milestones; DROP TABLE pages; PRAGMA user_version = 7`);
@@ -218,4 +221,70 @@ test('files stored in the database by older versions still open', async () => {
   await h.start();
   assert.equal((await owner.call('GET', '/api/files/' + f.id)).text, 'legacy');
   assert.equal((await owner.state()).files.find(x => x.id === f.id).bytes, 6);
+});
+
+test('schedule: holidays and lag push a task on, and its length stays in working days', () => {
+  const t = (id, deps, start, due, more) => ({ id, deps, start, due, auto: true, status: 'todo', ...more });
+  const a = t('a', [], null, '2026-12-23'); // a Wednesday
+  const off = new Set(['2026-12-24', '2026-12-25', '2026-12-26']); // the last one is a Saturday
+  assert.deepEqual(schedule([a, t('b', ['a'], '2026-12-03', '2026-12-04')], off), [{ id: 'b', start: '2026-12-28', due: '2026-12-29' }]);
+  assert.deepEqual(schedule([a, t('b', ['a'], null, '2026-12-04', { lags: { a: 2, gone: 9 } })], off), [{ id: 'b', start: '2026-12-30', due: '2026-12-30' }]);
+  const c = t('c', [], null, '2026-12-28');
+  assert.equal(schedule([a, c, t('b', ['a', 'c'], null, '2026-12-01', { lags: { a: 5 } })])[0].start, '2026-12-31', 'the blocker that frees it last counts');
+});
+
+test('working days are numbered without gaps', () => {
+  const off = new Set(['2026-12-25']);
+  assert.equal(workdayNo('2026-12-28', off) - workdayNo('2026-12-24', off), 1);
+  assert.equal(workdayNo('2026-12-26', off), workdayNo('2026-12-24', off));
+  assert.equal(workdayNo('2026-12-25', off, true), workdayNo('2026-12-28', off, true));
+  assert.equal(addWorkdays('2026-12-24', 1, off), '2026-12-28');
+});
+
+test('admins set holidays, which move automatic tasks at once; lag goes with its blocker', async () => {
+  const made = await owner.sync(
+    op('projects', 'add', 'h1', { name: 'Holidays' }),
+    op('tasks', 'add', 'h-a', { project: 'h1', title: 'A', due: '2027-03-01' }),
+    op('tasks', 'add', 'h-b', { project: 'h1', title: 'B', due: '2027-03-01', deps: ['h-a'], auto: true }),
+  );
+  assert.equal(made.status, 200, made.text);
+  assert.deepEqual(await dates('h-b'), ['2027-03-02', '2027-03-02', true]);
+  const holidays = [{ date: '2027-03-02', name: 'Founders day' }];
+  assert.equal((await bea.sync(op('ws', 'set', 'me', { holidays }))).status, 403);
+  assert.equal((await owner.sync(op('ws', 'set', 'me', { holidays: [{ date: 'soon', name: '' }] }))).status, 400);
+  const r = await owner.sync(op('ws', 'set', 'me', { holidays }));
+  assert.equal(r.status, 200, r.text);
+  assert.ok(
+    r.body.rows.some(x => x.id === 'h-b'),
+    'the reply carries the moved task',
+  );
+  assert.deepEqual(await dates('h-b'), ['2027-03-03', '2027-03-03', true]);
+  assert.deepEqual((await owner.state()).ws.holidays, holidays);
+
+  assert.equal((await owner.sync(op('tasks', 'set', 'h-b', { lags: { 'h-a': -1 } }))).status, 400);
+  await owner.sync(op('tasks', 'set', 'h-b', { lags: { 'h-a': 2, other: 3 } }));
+  assert.deepEqual([(await task('h-b')).lags, (await task('h-b')).due], [{ 'h-a': 2 }, '2027-03-05']);
+  const { key } = (await owner.call('POST', '/api/keys', { name: 'lag' })).body;
+  const shown = (await h.v1(key, 'GET', `/tasks/${(await task('h-b')).key}`)).body;
+  const a = (await task('h-a')).key;
+  assert.deepEqual(shown.lags, { [a]: 2 });
+  assert.deepEqual((await h.v1(key, 'PATCH', `/tasks/${shown.key}`, { lags: { [a]: 1 } })).body.lags, { [a]: 1 });
+  assert.equal((await task('h-b')).due, '2027-03-04');
+  await owner.sync(op('tasks', 'set', 'h-b', { deps: [] }));
+  assert.deepEqual((await task('h-b')).lags, {});
+  await owner.sync(op('ws', 'set', 'me', { holidays: [] }));
+});
+
+test('answers and the app are compressed for browsers that take it', async () => {
+  const get = (url, enc) =>
+    new Promise((ok, no) => http.get(h.base + url, { headers: { Cookie: owner.cookie, 'Accept-Encoding': enc } }, r => {
+      const parts = [];
+      r.on('data', d => parts.push(d)).on('end', () => ok({ enc: r.headers['content-encoding'], vary: r.headers.vary, body: Buffer.concat(parts) }));
+    }).on('error', no)); // prettier-ignore
+  const plain = await get('/api/state', 'identity');
+  const small = await get('/api/state', 'br, gzip');
+  assert.deepEqual([plain.enc, small.enc, small.vary], [undefined, 'gzip', 'Accept-Encoding']);
+  assert.ok(small.body.length < plain.body.length / 2);
+  assert.equal(JSON.parse(zlib.gunzipSync(small.body)).me, JSON.parse(plain.body).me);
+  assert.equal((await get('/api/state', 'gzip;q=0')).enc, undefined);
 });

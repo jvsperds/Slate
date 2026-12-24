@@ -16,7 +16,8 @@ const vite = await createServer({
   ],
 });
 after(() => vite.close());
-const { barStart, dragDates, headerUnits, linkProblem, monthLabel, slackOf, timelineHtml, timelineRange } = await vite.ssrLoadModule('/src/views/timeline.js');
+const { barStart, dragDates, headerUnits, linkProblem, monthLabel, slackOf, timelineHtml, timelineRange, tlOf } =
+  await vite.ssrLoadModule('/src/views/timeline.js');
 const { S } = await vite.ssrLoadModule('/src/core/store.js');
 const { TODAY, addD, diffD, dOff } = await vite.ssrLoadModule('/src/core/utils.js');
 
@@ -26,7 +27,7 @@ const project = (id, phases) => ({ id, name: id.toUpperCase(), color: 'indigo', 
 const web = project('web', [{ id: 'ms0', name: 'Launch', end: dOff(20) }, { id: 'ms1', name: 'Beta', start: dOff(-2), end: dOff(5) }]); // prettier-ignore
 const app = project('app', [{ id: 'ms0', name: 'Store', end: dOff(9) }]);
 const tasks = [task('launch', 'web', 'ms0', { deps: ['beta'] }), task('loose', 'web', null), task('beta', 'web', 'ms1'), task('store', 'app', 'ms0')];
-S.data = { projects: [web, app], projOrder: ['web', 'app'], tasks, members: [], former: [], labels: [], baselines: [] };
+S.data = { ws: { holidays: [] }, projects: [web, app], projOrder: ['web', 'app'], tasks, members: [], former: [], labels: [], baselines: [] };
 const groups = html => [...html.matchAll(/<div class="tl-row g">.*?<span class="trunc">(.*?)<\/span>/g)].map(m => m[1]);
 
 test('a project with phases starts out nested under them, by date, with the rest last', () => {
@@ -44,7 +45,7 @@ test('a phase is a bar from its start to its end, also without tasks', () => {
   assert.match(html, new RegExp(`class="tl-phase"[^>]*width:32px" title="Launch`), 'one day when it has no start');
 });
 test('across projects, phases with the same id stay apart', () => {
-  S.ui.tlGroup = 'phase';
+  tlOf('tl').group = 'phase';
   assert.deepEqual(groups(timelineHtml(tasks, 'tl', null)), ['Beta · WEB', 'Store · APP', 'Launch · WEB', 'No phase']);
 });
 test('the timeline runs from a month before the first date to a month after the last', () => {
@@ -65,28 +66,29 @@ test('the timeline runs from a month before the first date to a month after the 
   near(f, 1826, 1);
 });
 test('the whole plan fits the width it has, from its first to its last date', () => {
-  Object.assign(S.ui, { tlZoom: 'fit', tlBox: { w: 700, h: 200 } });
-  const { rs, nDays } = timelineRange([dOff(100), dOff(400)]);
+  S.ui.tlBox = { w: 700, h: 200 };
+  tlOf('p:web').zoom = 'fit';
+  const { rs, nDays } = timelineRange([dOff(100), dOff(400)], 'fit');
   const from = diffD(rs, TODAY);
   assert.ok(from < 100 && from > 85 && from + nDays > 401 && from + nDays < 415, 'without today, which is not part of it');
   const html = timelineHtml(tasks.slice(0, 3), 'p:web', web);
   assert.match(html, /class="tl-grid" style="width:700(\.0+\d*)?px;height:144px"/);
   assert.match(html, /--rh:24px/, 'six rows share the 148px under the header, but none gets below 22px');
-  Object.assign(S.ui, { tlZoom: 'week', tlBox: null });
+  tlOf('p:web').zoom = 'week';
+  S.ui.tlBox = null;
 });
 test('the header gets coarser as days get narrower', () => {
   assert.deepEqual([32, 11, 4, 0.3].map(headerUnits), [['month', 'day'], ['month', 'week'], ['year', 'month'], ['year', 'quarter']]); // prettier-ignore
 });
 test('a collapsed group keeps its row and bar and hides its tasks and their lines', () => {
-  S.ui.tlGroup = null;
   const gk = timelineHtml(tasks, 'p:web', web).match(/data-gk="([^"]+)" aria-expanded="true" aria-label="Beta"/)[1];
-  S.ui.collapsedGroups[gk] = true;
+  tlOf('p:web').shut[gk] = true;
   const html = timelineHtml(tasks.slice(0, 3), 'p:web', web);
   assert.deepEqual(groups(html), ['Beta', 'Launch', 'No phase']);
   assert.doesNotMatch(html, /data-bar="beta"|data-from="beta"/);
   assert.match(html, /class="tl-phase"[^>]*title="Beta/);
   assert.match(html, /data-bar="launch"/);
-  S.ui.collapsedGroups = {};
+  tlOf('p:web').shut = {};
 });
 test('tasks without a due date show only when asked for', () => {
   const ts = [tasks[0], task('someday', 'web', null, { due: null })];
@@ -96,7 +98,7 @@ test('tasks without a due date show only when asked for', () => {
   S.ui.tlUndated = false;
 });
 test('a picked sort decides the order in a group; otherwise the start does', () => {
-  S.ui.tlGroup = 'none';
+  tlOf('p:web').group = 'none';
   const ts = [task('b', 'web', null), task('a', 'web', null, { start: dOff(1) })];
   const order = () => [...timelineHtml(ts, 'p:web', web).matchAll(/data-bar="(\w+)"/g)].map(m => m[1]).join('');
   assert.equal(order(), 'ba');
@@ -104,7 +106,7 @@ test('a picked sort decides the order in a group; otherwise the start does', () 
   ts.reverse();
   assert.equal(order(), 'ab');
   S.views['p:web'].sort = { f: 'manual', dir: 1 };
-  S.ui.tlGroup = null;
+  tlOf('p:web').group = null;
 });
 test('overdue tasks and blockers that end too late are marked, unless done', () => {
   const [a, b] = [task('a', 'web', null, { start: dOff(-5), due: dOff(-2) }), task('b', 'web', null, { start: dOff(-2), deps: ['a'] })];
@@ -159,4 +161,28 @@ test('a task can block another unless they are linked, looped or in different pr
   assert.match(linkProblem(a, b), /already blocks/);
   assert.match(linkProblem(c, a), /block each other/, 'also through a task between them');
   assert.match(linkProblem(a, other), /own project/);
+});
+test('lag and holidays take slack away', () => {
+  const t = (id, start, due, more) => task(id, 'web', null, { start, due, ...more });
+  const ts = [t('a', '2026-12-21', '2026-12-21'), t('b', '2026-12-28', '2026-12-28', { deps: ['a'], lags: { a: 2 } })];
+  assert.equal(slackOf(ts).get('a'), 2);
+  assert.equal(slackOf(ts, new Set(['2026-12-24', '2026-12-25'])).get('a'), 0);
+});
+test('a task that does not wait out its lag is marked', () => {
+  const [a, b] = [task('a', 'web', null, { due: dOff(0) }), task('b', 'web', null, { start: dOff(7), due: dOff(9), deps: ['a'], lags: { a: 4 } })];
+  S.data.tasks = [a, b];
+  assert.doesNotMatch(timelineHtml([a, b], 'p:web', web), /too soon/);
+  b.lags.a = 6;
+  assert.match(timelineHtml([a, b], 'p:web', web), /data-bar="b"[^>]*starts too soon after its blocker “a”/);
+  S.data.tasks = tasks;
+});
+test('on paper a long plan shrinks to one page', () => {
+  S.ui.printing = true;
+  const many = Array.from({ length: 60 }, (_, i) => task('t' + i, 'web', null));
+  const html = timelineHtml(many, 'p:web', web);
+  const [, rh] = html.match(/--rh:(\d+)px/);
+  const [, k] = html.match(/--k:([\d.]+)/);
+  assert.ok((52 + 63 * rh) / k <= 660 && k > 1 && k < 3);
+  assert.match(timelineHtml(many.slice(0, 2), 'p:web', web), /--k:1"/);
+  S.ui.printing = false;
 });

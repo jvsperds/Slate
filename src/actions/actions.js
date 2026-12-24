@@ -1,15 +1,33 @@
 /* =====================================================================
    ACTIONS · INPUT HANDLERS · DRAG & DROP · KEYBOARD · INIT
    ===================================================================== */
-import { $, $$, TODAY, addD, dOff, esc, fmtDate, iso, parse, plainText, uid } from '../core/utils.js';
-import { PR, PSTAT, colOf, colsOf, fmtMins, nextDue, parseMins } from '../core/constants.js';
-import { D, S, allTasks, canSee, colPatch, commentsOf, me, mem, proj, projectFromKey, save, stepsOf, task, tasksOf, visibleProjects } from '../core/store.js';
+import { $, $$, TODAY, addD, dOff, diffD, esc, fmtDate, iso, parse, plainText, uid } from '../core/utils.js';
+import { MAX_LAG, PR, PSTAT, colOf, colsOf, fmtMins, isDate, nextDue, parseEstimate, parseMins } from '../core/constants.js';
+import {
+  D,
+  S,
+  allTasks,
+  canSee,
+  colPatch,
+  commentsOf,
+  me,
+  mem,
+  phaseStart,
+  proj,
+  projectFromKey,
+  save,
+  stepsOf,
+  task,
+  tasksOf,
+  visibleProjects,
+} from '../core/store.js';
 import { api, flush, load, poll, restore, signOut, snapshot, startPolling } from '../core/sync.js';
 import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast } from '../ui/toast.js';
 import { ROUTE_NAMES, autosize, focusKey, fxSet, go, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
+import { tlOf } from '../views/timeline.js';
 import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
 import { closePop, openPop, selProject, tgt } from '../overlays/popovers.js';
 import { strengthMeter } from '../pages/settings.js';
@@ -44,6 +62,7 @@ export function createTask(f) {
       subtasks: [],
       attachments: [],
       deps: [],
+      lags: {},
       rels: [],
       phase: null,
       desc: '',
@@ -125,6 +144,25 @@ export function updateTask(id, patch) {
 export function setField(id, field, v) {
   const { [field]: _old, ...rest } = task(id).custom;
   updateTask(id, { custom: v === null ? rest : { ...rest, [field]: v } });
+}
+/* Moves a phase by whole days, with its open tasks. An automatic task keeps following its blockers. */
+export function movePhase(p, id, days) {
+  const f = p.phases.find(x => x.id === id);
+  const by = d => d && iso(addD(parse(d), days));
+  const ts = tasksOf(p.id).filter(t => t.phase === id && t.status !== 'done' && (t.start || t.due) && !(t.auto && t.deps.some(d => task(d)?.due)));
+  const snap = snapshot();
+  mutate(() => {
+    p.phases = p.phases.map(x => (x === f ? { ...f, start: by(f.start), end: by(f.end) } : x));
+    ts.forEach(t => applyPatch(t, { start: by(t.start), due: by(t.due) }));
+  });
+  const n = Math.abs(days);
+  toast(
+    `Moved “${f.name}”${ts.length ? ` and ${ts.length} task${ts.length > 1 ? 's' : ''}` : ''} ${n} day${n > 1 ? 's' : ''} ${days > 0 ? 'later' : 'earlier'}`,
+    {
+      action: 'Undo',
+      onAction: () => restore(snap),
+    },
+  );
 }
 export function confirmDlg(o) {
   S.ui.confirmText = '';
@@ -277,6 +315,7 @@ A.ctxBtn = el => {
 A.popPick = el => {
   const p = S.ui.pop;
   let v = el.dataset.v;
+  if (p.type === 'bulk-due') return A.bulkSet({ dataset: { f: 'due', v } });
   if (p.type === 'subassignee' || (p.type === 'date' && p.field === 'subdue')) {
     const t = task(p.id);
     const sb = t?.subtasks[p.i];
@@ -747,6 +786,11 @@ KEY.commitCell = el => {
     render();
     return;
   }
+  if (c.f === 'estimate' && v && !parseEstimate(v)) {
+    render();
+    toast(`Can't read “${v}” as an estimate. Write it like 30m, 4h, 1.5d or 1w 2d.`, { kind: 'err' });
+    return;
+  }
   updateTask(c.id, { [c.f]: v || null });
 };
 BLUR.commitCell = el => KEY.commitCell(el);
@@ -982,7 +1026,15 @@ A.bulkSet = el => {
       )
     : { [f]: v };
   S.ui.pop = null;
-  if (mutate(() => ids.forEach(id => applyPatch(task(id), patch)))) toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}`);
+  const of = t => (f === 'due' && v && t.start > v ? { due: v, start: v } : patch); // a start can't come after the due date
+  if (mutate(() => ids.forEach(id => applyPatch(task(id), of(task(id)))))) toast(`Updated ${ids.length} task${ids.length > 1 ? 's' : ''}`);
+};
+/* Puts a label on all selected tasks, or takes it off when all have it. */
+A.bulkLabel = el => {
+  const v = el.dataset.v;
+  const ts = [...S.ui.sel].map(task);
+  const all = ts.every(t => t.labels.includes(v));
+  mutate(() => ts.forEach(t => applyPatch(t, { labels: all ? t.labels.filter(x => x !== v) : [...new Set([...t.labels, v])] })));
 };
 A.bulkDelete = () => {
   const ids = [...S.ui.sel];
@@ -1213,11 +1265,23 @@ A.tlFlip = el => {
   S.ui[el.dataset.k] = !S.ui[el.dataset.k];
   render();
 };
-A.tlAll = el => {
-  const shut = el.getAttribute('aria-expanded') === 'true';
-  $$('.tl [data-gk]').forEach(b => (S.ui.collapsedGroups[b.dataset.gk] = shut));
+/* Collapses groups of the timeline, or opens them. */
+function tlShut(buttons, shut) {
+  const saved = tlOf($('.tl').dataset.tlKey).shut;
+  for (const b of buttons)
+    if (shut) saved[b.dataset.gk] = true;
+    else delete saved[b.dataset.gk];
+  save();
+  render();
+}
+A.tlShut = el => tlShut([el], el.getAttribute('aria-expanded') === 'true');
+A.tlAll = el => tlShut($$('.tl [data-gk]'), el.getAttribute('aria-expanded') === 'true');
+A.tlZoom = el => {
+  tlOf(el.dataset.key).zoom = el.dataset.v;
+  save();
   render();
 };
+A.tlPrint = () => print();
 /* Puts a task without a due date on the day that was clicked, or on today from the keyboard. */
 A.tlSchedule = (el, e) => {
   const { tlStart, dw } = $('.tl').dataset;
@@ -1227,7 +1291,8 @@ A.tlSchedule = (el, e) => {
   toast(`Scheduled “${title}” for ${fmtDate(day)}`, { action: 'Undo', onAction: () => updateTask(id, { start, due }) });
 };
 IN.tlGroup = el => {
-  S.ui.tlGroup = el.value;
+  tlOf(el.dataset.key).group = el.value;
+  save();
   render();
 };
 
@@ -1305,7 +1370,7 @@ export function createProject(f, tmplId) {
     team: f.team,
     lead: f.lead,
     due: f.due || dOff(30),
-    start: dOff(0),
+    start: f.start || dOff(0),
     fav: false,
     members: [...new Set([D().me, f.lead])],
     desc: f.desc || '',
@@ -1415,17 +1480,43 @@ A.delPhase = () => {
   mutate(() => (p.phases = p.phases.filter(m => m.id !== old.id)));
   toast(`Deleted ${old.name}`, { action: 'Undo', onAction: () => restore(snap) });
 };
+/* The first day of a plan: the earliest date of the project, its phases and its tasks. */
+const firstDay = p => [p.start, ...p.phases.map(phaseStart), ...tasksOf(p.id).flatMap(t => [t.start, t.due])].filter(Boolean).sort()[0];
 A.dupProject = el => {
   const p = proj(el.dataset.id);
+  const from = firstDay(p);
+  if (!from) return dupProject(p, 0);
+  openModal({
+    type: 'prompt',
+    title: 'Duplicate project',
+    label: 'First day of the copy',
+    hint: 'All its dates move along. The first day is now ' + fmtDate(from, true) + '.',
+    input: 'date',
+    value: from,
+    ok: 'Duplicate',
+    run: v => dupProject(p, isDate(v) ? diffD(parse(v), parse(from)) : 0),
+  });
+};
+function dupProject(p, days) {
+  const by = d => d && iso(addD(parse(d), days));
+  const dates = p.fields.filter(f => f.type === 'date').map(f => f.id);
   S.ui.pop = null;
   let n;
   mutate(() => {
-    n = createProject({ ...p, name: p.name + ' copy' }, 'blank');
+    const phases = p.phases.map(f => ({ ...f, start: by(f.start), end: by(f.end) }));
+    n = createProject({ ...p, name: p.name + ' copy', start: by(p.start || firstDay(p)), due: by(p.due), phases }, 'blank');
+    n.due = by(p.due);
     const ids = new Map(tasksOf(p.id).map(t => [t.id, uid('t')]));
     const deps = [];
     for (const [old, id] of ids) {
+      const t = JSON.parse(JSON.stringify(task(old)));
       const c = createTask({
-        ...JSON.parse(JSON.stringify(task(old))),
+        ...t,
+        start: by(t.start),
+        due: by(t.due),
+        subtasks: t.subtasks.map(s => ({ ...s, due: by(s.due) })),
+        custom: Object.fromEntries(Object.entries(t.custom).map(([k, v]) => [k, dates.includes(k) ? by(v) : v])),
+        lags: Object.fromEntries(Object.entries(t.lags).flatMap(([d, lag]) => (ids.has(d) ? [[ids.get(d), lag]] : []))),
         id,
         key: undefined,
         project: n.id,
@@ -1447,6 +1538,24 @@ A.dupProject = el => {
     deps.forEach(([c, d]) => (c.deps = d));
   });
   toast(`Duplicated ${p.name}`, { action: 'Open', onAction: () => go('project', { id: n.id }) });
+}
+/* How long a task waits after one of its blockers. */
+A.editLag = el => {
+  const t = task(el.dataset.id);
+  const from = task(el.dataset.v);
+  openModal({
+    type: 'prompt',
+    title: 'Lag',
+    label: 'Working days to wait',
+    hint: `Between the end of “${from.title}” and the start of “${t.title}”.${t.auto ? '' : ' Turn on automatic scheduling to have the dates follow it.'}`,
+    value: String(t.lags[from.id] || 0),
+    run(v) {
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < 0 || n > MAX_LAG) return toast(`Enter whole days, from 0 to ${MAX_LAG}`, { kind: 'err' });
+      const { [from.id]: _old, ...rest } = t.lags;
+      updateTask(t.id, { lags: n ? { ...rest, [from.id]: n } : rest });
+    },
+  });
 };
 A.archiveProject = el => {
   const p = proj(el.dataset.id);
@@ -1925,6 +2034,17 @@ A.saveWorkspace = () => {
   mutate(() => (D().ws.name = n));
   toast('Workspace settings saved');
 };
+A.addHoliday = () => {
+  const date = $('#hol-date').value;
+  const name = $('#hol-name').value.trim();
+  const { ws } = D();
+  if (!isDate(date)) return toast('Choose a date', { kind: 'err' });
+  if (ws.holidays.some(h => h.date === date)) return toast('That day is already a holiday', { kind: 'err' });
+  mutate(() => (ws.holidays = [...ws.holidays, { date, name }].sort((a, b) => a.date.localeCompare(b.date))));
+  $('#hol-date').value = $('#hol-name').value = '';
+  $('#hol-date').focus();
+};
+A.delHoliday = el => mutate(() => (D().ws.holidays = D().ws.holidays.filter(h => h.date !== el.dataset.v)));
 A.avColor = el => {
   me().c = el.dataset.v;
   save();

@@ -33,7 +33,7 @@ export function ctxMenu(p) {
   if (p.ctx === 'dep') {
     const [from, to] = [task(p.vid), task(p.id)];
     if (!to?.deps.includes(from?.id)) return '';
-    return `<div class="mh">Blocks</div><div class="row" style="gap:9px;padding:6px 8px;max-width:300px"><span class="trunc">${esc(from.title)}</span>${ic('arrow-right', 13)}<span class="trunc">${esc(to.title)}</span></div>${sep}<button class="mi danger" data-a="unlinkDep" data-id="${to.id}" data-v="${from.id}">${ic('unlink', 15)}Remove link</button>`;
+    return `<div class="mh">Blocks</div><div class="row" style="gap:9px;padding:6px 8px;max-width:300px"><span class="trunc">${esc(from.title)}</span>${ic('arrow-right', 13)}<span class="trunc">${esc(to.title)}</span></div>${sep}<button class="mi" data-a="editLag" data-id="${to.id}" data-v="${from.id}">${ic('hourglass', 15)}Lag…${to.lags[from.id] ? `<span class="r">${to.lags[from.id]}d</span>` : ''}</button><button class="mi danger" data-a="unlinkDep" data-id="${to.id}" data-v="${from.id}">${ic('unlink', 15)}Remove link</button>`;
   }
   if (p.ctx === 'project') {
     const pr = proj(p.id);
@@ -46,7 +46,7 @@ export function ctxMenu(p) {
       I('editFields', 'list-plus', 'Custom fields…') +
       I('share', 'share-2', 'Share') +
       I('copyLink', 'link', 'Copy link') +
-      I('dupProject', 'copy', 'Duplicate') +
+      I('dupProject', 'copy', 'Duplicate…') +
       I('exportProject', 'download', 'Export tasks (CSV)') +
       sep +
       (visibleProjects().indexOf(pr) > 0 ? I('projUp', 'arrow-up', 'Move up in sidebar') : '') +

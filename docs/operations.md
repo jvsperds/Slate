@@ -222,22 +222,40 @@ copied `files` folder back too if the current one is lost.
 
 ### Scheduling and baselines
 
-- **Scheduling: Automatic** on a task starts it on the first working day (Monday to Friday) after its last blocker ends and
+- **Scheduling: Automatic** on a task starts it on the first working day after its last blocker ends and
   keeps its length in working days. It moves again, later or earlier, when a blocker does. Auto-schedule on the timeline
   turns this on for every open task that has a blocker. Picking a start date, or dragging the bar
   or its left edge, turns it off for that task.
+- **Holidays** are set by admins in Settings → Holidays. Working days are Monday to Friday without them. Changing the list moves
+  the tasks that are scheduled automatically at once.
+- **Lag** is the number of working days (0 to 365) a task waits after a blocker ends. Set it in the task, or by right-clicking the
+  line on the timeline. In the API it is `lags`, by the key of the blocker: `{"WEB-12": 2}`.
 - **Whole plan** on the timeline fits everything from the first to the last date on one page. Rows get lower to fit too; if a long
   plan still needs scrolling, collapse some groups with their arrows, or all of them with the button next to “Task”.
 - **Critical path** highlights the open tasks that can't slip without moving the project's last due date. Point at another bar to
-  see how many working days (Monday to Friday) it can slip. Gaps between tasks count as room to slip.
-- **Late marks:** an overdue bar has a red end. A red line means that a blocker ends too late for the next task to start.
+  see how many working days it can slip. Gaps between tasks count as room to slip.
+- **Late marks:** an overdue bar has a red end. A red line means that a blocker ends too late for the next task to start, counting its lag.
 - **Undated** shows open tasks without a due date as empty rows. Click a day in the row to schedule the task there.
 - Tasks are in order of their start until you pick a sort.
 - **Timeline bars** move when you drag them, and get longer or shorter when you drag the left edge (start) or the right edge (due).
 - **Blockers on the timeline:** drag the dot next to a bar to the task it blocks, or click the dot and then that task. A middle
   click on the bar works like the dot. `Esc` cancels. Click a line to remove it. Both tasks must be in the same project.
+- **Phases** move when you drag their bar, with the open tasks in them. Automatic tasks with blockers keep following those.
+- Zoom, grouping and collapsed groups are remembered per person, for each project.
+- **Print** (the printer button) puts the whole plan on one landscape page; choose “Save as PDF” in the print window for a file.
+  A plan of more than about 90 rows runs on to more pages.
 - **Baselines** save the title, status, assignee and dates of every task in a project. Choose one on the timeline to see the
   old dates under the bars and a list of what changed. A project can have 20.
+
+### Estimates and workload
+
+- Write an estimate as `30m`, `4h`, `1.5d` or `1w 2d`. A day is 8 hours and a week 5 days. Other text, from older tasks or the API,
+  stays as it is but isn't counted; the task says so.
+- A project's overview adds up its estimates and tracked time. A task shows by how much it went over.
+- **Planned hours per week** on the workspace overview spreads what is left of each estimate over the working days up to the due
+  date. Overdue work counts for today. Red weeks hold more than the working days that are left in them, at 8 hours each.
+  Open tasks without a due date or a readable estimate are counted as unplanned.
+- **Duplicate** a project to use it as a template: pick the first day of the copy and all its dates move along.
 
 ### Accounts
 
@@ -434,11 +452,11 @@ src/
   styles/
     index.css           imports every stylesheet in cascade order
     tokens.css          colours, spacing, type, radius, the shared --gutter
-    base.css  components.css  shell.css  panels.css  overlays.css  states.css  motion.css  responsive.css
+    base.css  components.css  shell.css  panels.css  overlays.css  states.css  motion.css  responsive.css  print.css
     views/              list, board, table, calendar, timeline, projects & files
     pages/              settings, auth & onboarding
   core/                 utilities, constants, icons, store (state + lookups), theme,
-                        sync (load, save, poll) and diff (change sets)
+                        sync (load, save, poll), diff (change sets), workdays and workload
   ui/                   shared render helpers, toasts, the select dropdown
   shell/                render loop and router, sidebar/topbar layout, skeletons, view engine
   components/           task list renderer

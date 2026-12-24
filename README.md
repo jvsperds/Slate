@@ -25,8 +25,10 @@ from Gr8r Studio. The merged changes in this fork include:
 - REST and MCP access, including OAuth for MCP clients, plus GitHub pull-request linking.
 - Kaneo import, custom labels, time entries, and CSV export.
 - Task following, due reminders, notification webhooks, calendar feeds, and daily database backups.
-- Automatic scheduling from blockers, and baselines to compare a project's plan with.
-- A timeline with collapsible groups, a one-page view of the whole plan, and the critical path.
+- Automatic scheduling from blockers, with lag and holidays, and baselines to compare a project's plan with.
+- A timeline with collapsible groups, a one-page view of the whole plan, printing, and the critical path.
+- Estimates that add up, and planned hours per person per week.
+- Installable as an app on a phone or computer (over HTTPS; it needs a connection to work).
 - Board columns and custom fields per project.
 - Task relations, project phases with their tasks nested below them, project pages, and a time report.
 - A file repository with folders, storage limits, and PDF and Word viewing.

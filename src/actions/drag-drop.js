@@ -5,7 +5,7 @@ import { D, S, colPatch, proj, projectFromKey, save, task } from '../core/store.
 import { mutate, toast } from '../ui/toast.js';
 import { fxSet, render } from '../shell/render.js';
 import { viewOf } from '../shell/view-engine.js';
-import { applyPatch, updateTask } from './actions.js';
+import { applyPatch, movePhase, updateTask } from './actions.js';
 import { barStart, dragDates, placeBar } from '../views/timeline.js';
 import { handleFiles } from '../features/uploads.js';
 
@@ -241,6 +241,8 @@ document.addEventListener('pointerdown', e => {
     addEventListener('pointerup', up);
     return;
   }
+  const ph = e.target.closest?.('[data-phase]');
+  if (ph && !S.ui.linking) return dragPhase(e, ph);
   const b = e.target.closest?.('[data-bar]');
   if (!b || S.ui.linking || e.target.closest('[data-link]')) return;
   const x0 = e.clientX;
@@ -288,3 +290,31 @@ document.addEventListener('pointerdown', e => {
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
 });
+/* Drags the bar of a phase; the bars of its tasks follow once it is dropped. */
+function dragPhase(e, b) {
+  const { phase, project, dw } = b.dataset;
+  const daysAt = ev => Math.round((ev.clientX - e.clientX) / dw);
+  let moved = false;
+  const mv = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    if (!moved && Math.abs(ev.clientX - e.clientX) > 4) {
+      moved = true;
+      b.classList.add('dragging');
+      b.setPointerCapture(e.pointerId);
+    }
+    if (moved) b.style.transform = `translateX(${daysAt(ev) * dw}px)`;
+  };
+  const up = ev => {
+    if (ev.pointerId !== e.pointerId) return;
+    removeEventListener('pointermove', mv);
+    removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
+    if (!moved) return;
+    const p = proj(project);
+    if (ev.type === 'pointercancel' || !daysAt(ev) || !p?.phases.some(f => f.id === phase)) render();
+    else movePhase(p, phase, daysAt(ev));
+  };
+  addEventListener('pointermove', mv);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+}

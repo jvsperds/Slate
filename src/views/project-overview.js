@@ -1,8 +1,8 @@
 /* ---------- OVERVIEW ---------- */
 import { TODAY, dayBucket, diffD, esc, fmtDate, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
-import { colOf, colsOf } from '../core/constants.js';
-import { D, TM, isOver, mem, pColor, phaseDates, phaseProgress, phasesOf, progressOf, tasksOf } from '../core/store.js';
+import { colOf, colsOf, fmtMins, parseEstimate } from '../core/constants.js';
+import { D, TM, isOver, mem, minsOf, pColor, phaseDates, phaseProgress, phasesOf, progressOf, tasksOf } from '../core/store.js';
 import { av, avStack, empty, pStatus, progBar, stIcon } from '../ui/helpers.js';
 import { sortTasks } from '../shell/view-engine.js';
 import { actHtml, miniRow } from '../components/task-list.js';
@@ -19,6 +19,9 @@ export function projOverview(p) {
   const acts = D()
     .activity.filter(a => a.project === p.id)
     .slice(0, 6);
+  const ests = ts.map(t => parseEstimate(t.estimate) || 0);
+  const unread = ts.filter((t, i) => t.status !== 'done' && !ests[i]).length;
+  const sum = list => list.reduce((a, n) => a + n, 0);
   const daysLeft = p.due ? diffD(parse(p.due), TODAY) : null;
   return `<div class="page" style="max-width:1160px;padding-top:22px">
     <div class="grid2">
@@ -39,6 +42,8 @@ export function projOverview(p) {
           <dt>${ic('users', 14)}Team</dt><dd><button class="pillbtn" data-a="go" data-r="team" data-id="${p.team}">${ic(TM[p.team].icon, 13)}${esc(TM[p.team].name)}</button></dd>
           <dt>${ic('calendar', 14)}Start</dt><dd><span class="pillbtn num">${p.start ? fmtDate(p.start, true) : 'Not set'}</span></dd>
           <dt>${ic('flag', 14)}Due</dt><dd><span class="pillbtn num">${p.due ? fmtDate(p.due, true) : 'Not set'}</span></dd>
+          <dt>${ic('timer', 14)}Estimated</dt><dd><span class="pillbtn num">${fmtMins(sum(ests))}</span>${unread ? `<span class="faint" style="font-size:12px">${unread} open task${unread > 1 ? 's' : ''} without a readable estimate</span>` : ''}</dd>
+          <dt>${ic('clock', 14)}Tracked</dt><dd><span class="pillbtn num">${fmtMins(sum(ts.map(t => minsOf(t.id))))}</span></dd>
           <dt>${ic('user-plus', 14)}Members</dt><dd><button class="pillbtn" data-a="share" data-id="${p.id}">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></button></dd>
         </dl></div></section>
         <section class="panel"><div class="panel-h"><h2>Phases</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="editPhase" data-id="${p.id}">${ic('plus', 13)}Add</button></div></div><div class="panel-b">${

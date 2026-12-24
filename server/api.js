@@ -1,5 +1,5 @@
 /* Public operations. One table serves both the REST API (/api/v1) and the MCP tools (/mcp). */
-import { FTYPES, LABEL_COLORS, PCOLORS, PRIOS, PSTAT, RECURS, RELS, STATUSES, colOf, colsOf, fieldValue } from '../src/core/constants.js';
+import { FTYPES, LABEL_COLORS, MAX_LAG, PCOLORS, PRIOS, PSTAT, RECURS, RELS, STATUSES, colOf, colsOf, fieldValue } from '../src/core/constants.js';
 import { HttpError, newId } from './auth.js';
 
 const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
@@ -45,7 +45,7 @@ const TASK_FIELDS = {
   due: nullable(D('Due date')),
   start: nullable(D('Start date')),
   labels: { type: 'array', items: S('Label name or id'), description: 'Replaces all labels; they must exist, see list_labels' },
-  estimate: nullable(S('Estimate such as 2h or 3d')),
+  estimate: nullable(S('Estimate such as 30m, 2h, 3d or 1w. A day is 8 hours and a week 5 days; other text is kept but not counted')),
   recur: nullable(E(RECURS, 'Repeat; completing the task creates the next one')),
   fields: {
     type: 'object',
@@ -54,6 +54,11 @@ const TASK_FIELDS = {
     additionalProperties: true,
   },
   blocked_by: { type: 'array', items: S('Task id or key'), description: 'Tasks that block this one; replaces the list' },
+  lags: {
+    type: 'object',
+    description: 'Working days to wait after a blocker ends, by the id or key of the blocker, such as {"WEB-3": 2}; replaces them all',
+    additionalProperties: { type: 'integer', minimum: 0, maximum: MAX_LAG },
+  },
   phase: nullable(S("Phase the task belongs to, by name or id, from the project's phases")),
   relations: {
     type: 'array',
@@ -63,7 +68,8 @@ const TASK_FIELDS = {
   },
   auto: {
     type: 'boolean',
-    description: 'Schedule automatically: start on the first working day after the last blocker ends, keeping the length. Setting start turns it off',
+    description:
+      'Schedule automatically: start on the first working day after the last blocker ends, plus its lag, keeping the length. Setting start turns it off',
   },
   subtasks: {
     type: 'array',
@@ -202,6 +208,7 @@ export function createApi(domain, urlOf) {
       subtasks: t.subtasks,
       auto: t.auto,
       blocked_by: t.deps.map(d => cx.s.tasks.find(x => x.id === d)?.key).filter(Boolean),
+      lags: Object.fromEntries(t.deps.filter(d => t.lags[d]).map(d => [cx.s.tasks.find(x => x.id === d)?.key, t.lags[d]])),
       blocks: cx.s.tasks.filter(x => x.deps.includes(t.id)).map(x => x.key),
       relations: t.rels.map(r => ({ type: r.type, task: cx.s.tasks.find(x => x.id === r.task)?.key })).filter(r => r.task),
       related_from: cx.s.tasks.flatMap(x => x.rels.filter(r => r.task === t.id).map(r => ({ type: r.type, task: x.key }))),
@@ -251,6 +258,7 @@ export function createApi(domain, urlOf) {
       } else if (k === 'labels') set.labels = a[k].map(cx.label);
       else if (k === 'fields') set.custom = customSet(cx, a[k], p);
       else if (k === 'blocked_by') set.deps = a[k].map(d => cx.task(d).id);
+      else if (k === 'lags') set.lags = Object.fromEntries(Object.entries(a[k]).map(([d, n]) => [cx.task(d).id, n]));
       else if (k === 'relations') set.rels = a[k].map(r => ({ type: r.type, task: cx.task(r.task).id }));
       else if (k === 'phase') {
         const m = a[k] === null ? null : byName(p.phases, a[k]);

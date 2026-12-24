@@ -1,6 +1,8 @@
 /* HTTP layer: routing, authentication, limits, security headers and static files. */
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { finished, pipeline } from 'node:stream/promises';
 import { openDb } from './db.js';
 import { HttpError, checkPassword, createAuth, hashPassword, limiter, newId, newTotpSecret, secret, sha } from './auth.js';
@@ -23,6 +25,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
 };
 /* Files a browser may show in the app; everything else only downloads. */
 const PREVIEW = {
@@ -34,6 +37,10 @@ const PREVIEW = {
   '.svg': 'image/svg+xml',
   '.pdf': 'application/pdf',
 };
+/* What gets smaller when compressed. */
+const TEXT = /^(text\/|application\/(json|manifest)|image\/svg)/;
+const gzip = promisify(zlib.gzip);
+const takesGzip = req => /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(req.headers['accept-encoding'] || '');
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
@@ -521,7 +528,14 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     return { body: await fn(req, { user: who.user, sid: who.session, id, res, url }) };
   }
 
-  function serveStatic(req, res, pathname) {
+  const packed = new Map(); // the app's own files, compressed. Their names change with their contents
+  async function pack(file) {
+    const data = await gzip(await fs.promises.readFile(file));
+    if (file.startsWith(path.resolve(dist, 'assets') + path.sep)) packed.set(file, data);
+    return data;
+  }
+
+  async function serveStatic(req, res, pathname) {
     const root = path.resolve(dist);
     let file;
     try {
@@ -536,12 +550,17 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
       return;
     }
     const hashed = pathname.startsWith('/assets/');
+    const type = TYPES[path.extname(file)] || 'application/octet-stream';
+    const small = TEXT.test(type) && takesGzip(req) && (packed.get(file) || (await pack(file)));
     res.writeHead(200, {
-      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'Content-Type': type,
+      ...(TEXT.test(type) && { Vary: 'Accept-Encoding' }),
+      ...(small && { 'Content-Encoding': 'gzip' }),
       'Cache-Control': hashed ? 'public, max-age=31536000, immutable' : 'no-cache',
       'Content-Security-Policy': CSP,
     });
-    fs.createReadStream(file).pipe(res);
+    if (small) res.end(small);
+    else fs.createReadStream(file).pipe(res);
   }
 
   async function handler(req, res, next) {
@@ -556,7 +575,11 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
     if (!isApi && next) return next();
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
-    if (!isApi) return serveStatic(req, res, url.pathname);
+    if (!isApi)
+      return serveStatic(req, res, url.pathname).catch(e => {
+        console.error(e);
+        res.destroy();
+      });
     res.setHeader('Cache-Control', 'no-store');
     try {
       const r = await route(req, res, url);
@@ -564,7 +587,12 @@ export function createApp({ dataDir, dist, appUrl = '', trustProxy = false }) {
         res.writeHead(200, { 'Content-Type': r.type, 'Content-Length': r.bytes });
         return await pipeline(fs.createReadStream(r.file), res).catch(() => res.destroy()); // the reader left
       }
-      const out = r.raw || (r.body === undefined ? '' : JSON.stringify(r.body));
+      let out = r.raw || (r.body === undefined ? '' : JSON.stringify(r.body));
+      if (!r.raw && out.length > 1024 && takesGzip(req)) {
+        out = await gzip(out);
+        res.setHeader('Content-Encoding', 'gzip');
+      }
+      if (!r.raw) res.setHeader('Vary', 'Accept-Encoding');
       res.writeHead(r.status || 200, { 'Content-Type': r.type || 'application/json' }).end(out);
     } catch (e) {
       const known = e instanceof HttpError;

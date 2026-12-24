@@ -151,6 +151,13 @@ export function parseMins(text) {
   return (m && Math.round((m[1] || '0').replace(',', '.') * 60) + +(m[2] || 0)) || null;
 }
 export const fmtMins = n => [n >= 60 && `${Math.floor(n / 60)}h`, n % 60 && `${n % 60}m`].filter(Boolean).join(' ') || '0m';
+/* Working minutes in an estimate such as “4h”, “1.5d” or “1w 2d”, with days of 8 hours and weeks of 5 days; null when it can't be read. */
+export function parseEstimate(text) {
+  const m = /^(?:([\d.,]+)\s*w)?\s*(?:([\d.,]+)\s*d)?\s*(?:([\d.,]+)\s*h)?\s*(?:([\d.,]+)\s*m)?$/.exec((text || '').trim().toLowerCase());
+  return (m && Math.round([2400, 480, 60, 1].reduce((n, mins, i) => n + (m[i + 1] || '0').replace(',', '.') * mins, 0))) || null;
+}
+/* Most working days a task can wait after a blocker ends. */
+export const MAX_LAG = 365;
 export const EMOJIS = ['👍', '🎉', '❤️', '👀', '🚀', '✅'];
 /* Storage limits are in megabytes. No file may be larger than this, whatever the workspace allows. */
 export const MAX_FILE = 2048;

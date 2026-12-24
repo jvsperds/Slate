@@ -128,8 +128,8 @@ test('milestones of a database from before become phases, with an id', () => {
   openDb(dir).close();
   const sql = new DatabaseSync(path.join(dir, 'slate.db'));
   const now = sql.prepare('PRAGMA user_version').get().user_version;
-  sql.exec(`DROP TABLE pages; ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN phase; ALTER TABLE projects RENAME COLUMN phases TO milestones;
-    PRAGMA user_version = ${now - 2}`);
+  sql.exec(`ALTER TABLE ws DROP COLUMN holidays; ALTER TABLE tasks DROP COLUMN lags; DROP TABLE pages; ALTER TABLE tasks DROP COLUMN rels; ALTER TABLE tasks DROP COLUMN phase; ALTER TABLE projects RENAME COLUMN phases TO milestones;
+    PRAGMA user_version = ${now - 3}`);
   sql.exec(
     `INSERT INTO members (id, name, email, role, c, status, settings) VALUES ('m', 'M', 'm@x.co', 'Member', '', 'active', '{"views":{"p:b":{"group":"milestone"}}}')`,
   );

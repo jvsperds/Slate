@@ -22,6 +22,7 @@ import {
   fieldsError,
   fmtMb,
   fmtMins,
+  MAX_LAG,
   isDate as date,
   nextDue,
 } from '../src/core/constants.js';
@@ -66,6 +67,7 @@ const FIELDS = {
     name: str(80, 1),
     c: color,
     limits: shape({ total: megabytes(1e8), project: megabytes(1e8), file: megabytes(MAX_FILE) }, ['total', 'project', 'file']),
+    holidays: list(shape({ date, name: str(60) }, ['date', 'name'])),
   },
   members: {
     name: str(80, 1),
@@ -116,6 +118,7 @@ const FIELDS = {
     labels: list(id),
     subtasks: list(shape({ id, title: str(500, 1), done: bool, assignee: nil(id), due: nil(date), note: str(10000) }, ['id', 'title', 'done'])),
     deps: list(id),
+    lags: v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, n]) => id(k) && Number.isInteger(n) && n >= 0 && n <= MAX_LAG),
     rels: list(shape({ type: oneOf(Object.keys(RELS)), task: id }, ['type', 'task'])),
     phase: nil(id),
     desc: str(200000),
@@ -204,6 +207,7 @@ export const DEFAULTS = {
     labels: [],
     subtasks: [],
     deps: [],
+    lags: {},
     rels: [],
     phase: null,
     desc: '',
@@ -312,9 +316,11 @@ export function createDomain(db, onNotifs = () => {}) {
   /* Moves the automatic tasks that a changed task leaves in the wrong place. */
   function reschedule(cx, touched) {
     const projects = new Set([...touched.values()].map(r => (r.c === 'tasks' ? db.row('tasks', r.id)?.project : r.c === 'projects' && r.id)));
-    for (const { project } of projects.size ? db.all('SELECT DISTINCT project FROM tasks WHERE auto = 1 AND deleted IS NULL') : []) {
-      if (!projects.has(project)) continue;
-      for (const { id, ...dates } of schedule(db.all('SELECT * FROM tasks WHERE project = ? AND deleted IS NULL', project))) {
+    const { holidays } = db.get('SELECT holidays FROM ws');
+    const off = new Set(holidays.map(h => h.date));
+    for (const { project } of projects.size || cx.newHolidays ? db.all('SELECT DISTINCT project FROM tasks WHERE auto = 1 AND deleted IS NULL') : []) {
+      if (!cx.newHolidays && !projects.has(project)) continue;
+      for (const { id, ...dates } of schedule(db.all('SELECT * FROM tasks WHERE project = ? AND deleted IS NULL', project), off)) {
         db.update('tasks', id, { ...dates, updated: cx.now });
         cx.touch('tasks', id);
         cx.log('rescheduled', { id, project }, null, `to ${dates.start} – ${dates.due}`);
@@ -511,7 +517,13 @@ export function createDomain(db, onNotifs = () => {}) {
     if (set.phase && !p.phases.some(m => m.id === set.phase)) set.phase = null;
   };
 
+  /* A lag goes with its blocker. */
+  const useLags = (set, deps) => {
+    if (set.lags) set.lags = Object.fromEntries(Object.entries(set.lags).filter(([d, n]) => n && deps.includes(d)));
+  };
   function setTask(cx, old, set) {
+    if (set.deps && !set.lags) set.lags = old.lags;
+    useLags(set, set.deps || old.deps);
     const was = colOf(db.row('projects', old.project), old);
     const p = db.row('projects', set.project || old.project);
     if (p && (set.status || set.project)) set.status = colOf(p, { ...old, ...set }).status;
@@ -565,6 +577,7 @@ export function createDomain(db, onNotifs = () => {}) {
     if (ch.title) cx.log('renamed', t, null, `to “${ch.title}”`);
     if ('recur' in ch) cx.log('set repeat on', t, null, ch.recur ? ch.recur.toLowerCase() : 'off');
     if ('estimate' in ch) cx.log('estimated', t, null, ch.estimate || 'none');
+    if (ch.lags) cx.log('changed the lag of', t);
     if ('auto' in ch) cx.log(ch.auto ? 'turned on automatic scheduling for' : 'turned off automatic scheduling for', t);
     if (ch.deps) cx.log('updated dependencies of', t);
     if (ch.rels) cx.log('updated relations of', t);
@@ -611,6 +624,7 @@ export function createDomain(db, onNotifs = () => {}) {
     ws(cx, o) {
       if (!isAdmin(cx.u)) deny('Only admins can change workspace settings');
       const set = clean('ws', o.set);
+      cx.newHolidays = 'holidays' in set;
       db.update('ws', 1, set);
     },
     user(cx, o) {
@@ -791,6 +805,7 @@ export function createDomain(db, onNotifs = () => {}) {
             usePhase(p, set);
           }
           useRels(cx, o.id, prev?.rels || [], set);
+          useLags(set, set.deps || prev.deps);
           if (!prev) {
             checkTask(set);
             checkLoop(o.id, set.deps);
@@ -1131,7 +1146,7 @@ export function createDomain(db, onNotifs = () => {}) {
     return {
       v: version(),
       me: u.id,
-      ws: { ...db.get('SELECT name, c FROM ws'), limits: limits(), used: used() },
+      ws: { ...db.get('SELECT name, c, holidays FROM ws'), limits: limits(), used: used() },
       members: db
         .all("SELECT id, name, email, role, team, title, c, status, tz, seen, totp FROM members WHERE status <> 'removed' ORDER BY rowid")
         .map(({ seen: s, totp, ...m }) => ({ ...m, last: minutes(s), ...(isAdmin(me) && { totp: !!totp }) })),

@@ -137,6 +137,11 @@ const MIGRATIONS = [
   UPDATE members SET settings = replace(settings, '"milestone"', '"phase"');
   UPDATE savedViews SET filters = replace(filters, '"milestone"', '"phase"');
   `,
+  // Days off for the workspace, and working days to wait after a blocker: { blocker id: days }.
+  `
+  ALTER TABLE ws ADD COLUMN holidays TEXT NOT NULL DEFAULT '[]';
+  ALTER TABLE tasks ADD COLUMN lags TEXT NOT NULL DEFAULT '{}';
+  `,
 ];
 const BACKUPS = 7;
 const KEEP = (BACKUPS + 1) * 864e5;
@@ -160,6 +165,8 @@ const JSON_COLS = new Set([
   'rels',
   'items',
   'limits',
+  'holidays',
+  'lags',
 ]);
 const BOOL_COLS = new Set(['archived', 'read', 'readonly', 'auto']);
 const decode = row => {
