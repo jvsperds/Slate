@@ -94,7 +94,7 @@ export function fxSet(o) {
 }
 export const fxc = (kind, id) => (S.ui.fx && S.ui.fx[kind] === id ? ' fx-' + kind : '');
 /* Focus survives full re-renders: every control is addressable by its data-* identity. */
-export const FKEYS = ['a', 'id', 'r', 'tab', 'pop', 'ctx', 'k', 'v', 'sec', 'i', 'field', 'sid', 'key', 'e', 'f', 'dragCard', 'taskRow'];
+export const FKEYS = ['a', 'id', 'r', 'tab', 'pop', 'ctx', 'k', 'v', 'sec', 'i', 'field', 'sid', 'key', 'e', 'f', 'dragCard', 'taskRow', 'gk'];
 export function focusKey(el) {
   if (!el || el === document.body || !el.tagName) return null;
   if (el.id) return '#' + CSS.escape(el.id);
@@ -243,8 +243,9 @@ export function afterRender() {
   $$('textarea[data-autosize]').forEach(autosize);
   const pal = $('#pal-in');
   if (pal && document.activeElement !== pal && !S.ui.pop) pal.focus();
-  if ((S.ui.route === 'project' && S.ui.params.tab === 'timeline') || S.ui.route === 'timeline') tlAfter();
-  else S.ui.linking = null;
+  if ((S.ui.route === 'project' && S.ui.params.tab === 'timeline') || S.ui.route === 'timeline') {
+    if (tlAfter()) render();
+  } else S.ui.linking = null;
 }
 /* Headline numbers count up once when a dashboard is entered. */
 export function countUp() {

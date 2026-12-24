@@ -4,6 +4,7 @@
 .tl {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr); /* else a tall plan is cut off instead of scrolled */
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -37,10 +38,19 @@
   font-weight: 500;
 }
 .tl-rows {
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: none; /* it follows the chart, which has one */
+}
+/* The whole plan is on the page, so there is nothing to scroll to sideways. */
+.fit .tl-right {
+  overflow-x: hidden;
+}
+.fit .tl-grid {
+  overflow: clip;
 }
 .tl-row {
-  height: 36px;
+  height: var(--rh);
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -59,6 +69,14 @@
   color: var(--text-2);
   background: var(--sunken);
   cursor: default;
+}
+.tl-row.g .ibtn {
+  margin-left: -6px;
+  max-height: calc(var(--rh) - 2px);
+}
+.tl-late {
+  font-size: 11px;
+  color: var(--red);
 }
 .tl-row.sub {
   padding-left: 34px;
@@ -86,6 +104,7 @@
   padding: 5px 0;
   color: var(--text);
   white-space: nowrap;
+  flex: none;
   overflow: clip; /* not hidden: that would stop the name from sticking */
 }
 /* month name sticks to the left edge while its month is scrolled partly out of view */
@@ -95,6 +114,8 @@
   padding: 0 8px;
 }
 .tl-days div {
+  flex: none;
+  overflow: clip;
   border-left: 1px solid var(--divider);
   font-size: 11px;
   color: var(--text-3);
@@ -135,7 +156,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  height: 36px;
+  height: var(--rh);
   border-bottom: 1px solid var(--divider);
 }
 .tl-rowbg.g {
@@ -143,7 +164,7 @@
 }
 .bar {
   position: absolute;
-  height: 24px;
+  height: var(--bh);
   font-size: var(--fs-sm) !important;
   border-radius: 6px;
   background: color-mix(in srgb, var(--c) 16%, var(--surface));
@@ -210,6 +231,23 @@
 .bar.resizing .bar-h::after {
   opacity: 1;
 }
+.tl-rowbg.undated {
+  cursor: copy;
+}
+.tl-rowbg.undated:hover {
+  background: var(--accent-soft);
+}
+.bar.late {
+  border-color: var(--red);
+  box-shadow: inset -3px 0 var(--red);
+}
+/* Critical path: everything else steps back. */
+.critical :is(.bar, .tl-deps [data-from]):not(.crit) {
+  opacity: 0.35;
+}
+.bar.crit {
+  border: 2px solid var(--text);
+}
 .bar.done {
   opacity: 0.6;
 }
@@ -245,6 +283,13 @@
   pointer-events: none;
   z-index: 2;
   overflow: visible;
+}
+.tl-deps .crit path:not(.hit) {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.tl-deps .late path:not(.hit) {
+  stroke: var(--red);
 }
 /* A wider, invisible copy of each line, to point at. */
 .tl-deps .hit {
@@ -289,7 +334,10 @@
 .bar:hover .bar-dot {
   visibility: visible;
 }
-.bar:hover + .bar-lbl {
+.bar-lbl.before {
+  transform: translateX(-100%);
+}
+.bar:hover + .bar-lbl:not(.before) {
   transform: translateX(14px);
 }
 .bar.lit,

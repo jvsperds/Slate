@@ -16,7 +16,7 @@ const vite = await createServer({
   ],
 });
 after(() => vite.close());
-const { barStart, dragDates, linkProblem, monthLabel, timelineHtml, timelineRange } = await vite.ssrLoadModule('/src/views/timeline.js');
+const { barStart, dragDates, headerUnits, linkProblem, monthLabel, slackOf, timelineHtml, timelineRange } = await vite.ssrLoadModule('/src/views/timeline.js');
 const { S } = await vite.ssrLoadModule('/src/core/store.js');
 const { TODAY, addD, diffD, dOff } = await vite.ssrLoadModule('/src/core/utils.js');
 
@@ -63,6 +63,75 @@ test('the timeline runs from a month before the first date to a month after the 
   const [e, f] = span(['0001-01-01', '9999-12-31']);
   near(e, -1826, -1);
   near(f, 1826, 1);
+});
+test('the whole plan fits the width it has, from its first to its last date', () => {
+  Object.assign(S.ui, { tlZoom: 'fit', tlBox: { w: 700, h: 200 } });
+  const { rs, nDays } = timelineRange([dOff(100), dOff(400)]);
+  const from = diffD(rs, TODAY);
+  assert.ok(from < 100 && from > 85 && from + nDays > 401 && from + nDays < 415, 'without today, which is not part of it');
+  const html = timelineHtml(tasks.slice(0, 3), 'p:web', web);
+  assert.match(html, /class="tl-grid" style="width:700(\.0+\d*)?px;height:144px"/);
+  assert.match(html, /--rh:24px/, 'six rows share the 148px under the header, but none gets below 22px');
+  Object.assign(S.ui, { tlZoom: 'week', tlBox: null });
+});
+test('the header gets coarser as days get narrower', () => {
+  assert.deepEqual([32, 11, 4, 0.3].map(headerUnits), [['month', 'day'], ['month', 'week'], ['year', 'month'], ['year', 'quarter']]); // prettier-ignore
+});
+test('a collapsed group keeps its row and bar and hides its tasks and their lines', () => {
+  S.ui.tlGroup = null;
+  const gk = timelineHtml(tasks, 'p:web', web).match(/data-gk="([^"]+)" aria-expanded="true" aria-label="Beta"/)[1];
+  S.ui.collapsedGroups[gk] = true;
+  const html = timelineHtml(tasks.slice(0, 3), 'p:web', web);
+  assert.deepEqual(groups(html), ['Beta', 'Launch', 'No phase']);
+  assert.doesNotMatch(html, /data-bar="beta"|data-from="beta"/);
+  assert.match(html, /class="tl-phase"[^>]*title="Beta/);
+  assert.match(html, /data-bar="launch"/);
+  S.ui.collapsedGroups = {};
+});
+test('tasks without a due date show only when asked for', () => {
+  const ts = [tasks[0], task('someday', 'web', null, { due: null })];
+  assert.doesNotMatch(timelineHtml(ts, 'p:web', web), /someday/);
+  S.ui.tlUndated = true;
+  assert.match(timelineHtml(ts, 'p:web', web), /data-a="tlSchedule" data-id="someday"/);
+  S.ui.tlUndated = false;
+});
+test('a picked sort decides the order in a group; otherwise the start does', () => {
+  S.ui.tlGroup = 'none';
+  const ts = [task('b', 'web', null), task('a', 'web', null, { start: dOff(1) })];
+  const order = () => [...timelineHtml(ts, 'p:web', web).matchAll(/data-bar="(\w+)"/g)].map(m => m[1]).join('');
+  assert.equal(order(), 'ba');
+  S.views['p:web'].sort = { f: 'title', dir: 1 };
+  ts.reverse();
+  assert.equal(order(), 'ab');
+  S.views['p:web'].sort = { f: 'manual', dir: 1 };
+  S.ui.tlGroup = null;
+});
+test('overdue tasks and blockers that end too late are marked, unless done', () => {
+  const [a, b] = [task('a', 'web', null, { start: dOff(-5), due: dOff(-2) }), task('b', 'web', null, { start: dOff(-2), deps: ['a'] })];
+  S.data.tasks = [a, b];
+  const html = timelineHtml([a, b], 'p:web', web);
+  assert.match(html, /class="bar late"[^>]*data-bar="a"[^>]*2 days overdue/);
+  assert.match(html, /data-bar="b"[^>]*starts before its blocker “a” ends/);
+  assert.match(html, /<g class="late" data-from="a"/);
+  a.status = 'done';
+  assert.doesNotMatch(timelineHtml([a, b], 'p:web', web), /overdue|starts before|class="late"/);
+  S.data.tasks = tasks;
+});
+test('slack counts working days to the finish, through the tasks that follow', () => {
+  // 2026-12-04 is a Friday.
+  const at = (id, start, due, deps = [], more) => task(id, 'web', null, { start, due, deps, ...more });
+  const slack = slackOf([
+    at('a', '2026-12-01', '2026-12-04'),
+    at('b', '2026-12-07', '2026-12-09', ['a']),
+    at('side', '2026-12-01', '2026-12-02', ['gone']),
+    at('early', '2026-12-01', '2026-12-03', []),
+    at('c', '2026-12-08', '2026-12-08', ['early']),
+    at('weekend', '2026-12-05', '2026-12-06'),
+    at('old', '2026-12-01', '2027-01-01', [], { status: 'done' }),
+  ]);
+  assert.deepEqual(Object.fromEntries(slack), { a: 0, b: 0, side: 5, early: 3, c: 1, weekend: 3 });
+  const loop = slackOf([at('x', '2026-12-01', '2026-12-02', ['y']), at('y', '2026-12-03', '2026-12-04', ['x'])]);
+  assert.equal(loop.size, 2);
 });
 test('month labels shrink with the room they have', () => {
   const d = new Date(2026, 10, 1);

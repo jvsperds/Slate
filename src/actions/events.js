@@ -4,6 +4,7 @@
 import { $$ } from '../core/utils.js';
 import { S } from '../core/store.js';
 import { render } from '../shell/render.js';
+import { tlAfter } from '../views/timeline.js';
 import { A, BLUR, DBL, IN } from './actions.js';
 import { clickLink } from './links.js';
 
@@ -90,7 +91,8 @@ document.addEventListener('mouseover', e => {
   el.classList.add('hl');
 });
 addEventListener('resize', () => {
-  if (S.ui.pop) {
+  const redraw = tlAfter();
+  if (S.ui.pop || redraw) {
     S.ui.pop = null;
     render();
   }
