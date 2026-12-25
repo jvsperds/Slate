@@ -7,3 +7,4 @@ __MACOSX/
 *.log
 .env*
 *.db
+.design-check/

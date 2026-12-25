@@ -14,7 +14,7 @@
   gap: 0;
 }
 .thead {
-  min-height: 32px;
+  min-height: var(--h-md);
   font-size: var(--fs-xs);
   color: var(--text-3);
   font-weight: 500;
@@ -25,10 +25,10 @@
   z-index: 2;
 }
 .thead > div {
-  padding: 0 8px;
+  padding: 0 var(--space-100);
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-050);
   white-space: nowrap;
 }
 .trow {
@@ -52,11 +52,11 @@
   opacity: 0.4;
 }
 .trow > div {
-  padding: 0 8px;
+  padding: 0 var(--space-100);
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-075);
 }
 .trow .handle {
   opacity: 0;
@@ -72,7 +72,7 @@
 .trow .ttl {
   font-size: var(--fs);
   cursor: pointer;
-  gap: 8px;
+  gap: var(--space-100);
 }
 .trow .ttl .tt {
   overflow: hidden;
@@ -91,25 +91,25 @@
 }
 .trow .key {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   flex-shrink: 0;
 }
 .trow .meta-mini {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-050);
   color: var(--text-3);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
 }
 .grp {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-100);
   height: 36px;
-  padding: 0 8px 0 22px;
-  margin-top: 10px;
-  font-size: var(--fs-sm);
+  padding: 0 var(--space-100) 0 var(--space-300);
+  margin-top: var(--space-150);
+  font-size: var(--fs-xs);
   font-weight: 600;
   border-bottom: 1px solid var(--border);
   user-select: none;
@@ -136,11 +136,11 @@
 .subrow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  padding-left: 64px;
+  gap: var(--space-100);
+  height: var(--h-md);
+  padding-left: var(--space-800);
   border-bottom: 1px solid var(--divider);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 .subrow.done span {
   color: var(--text-3);
@@ -149,11 +149,11 @@
 .addrow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 10px 0 26px;
+  gap: var(--space-100);
+  height: 36px;
+  padding: 0 var(--space-150) 0 var(--space-300);
   color: var(--text-3);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   width: 100%;
   text-align: left;
   border-bottom: 1px solid var(--divider);
@@ -181,14 +181,14 @@
   overflow-x: auto;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 6px 6px 14px;
+  gap: var(--space-050);
+  padding: var(--space-075) var(--space-075) var(--space-075) var(--space-200);
   border-radius: var(--r-lg);
   background: var(--text);
   color: var(--text-inv);
   box-shadow: var(--shadow-pop);
   z-index: 40;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 .bulkbar.enter {
   animation: popUp 0.28s var(--spring);
@@ -204,9 +204,9 @@
 }
 .bulkbar .sep {
   width: 1px;
-  height: 18px;
+  height: var(--h-xs);
   background: color-mix(in srgb, var(--text-inv) 20%, transparent);
-  margin: 0 4px;
+  margin: 0 var(--space-050);
 }
 @keyframes popUp {
   from {
@@ -223,9 +223,9 @@
 .mini {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 0 14px;
+  gap: var(--space-150);
+  min-height: var(--h-lg);
+  padding: 0 var(--space-200);
   border-top: 1px solid var(--divider);
   cursor: pointer;
   transition: background var(--dur);
@@ -247,7 +247,7 @@
 .mini .pj {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-075);
   font-size: var(--fs-xs);
   color: var(--text-2);
   max-width: 140px;
@@ -255,7 +255,7 @@
 .pdot {
   width: 8px;
   height: 8px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: var(--c);
   flex-shrink: 0;
 }
@@ -265,7 +265,7 @@
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-050);
   font-variant-numeric: tabular-nums;
 }
 .due.over {
@@ -277,5 +277,5 @@
 /* List rows start with an 18px drag handle + 30px checkbox column; pulling the wrapper left by
    the handle+cell inset puts the checkbox (and group chevrons) exactly on the shared gutter. */
 .list-wrap {
-  padding: 0 var(--gutter) 90px calc(var(--gutter) - 26px);
+  padding: 0 var(--gutter) 90px calc(var(--gutter) - var(--space-300));
 }

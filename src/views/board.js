@@ -13,7 +13,7 @@ export function kcard(t, opt = {}) {
   const p = proj(t.project);
   return `<div class="kcard ${t.status === 'done' ? 'done' : ''}${fxc('done', t.id)}${fxc('added', t.id)}${fxc('moved', t.id)}" draggable="true" data-drag-card="${t.id}" data-a="openTask" data-id="${t.id}" data-ctx="task" data-mouse>
     ${t.labels.length ? `<div class="labels">${t.labels.map(lbl).join('')}</div>` : ''}
-    <div class="top">${t.status === 'done' ? `<span class="done-ic" style="margin:2px 7px 0 0;display:inline-flex" aria-label="Done">${stIcon('done', 14)}</span>` : ''}<span class="title" data-a="openTask" data-id="${t.id}">${esc(t.title)}</span></div>
+    <div class="top">${t.status === 'done' ? `<span class="done-ic" style="margin:var(--space-025) var(--space-100) 0 0;display:inline-flex" aria-label="Done">${stIcon('done', 14)}</span>` : ''}<span class="title" data-a="openTask" data-id="${t.id}">${esc(t.title)}</span></div>
     ${steps.total ? `<div class="subp">${ic('list-checks', 12)}<span class="num">${steps.done}/${steps.total}</span>${progBar(steps.pct, steps.done === steps.total ? 'green' : '')}</div>` : ''}
     <div class="meta">
       ${opt.showProj ? `<span class="m" data-tip="${esc(p.name)}"><span class="pdot" style="--c:${pColor(p)}"></span></span>` : ''}
@@ -46,7 +46,7 @@ export function boardHtml(ts, key, opt = {}) {
         ${col.map(t => kcard(t, { showProj: !opt.project })).join('')}
         ${
           comp
-            ? `<div class="composer"><textarea id="composer-in" data-key-enter="commitComposer" placeholder="Task name" rows="2" aria-label="New task name"></textarea><div class="row"><span class="faint" style="font-size:11px">Enter to add · Esc to cancel</span><span class="sp"></span><button class="btn btn-sm btn-ghost" data-a="cancelComposer">Cancel</button><button class="btn btn-sm btn-primary" data-a="commitComposer">Add</button></div></div>`
+            ? `<div class="composer"><textarea id="composer-in" data-key-enter="commitComposer" placeholder="Task name" rows="2" aria-label="New task name"></textarea><div class="row"><span class="faint" style="font-size:var(--fs-xs)">Enter to add · Esc to cancel</span><span class="sp"></span><button class="btn btn-sm btn-ghost" data-a="cancelComposer">Cancel</button><button class="btn btn-sm btn-primary" data-a="commitComposer">Add</button></div></div>`
             : `<button class="addcard" data-a="startComposer" data-ctx="${key}" data-group="${s.id}" data-gb='${gb}'>${ic('plus', 14)}Add task</button>`
         }
       </div>

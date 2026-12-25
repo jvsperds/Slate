@@ -8,17 +8,17 @@
 }
 .set-nav {
   border-right: 1px solid var(--border);
-  padding: 20px 10px;
+  padding: var(--space-250) var(--space-150);
   overflow-y: auto;
   background: var(--surface);
 }
 .set-nav .gh {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-3);
-  padding: 14px 8px 4px;
+  padding: var(--space-200) var(--space-100) var(--space-050);
 }
 .set-nav .gh:first-child {
   padding-top: 0;
@@ -28,24 +28,24 @@
 }
 .set-in {
   max-width: 720px;
-  padding: 32px 40px 80px;
+  padding: var(--space-400) var(--space-500) var(--space-1000);
 }
 .set-in h1 {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
   font-weight: 600;
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-050);
   letter-spacing: -0.015em;
 }
 .set-in > p.lead {
   color: var(--text-2);
-  margin: 0 0 24px;
+  margin: 0 0 var(--space-300);
 }
 .srow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 24px;
+  gap: var(--space-300);
   align-items: center;
-  padding: 14px 0;
+  padding: var(--space-200) 0;
   border-bottom: 1px solid var(--divider);
 }
 .srow .t {
@@ -54,32 +54,32 @@
 }
 .srow .d {
   color: var(--text-2);
-  font-size: var(--fs-sm);
-  margin-top: 2px;
+  font-size: var(--fs-xs);
+  margin-top: var(--space-025);
 }
 .sblock {
-  margin-top: 28px;
+  margin-top: var(--space-400);
 }
 .sblock > h2 {
   font-size: var(--fs);
   font-weight: 600;
-  margin: 0 0 4px;
-  padding-bottom: 8px;
+  margin: 0 0 var(--space-050);
+  padding-bottom: var(--space-100);
   border-bottom: 1px solid var(--border);
 }
 .themecards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--space-150);
 }
 .tcard {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  padding: 8px;
+  padding: var(--space-100);
   text-align: left;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-100);
   transition:
     border-color var(--dur),
     box-shadow var(--dur);
@@ -93,37 +93,37 @@
 }
 .tprev {
   height: 84px;
-  border-radius: 6px;
+  border-radius: var(--r);
   display: grid;
   grid-template-columns: 30% 1fr;
   overflow: hidden;
   border: 1px solid rgba(128, 128, 128, 0.2);
 }
 .tprev .s {
-  padding: 8px 6px;
+  padding: var(--space-100) var(--space-075);
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-050);
 }
 .tprev .m {
-  padding: 10px;
+  padding: var(--space-150);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--space-075);
 }
 .tprev i {
   display: block;
-  height: 5px;
-  border-radius: 3px;
+  height: 6px;
+  border-radius: var(--r-sm);
 }
 .swatches {
   display: flex;
-  gap: 8px;
+  gap: var(--space-100);
   flex-wrap: wrap;
 }
 .sw {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--c);
   display: grid;
@@ -143,11 +143,11 @@
 .perm-t {
   width: 100%;
   border-collapse: collapse;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 .perm-t th,
 .perm-t td {
-  padding: 9px 8px;
+  padding: var(--space-100) var(--space-100);
   border-bottom: 1px solid var(--divider);
   text-align: center;
 }
@@ -163,33 +163,33 @@
 .plan {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  padding: 16px;
+  padding: var(--space-200);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-100);
 }
 .plan.cur {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .plan .pr {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 .plan ul {
-  margin: 4px 0 0;
+  margin: var(--space-050) 0 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: var(--fs-sm);
+  gap: var(--space-075);
+  font-size: var(--fs-xs);
   color: var(--text-2);
 }
 .plan li {
   display: flex;
-  gap: 7px;
+  gap: var(--space-100);
   align-items: center;
 }
 .plan li .i {
@@ -197,7 +197,7 @@
 }
 .meter {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: var(--surface-3);
   overflow: hidden;
 }

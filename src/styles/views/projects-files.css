@@ -4,15 +4,15 @@
 .pgrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-  gap: 12px;
+  gap: var(--space-150);
 }
 .pcard {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  padding: 14px;
+  padding: var(--space-200);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-150);
   cursor: pointer;
   background: var(--surface);
   transition:
@@ -26,7 +26,7 @@
   box-shadow: 0 4px 12px -6px rgba(0, 0, 0, 0.1);
 }
 .pcard .desc {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   color: var(--text-2);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -38,17 +38,17 @@
 .pcard .foot {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-150);
   font-size: var(--fs-xs);
   color: var(--text-3);
-  padding-top: 10px;
+  padding-top: var(--space-150);
   border-top: 1px solid var(--divider);
 }
 .picon {
   --sz: 28px;
   width: var(--sz);
   height: var(--sz);
-  border-radius: 7px;
+  border-radius: var(--r-lg);
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--c) 14%, transparent);
@@ -57,7 +57,7 @@
 }
 .picon.lg {
   --sz: 36px;
-  border-radius: 9px;
+  border-radius: var(--r-lg);
 }
 .pcard .more {
   position: absolute;
@@ -72,12 +72,12 @@
 .pstatus {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-075);
   font-size: var(--fs-xs);
   font-weight: 500;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 5px;
+  height: var(--h-xs);
+  padding: 0 var(--space-100);
+  border-radius: var(--r);
   border: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -88,19 +88,19 @@
   background: var(--c);
 }
 .proj-h {
-  padding: 20px var(--gutter) 0;
+  padding: var(--space-250) var(--gutter) 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-150);
 }
 .proj-h .t {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-150);
   flex-wrap: wrap;
 }
 .proj-h h1 {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-lg);
   font-weight: 600;
   margin: 0;
   letter-spacing: -0.018em;
@@ -108,7 +108,7 @@
 /* tabs bleed to the edges; the first label still starts on the gutter (tab has 10px side padding) */
 .proj-h .tabs {
   margin: 0 calc(-1 * var(--gutter));
-  padding: 0 calc(var(--gutter) - 10px);
+  padding: 0 calc(var(--gutter) - var(--space-150));
 }
 .feed {
   display: flex;
@@ -116,9 +116,9 @@
 }
 .fitem {
   display: flex;
-  gap: 10px;
-  padding: 9px 0;
-  font-size: var(--fs-sm);
+  gap: var(--space-150);
+  padding: var(--space-100) 0;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   position: relative;
 }
@@ -154,23 +154,23 @@
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-3);
-  padding: 14px 0 4px;
+  padding: var(--space-200) 0 var(--space-050);
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 .kv {
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
-  row-gap: 2px;
+  row-gap: var(--space-025);
   align-items: center;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 .kv > dt {
   color: var(--text-2);
   display: flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
+  gap: var(--space-100);
+  height: var(--h-md);
   margin: 0;
 }
 .kv > dd {
@@ -178,9 +178,9 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-050);
   flex-wrap: wrap;
-  min-height: 30px;
+  min-height: var(--h-md);
 }
 .kv > dt .i {
   flex-shrink: 0;
@@ -191,7 +191,7 @@
 .fgrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 12px;
+  gap: var(--space-150);
 }
 .fcard {
   border: 1px solid var(--border);
@@ -219,22 +219,22 @@
 .fprev .art {
   position: absolute;
   inset: 14px 18px;
-  border-radius: 4px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  padding: 10px;
+  padding: var(--space-150);
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--space-075);
 }
 .fprev .art i {
   display: block;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--surface-3);
 }
 .fprev .art i.h {
-  height: 7px;
+  height: 8px;
   width: 55%;
   background: var(--border-strong);
 }
@@ -243,26 +243,26 @@
   right: 8px;
   bottom: 8px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 500;
-  padding: 2px 5px;
-  border-radius: 4px;
+  padding: var(--space-025) var(--space-075);
+  border-radius: var(--r-sm);
   background: var(--c);
   color: #fff;
   text-transform: uppercase;
 }
 .fcard .fi {
-  padding: 9px 10px;
+  padding: var(--space-100) var(--space-150);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-025);
 }
 .fcard .fn {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 .fcard .fm {
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
   color: var(--text-3);
 }
 .fcard .more {
@@ -280,7 +280,7 @@
 .ftype {
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--r);
   display: grid;
   place-items: center;
   background: color-mix(in srgb, var(--c) 13%, transparent);
@@ -290,22 +290,22 @@
 .upl {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: var(--space-150);
+  padding: var(--space-150) var(--space-150);
   border: 1px solid var(--border);
-  border-radius: var(--r);
-  font-size: var(--fs-sm);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-xs);
 }
 .dropzone {
   border: 1.5px dashed var(--border-strong);
   border-radius: var(--r-lg);
-  padding: 18px;
+  padding: var(--space-250);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-150);
   color: var(--text-2);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   transition:
     background var(--dur),
     border-color var(--dur);
@@ -327,24 +327,24 @@
 .pages-l {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 16px 12px;
+  gap: var(--space-025);
+  padding: var(--space-200) var(--space-150);
   border-right: 1px solid var(--border);
   overflow: auto;
 }
 .pages-l .btn {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-100);
 }
 .pages-l .sitem {
   flex-shrink: 0;
 }
 .pages-b {
   margin: 0;
-  padding: 18px 24px 60px;
+  padding: var(--space-250) var(--space-300) var(--space-800);
   max-width: 860px;
   overflow: auto;
 }
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
   .pages {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -355,7 +355,7 @@
     border-bottom: 1px solid var(--border);
   }
   .pages-b {
-    padding: 14px 16px 90px;
+    padding: var(--space-200) var(--space-200) 90px;
   }
 }
 /* ---------- folders, storage, baseline changes ---------- */
@@ -363,9 +363,9 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-bottom: 12px;
-  font-size: var(--fs-sm);
+  gap: var(--space-100) var(--space-200);
+  margin-bottom: var(--space-150);
+  font-size: var(--fs-xs);
 }
 .fuse {
   width: 260px;
@@ -374,15 +374,15 @@
 .fdirs {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 8px;
-  margin-bottom: 20px;
+  gap: var(--space-100);
+  margin-bottom: var(--space-250);
 }
 .fdir {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-150);
   min-width: 0;
-  padding: 10px 12px;
+  padding: var(--space-150) var(--space-150);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   background: var(--surface);
@@ -399,15 +399,15 @@
 .fdir .fn {
   display: block;
   color: var(--text);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 .fdir .fm {
   color: var(--text-3);
-  font-size: var(--fs-2xs);
+  font-size: var(--fs-xs);
 }
 .fsub {
-  margin: 0 0 10px;
+  margin: 0 0 var(--space-150);
   font-size: var(--fs);
   font-weight: 600;
 }
@@ -420,14 +420,14 @@
   text-decoration: underline;
 }
 .bl-list {
-  margin: 6px 0 0;
+  margin: var(--space-075) 0 0;
   padding: 0;
   list-style: none;
 }
 .bl-row {
   display: flex;
-  gap: 12px;
-  padding: 8px 0;
+  gap: var(--space-150);
+  padding: var(--space-100) 0;
   border-bottom: 1px solid var(--divider);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }

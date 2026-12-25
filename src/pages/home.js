@@ -61,7 +61,7 @@ export function pageHome() {
               .join('')}</div>
             <button class="ibtn ibtn-sm" data-a="go" data-r="mytasks" data-tip="Open My Tasks" aria-label="Open My Tasks">${ic('arrow-up-right', 15)}</button></div></div>
           ${cur.length ? cur.map(t => miniRow(t, { av: false })).join('') : empty(tab === 'overdue' ? 'circle-check' : 'list-checks', tab === 'overdue' ? 'Nothing overdue' : 'No tasks here', tab === 'overdue' ? 'Every task assigned to you is on schedule.' : 'Add a task to get things moving.', '', 'sm')}
-          ${lists[tab].length > 7 ? `<button class="addrow" style="padding-left:14px;border-top:1px solid var(--divider);border-bottom:0" data-a="go" data-r="mytasks">View all ${lists[tab].length} tasks ${ic('arrow-right', 13)}</button>` : ''}
+          ${lists[tab].length > 7 ? `<button class="addrow" style="padding-left:var(--space-200);border-top:1px solid var(--divider);border-bottom:0" data-a="go" data-r="mytasks">View all ${lists[tab].length} tasks ${ic('arrow-right', 13)}</button>` : ''}
         </section>
         <section class="panel" aria-labelledby="h-progress">
           <div class="panel-h"><h2 id="h-progress">Project progress</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="go" data-r="projects">All projects</button></div></div>
@@ -80,7 +80,7 @@ export function pageHome() {
       <div class="stack">
         <section class="panel" aria-labelledby="h-deadlines">
           <div class="panel-h"><h2 id="h-deadlines">Upcoming deadlines</h2><div class="acts"><button class="btn btn-sm btn-ghost" data-a="go" data-r="calendar">${ic('calendar', 13)}Calendar</button></div></div>
-          <div class="panel-b" style="padding-bottom:6px">
+          <div class="panel-b" style="padding-bottom:var(--space-075)">
           ${dls
             .map(
               g => `<div class="dl-g"><h3 class="dl-h">${g.lab}<span class="faint">${g.ts.length}</span></h3>

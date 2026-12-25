@@ -6,7 +6,7 @@ export function skRows(n = 8) {
   return Array.from(
     { length: n },
     (_, i) =>
-      `<div class="row" style="height:40px;border-bottom:1px solid var(--divider);gap:12px;padding:0 8px">${sk('15px', 15, 'border-radius:4px')}${sk(38 + ((i * 13) % 30) + '%', 10)}<span class="sp"></span>${sk('70px', 18, 'border-radius:5px')}${sk('22px', 22, 'border-radius:50%')}${sk('54px', 10)}</div>`,
+      `<div class="row" style="height:var(--h-lg);border-bottom:1px solid var(--divider);gap:var(--space-150);padding:0 var(--space-100)">${sk('15px', 15, 'border-radius:4px')}${sk(38 + ((i * 13) % 30) + '%', 10)}<span class="sp"></span>${sk('70px', 18, 'border-radius:5px')}${sk('22px', 22, 'border-radius:50%')}${sk('54px', 10)}</div>`,
   ).join('');
 }
 export function skCards(n = 6) {
@@ -18,15 +18,15 @@ export function skBoard() {
 export function skeleton() {
   const r = S.ui.route,
     tab = S.ui.params.tab;
-  const head = `<div class="ph"><div class="col" style="gap:8px">${sk('220px', 20)}${sk('320px', 11)}</div></div>`;
+  const head = `<div class="ph"><div class="col" style="gap:var(--space-100)">${sk('220px', 20)}${sk('320px', 11)}</div></div>`;
   let body;
   if (r === 'project') {
-    const ph = `<div class="proj-h"><div class="t">${sk('36px', 36, 'border-radius:9px')}${sk('200px', 18)}</div><div class="row" style="gap:16px;padding-bottom:10px">${sk('60px', 10)}${sk('50px', 10)}${sk('50px', 10)}${sk('60px', 10)}</div></div><div class="toolbar">${sk('200px', 22)}</div>`;
-    return `<div class="page flush" aria-busy="true">${ph}${tab === 'board' ? skBoard() : `<div style="padding:12px 20px">${skRows(10)}</div>`}</div>`;
+    const ph = `<div class="proj-h"><div class="t">${sk('36px', 36, 'border-radius:9px')}${sk('200px', 18)}</div><div class="row" style="gap:var(--space-200);padding-bottom:var(--space-150)">${sk('60px', 10)}${sk('50px', 10)}${sk('50px', 10)}${sk('60px', 10)}</div></div><div class="toolbar">${sk('200px', 22)}</div>`;
+    return `<div class="page flush" aria-busy="true">${ph}${tab === 'board' ? skBoard() : `<div style="padding:var(--space-150) var(--space-250)">${skRows(10)}</div>`}</div>`;
   }
   if (r === 'projects') body = skCards(6);
   else if (r === 'home' || r === 'overview')
-    body = `<div class="stats" style="margin-bottom:16px">${Array.from({ length: 4 }, () => `<div class="stat">${sk('80px', 10)}${sk('44px', 20)}</div>`).join('')}</div><div class="grid2"><div class="panel" style="padding:14px">${skRows(6)}</div><div class="panel" style="padding:14px">${skRows(6)}</div></div>`;
+    body = `<div class="stats" style="margin-bottom:var(--space-200)">${Array.from({ length: 4 }, () => `<div class="stat">${sk('80px', 10)}${sk('44px', 20)}</div>`).join('')}</div><div class="grid2"><div class="panel" style="padding:var(--space-200)">${skRows(6)}</div><div class="panel" style="padding:var(--space-200)">${skRows(6)}</div></div>`;
   else body = skRows(10);
   return `<div class="page" aria-busy="true" aria-label="Loading">${head}${body}</div>`;
 }

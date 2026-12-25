@@ -39,7 +39,7 @@ export function timeRows() {
 const GROUPS = {
   by: ['Person', e => e.by, e => `${av(e.by, 'sm', false)}${esc(mem(e.by)?.name || 'Someone')}`],
   project: ['Project', e => e.t.project, e => `${pIcon(proj(e.t.project), '', 13)}${esc(proj(e.t.project).name)}`],
-  task: ['Task', e => e.task, e => `<span class="mono faint" style="font-size:11px">${e.t.key}</span>${esc(e.t.title)}`],
+  task: ['Task', e => e.task, e => `<span class="mono faint" style="font-size:var(--fs-xs)">${e.t.key}</span>${esc(e.t.title)}`],
   date: ['Day', e => e.date, e => `${ic('calendar', 14)}${fmtDate(e.date, true)}`],
 };
 const sum = list => list.reduce((n, e) => n + e.mins, 0);
@@ -58,7 +58,7 @@ export function pageTime() {
   let left = SHOWN;
   return `<div class="page" style="max-width:960px">
     <div class="ph"><div><h1>Time</h1><p>Time logged on tasks you can see.</p></div><div class="acts"><button class="btn btn-secondary" data-a="exportTime">${ic('download', 14)}Export CSV</button></div></div>
-    <div class="row" style="gap:8px;margin-bottom:16px;flex-wrap:wrap">
+    <div class="row" style="gap:var(--space-100);margin-bottom:var(--space-200);flex-wrap:wrap">
       ${pick('range', 'Period', Object.entries(RANGES))}
       ${f.range === 'custom' ? day('from', 'From') + day('to', 'To') : ''}
       ${pick('project', 'Project', [['', 'All projects'], ...visibleProjects().map(p => [p.id, p.name])])}
@@ -68,7 +68,7 @@ export function pageTime() {
         'Group by',
         Object.entries(GROUPS).map(([k, g]) => [k, 'By ' + g[0].toLowerCase()]),
       )}
-      <span class="sp"></span><b class="num" style="font-size:18px;font-weight:600" id="time-total">${fmtMins(total)}</b>
+      <span class="sp"></span><b class="num" style="font-size:var(--fs-lg);font-weight:600" id="time-total">${fmtMins(total)}</b>
     </div>
     ${
       groups
@@ -76,11 +76,11 @@ export function pageTime() {
           const n = sum(g);
           const list = g.slice(0, Math.max(left, 0));
           left -= g.length;
-          return `<section class="panel" style="margin-bottom:12px"><div class="panel-h"><h2 class="row trunc" style="gap:8px">${title(g[0])}</h2><div class="acts" style="gap:10px"><span style="width:90px;display:flex">${progBar(Math.round((n / total) * 100))}</span><b class="num">${fmtMins(n)}</b></div></div>
+          return `<section class="panel" style="margin-bottom:var(--space-150)"><div class="panel-h"><h2 class="row trunc" style="gap:var(--space-100)">${title(g[0])}</h2><div class="acts" style="gap:var(--space-150)"><span style="width:92px;display:flex">${progBar(Math.round((n / total) * 100))}</span><b class="num">${fmtMins(n)}</b></div></div>
           ${list
             .map(
               e =>
-                `<div class="mini" data-a="openTask" data-id="${e.task}">${f.group === 'by' ? '' : av(e.by, 'sm')}<span class="mono faint" style="font-size:11px">${e.t.key}</span><span class="tt">${esc(e.t.title)}${e.note ? ` <span class="faint">${esc(e.note)}</span>` : ''}</span><span class="faint num" style="font-size:12px">${fmtDate(e.date)}</span><span class="num" style="width:64px;text-align:right">${fmtMins(e.mins)}</span></div>`,
+                `<div class="mini" data-a="openTask" data-id="${e.task}">${f.group === 'by' ? '' : av(e.by, 'sm')}<span class="mono faint" style="font-size:var(--fs-xs)">${e.t.key}</span><span class="tt">${esc(e.t.title)}${e.note ? ` <span class="faint">${esc(e.note)}</span>` : ''}</span><span class="faint num" style="font-size:var(--fs-xs)">${fmtDate(e.date)}</span><span class="num" style="width:64px;text-align:right">${fmtMins(e.mins)}</span></div>`,
             )
             .join('')}</section>`;
         })

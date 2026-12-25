@@ -89,7 +89,7 @@ export function renderSidebar() {
   const inProj = u.route === 'project' ? u.params.id : null;
   return `<nav class="side" aria-label="Main">
     <div class="side-top">
-      <div class="row" style="gap:2px">
+      <div class="row" style="gap:var(--space-025)">
         <button class="ws grow" data-a="pop" data-pop="ws" aria-haspopup="menu" aria-label="${esc(d.ws.name)}, workspace menu">
           ${wsLogo(d.ws, 22)}
           <span class="ws-name trunc">${esc(d.ws.name)}</span>
@@ -128,7 +128,7 @@ export function renderSidebar() {
               <span class="pico" style="--c:${pColor(p)}" ${u.collapsed ? '' : `data-a="toggleExpand" data-id="${p.id}" data-mouse`}>${ic(p.icon, 12)}</span>
               <a class="trunc" href="${hashFor('project', { id: p.id })}" draggable="false" data-a="go" data-r="project" data-id="${p.id}" ${on ? 'aria-current="true"' : ''}>${esc(p.name)}</a>
               ${p.fav ? `<span class="fav">${ic('star', 11)}</span>` : ''}
-              ${p.private ? `<span class="faint" style="margin-left:4px">${ic('lock', 11)}</span>` : ''}
+              ${p.private ? `<span class="faint" style="margin-left:var(--space-050)">${ic('lock', 11)}</span>` : ''}
               <span class="sdot" style="background:${PSTAT[p.status].c}" title="${PSTAT[p.status].name}"></span>
               <span class="hov"><span class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="project" data-id="${p.id}" aria-label="Options for ${esc(p.name)}">${ic('ellipsis', 14)}</span><span class="ibtn ibtn-xs" data-a="toggleExpand" data-id="${p.id}" aria-label="Views of ${esc(p.name)}" aria-expanded="${open}">${ic('chevron-right', 13, 'chev ' + (open ? 'open' : ''))}</span></span>
             </div>
@@ -181,7 +181,7 @@ export function crumbs() {
           p.name,
           `href="${hashFor('project', { id: p.id, tab: 'overview' })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="overview"`,
           true,
-          `<span class="pico" style="--c:${pColor(p)};width:16px;height:16px;border-radius:4px;display:grid;place-items:center;color:${pColor(p)}">${ic(p.icon, 11)}</span>`,
+          `<span class="pico" style="--c:${pColor(p)};width:16px;height:16px;border-radius:var(--r-sm);display:grid;place-items:center;color:${pColor(p)}">${ic(p.icon, 11)}</span>`,
         ),
       );
   } else if (r === 'member') {
@@ -202,9 +202,9 @@ export function renderTopbar() {
     <nav class="crumbs trunc" aria-label="Breadcrumb">${crumbs()}</nav>
     <span class="sp"></span>
     <button class="topsearch" data-a="openPalette" aria-label="Search or jump to… (command menu)">${ic('search', 14)}<span class="lbltxt">Search or jump to…</span><span class="kbd">${MOD}K</span></button>
-    <button class="ibtn" data-a="go" data-r="notifications" data-tip="Notifications" aria-label="Notifications">${ic('bell', 16)}${D().notifs.some(n => !n.read) ? '<span style="position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)"></span>' : ''}</button>
+    <button class="ibtn" data-a="go" data-r="notifications" data-tip="Notifications" aria-label="Notifications">${ic('bell', 16)}${D().notifs.some(n => !n.read) ? '<span style="position:absolute;top:6px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)"></span>' : ''}</button>
     <button class="btn btn-secondary btn-sm" data-a="pop" data-pop="create" aria-haspopup="menu" aria-label="New…">${ic('plus', 14)}<span class="hide-m">New</span>${ic('chevron-down', 12, 'hide-m')}</button>
-    <button class="ibtn hide-m" data-a="pop" data-pop="user" aria-label="Account menu, ${esc(mem(D().me).name)}" style="width:auto;padding:0 2px">${av(D().me, 'md', false)}</button>
+    <button class="ibtn hide-m" data-a="pop" data-pop="user" aria-label="Account menu, ${esc(mem(D().me).name)}" style="width:auto;padding:0 var(--space-025)">${av(D().me, 'md', false)}</button>
   </header>`;
 }
 export function renderBottomNav() {

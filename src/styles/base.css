@@ -57,11 +57,11 @@ textarea,
   left: 12px;
   top: -60px;
   z-index: 300;
-  padding: 8px 12px;
-  border-radius: var(--r-sm);
+  padding: var(--space-100) var(--space-150);
+  border-radius: var(--r);
   background: var(--text);
   color: var(--text-inv);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   font-weight: 500;
   transition: top 0.15s var(--ease);
 }
@@ -74,7 +74,7 @@ textarea,
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
 }
 .mono {
   font-family: var(--mono);
@@ -99,7 +99,7 @@ textarea,
 .row {
   display: flex;
   align-items: center;
-  gap: var(--s-2);
+  gap: var(--space-100);
 }
 .col {
   display: flex;
@@ -123,14 +123,14 @@ textarea,
 kbd,
 .kbd {
   font-family: var(--mono);
-  font-size: 11px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  font-size: var(--fs-xs);
+  min-width: 20px;
+  height: var(--h-xs);
+  padding: 0 var(--space-075);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--r-xs);
+  border-radius: var(--r-sm);
   border: 1px solid var(--border);
   border-bottom-width: 1.5px;
   background: var(--surface);
@@ -143,7 +143,7 @@ kbd,
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   border: 3px solid transparent;
   background-clip: padding-box;
 }
@@ -156,7 +156,7 @@ kbd,
 .only-m {
   display: none;
 }
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .only-m {
     display: block;
   }

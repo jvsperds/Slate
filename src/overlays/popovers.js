@@ -84,15 +84,15 @@ export function miniCal(p, val) {
   const start = startOfWeek(first);
   const cells = Array.from({ length: 42 }, (_, i) => addD(start, i));
   const wdn = Array.from({ length: 7 }, (_, i) => WD[(i + S.prefs.weekStart) % 7].slice(0, 2));
-  return `<div style="padding:6px 6px 2px;width:252px">
-    <div class="row" style="margin-bottom:6px"><b style="font-weight:600;font-size:13px;padding-left:4px">${MONL[m.getMonth()]} ${m.getFullYear()}</b><span class="sp"></span><button class="ibtn ibtn-xs" data-a="popMonth" data-d="-1" aria-label="Previous month">${ic('chevron-left', 14)}</button><button class="ibtn ibtn-xs" data-a="popMonth" data-d="1" aria-label="Next month">${ic('chevron-right', 14)}</button></div>
-    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center;font-size:11px">${wdn.map(d => `<span class="faint" style="padding:3px 0">${d}</span>`).join('')}
+  return `<div style="padding:var(--space-075) var(--space-075) var(--space-025);width:252px">
+    <div class="row" style="margin-bottom:var(--space-075)"><b style="font-weight:600;font-size:var(--fs);padding-left:var(--space-050)">${MONL[m.getMonth()]} ${m.getFullYear()}</b><span class="sp"></span><button class="ibtn ibtn-xs" data-a="popMonth" data-d="-1" aria-label="Previous month">${ic('chevron-left', 14)}</button><button class="ibtn ibtn-xs" data-a="popMonth" data-d="1" aria-label="Next month">${ic('chevron-right', 14)}</button></div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:var(--space-025);text-align:center;font-size:var(--fs-xs)">${wdn.map(d => `<span class="faint" style="padding:var(--space-050) 0">${d}</span>`).join('')}
     ${cells
       .map(d => {
         const ds = iso(d);
         const on = ds === val;
         const today = diffD(d, TODAY) === 0;
-        return `<button data-a="popPick" data-v="${ds}" data-day style="height:30px;border-radius:6px;font-size:12px;${on ? 'background:var(--accent);color:var(--on-accent);font-weight:600' : today ? 'color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent-line)' : d.getMonth() !== m.getMonth() ? 'color:var(--text-3)' : ''}" aria-label="${fmtDate(ds, true)}" class="num">${d.getDate()}</button>`;
+        return `<button data-a="popPick" data-v="${ds}" data-day style="height:var(--h-md);border-radius:var(--r);font-size:var(--fs-xs);${on ? 'background:var(--accent);color:var(--on-accent);font-weight:600' : today ? 'color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent-line)' : d.getMonth() !== m.getMonth() ? 'color:var(--text-3)' : ''}" aria-label="${fmtDate(ds, true)}" class="num">${d.getDate()}</button>`;
       })
       .join('')}</div></div>`;
 }
@@ -103,7 +103,7 @@ function dateList(p, val) {
     ['Next week', 7 - ((TODAY.getDay() + 6) % 7)],
     ['In 2 weeks', 14],
   ];
-  return `<div class="row" style="gap:4px;padding:4px;flex-wrap:wrap">${q.map(([n, d]) => `<button class="badge" data-a="popPick" data-v="${dOff(d)}" style="cursor:pointer">${n}</button>`).join('')}${val ? `<button class="badge" data-a="popPick" data-v="" style="cursor:pointer;color:var(--red)">Clear</button>` : ''}</div><div class="msep"></div>${miniCal(p, val)}`;
+  return `<div class="row" style="gap:var(--space-050);padding:var(--space-050);flex-wrap:wrap">${q.map(([n, d]) => `<button class="badge" data-a="popPick" data-v="${dOff(d)}" style="cursor:pointer">${n}</button>`).join('')}${val ? `<button class="badge" data-a="popPick" data-v="" style="cursor:pointer;color:var(--red)">Clear</button>` : ''}</div><div class="msep"></div>${miniCal(p, val)}`;
 }
 const personList = (on, none = 'Unassigned') => [
   { id: '', name: none, html: av(null, 'sm', false), on: !on },
@@ -128,7 +128,7 @@ function fieldPop(p, f, val) {
       p.m ??= iso(val ? parse(val) : TODAY);
       return dateList(p, val);
   }
-  return `<form data-submit="saveField" style="padding:6px;width:260px"><div class="field"><label class="label" for="pop-field">${esc(f.name)}</label><input class="input ${p.err ? 'is-error' : ''}" id="pop-field" ${f.type === 'number' ? 'type="number" step="any"' : 'maxlength="2000"'} value="${esc(String(p.val ?? val ?? ''))}" ${f.type === 'link' ? 'placeholder="https://…"' : ''}>${p.err ? `<span class="err" role="alert">${ic('circle-alert', 12)}${p.err}</span>` : ''}</div><div class="row" style="margin-top:8px"><span class="sp"></span><button class="btn btn-primary btn-sm">Save</button></div></form>`;
+  return `<form data-submit="saveField" style="padding:var(--space-075);width:260px"><div class="field"><label class="label" for="pop-field">${esc(f.name)}</label><input class="input ${p.err ? 'is-error' : ''}" id="pop-field" ${f.type === 'number' ? 'type="number" step="any"' : 'maxlength="2000"'} value="${esc(String(p.val ?? val ?? ''))}" ${f.type === 'link' ? 'placeholder="https://…"' : ''}>${p.err ? `<span class="err" role="alert">${ic('circle-alert', 12)}${p.err}</span>` : ''}</div><div class="row" style="margin-top:var(--space-100)"><span class="sp"></span><button class="btn btn-primary btn-sm">Save</button></div></form>`;
 }
 export function popHtml(p) {
   let inner = '',
@@ -246,7 +246,7 @@ export function popHtml(p) {
         ['Admin', 'Member', 'Guest']
           .map(
             r =>
-              `<button class="mi" data-a="popPick" data-v="${r}" style="height:auto;padding:7px 8px;align-items:flex-start"><div class="grow" style="white-space:normal"><div style="font-weight:500">${r}</div><div class="faint" style="font-size:11.5px">${{ Admin: 'Manage members, settings, and all projects', Member: 'Create projects and work on tasks', Guest: 'Only sees projects they are invited to' }[r]}</div></div>${m.role === r ? `<span class="ck">${ic('check', 14)}</span>` : ''}</button>`,
+              `<button class="mi" data-a="popPick" data-v="${r}" style="height:auto;padding:var(--space-100) var(--space-100);align-items:flex-start"><div class="grow" style="white-space:normal"><div style="font-weight:500">${r}</div><div class="faint" style="font-size:var(--fs-xs)">${{ Admin: 'Manage members, settings, and all projects', Member: 'Create projects and work on tasks', Guest: 'Only sees projects they are invited to' }[r]}</div></div>${m.role === r ? `<span class="ck">${ic('check', 14)}</span>` : ''}</button>`,
           )
           .join('');
       style = 'width:300px';
@@ -257,9 +257,9 @@ export function popHtml(p) {
       style = 'width:260px';
       break;
     case 'user':
-      inner = `<div class="row" style="padding:8px 8px 10px;gap:10px">${av(D().me, 'lg', false)}<div style="min-width:0"><div style="font-weight:600">${esc(me().name)}</div><div class="faint trunc" style="font-size:12px">${esc(me().email)}</div></div></div><div class="msep"></div>
+      inner = `<div class="row" style="padding:var(--space-100) var(--space-100) var(--space-150);gap:var(--space-150)">${av(D().me, 'lg', false)}<div style="min-width:0"><div style="font-weight:600">${esc(me().name)}</div><div class="faint trunc" style="font-size:var(--fs-xs)">${esc(me().email)}</div></div></div><div class="msep"></div>
       <button class="mi" data-a="go" data-r="member" data-id="${D().me}">${ic('user', 15)}View profile</button><button class="mi" data-a="go" data-r="settings" data-sec="profile">${ic('settings', 15)}Account settings</button>
-      <div class="msep"></div><div class="mh">Theme</div><div style="padding:2px 6px 6px"><div class="seg" style="width:100%">${[
+      <div class="msep"></div><div class="mh">Theme</div><div style="padding:var(--space-025) var(--space-075) var(--space-075)"><div class="seg" style="width:100%">${[
         ['light', 'sun', 'Light'],
         ['dark', 'moon', 'Dark'],
         ['system', 'monitor', 'System'],
@@ -298,7 +298,7 @@ export function popHtml(p) {
               `<button class="mi" data-a="setSort" data-key="${p.key}" data-v="${k}">${n}${v.sort.f === k ? `<span class="ck">${ic('check', 14)}</span>` : ''}</button>`,
           )
           .join('') +
-        `<div class="msep"></div><div style="padding:4px 6px"><div class="seg" style="width:100%"><button class="${v.sort.dir > 0 ? 'on' : ''}" style="flex:1;justify-content:center" data-a="setSortDir" data-key="${p.key}" data-v="1">${ic('arrow-up', 12)}Ascending</button><button class="${v.sort.dir < 0 ? 'on' : ''}" style="flex:1;justify-content:center" data-a="setSortDir" data-key="${p.key}" data-v="-1">${ic('arrow-down', 12)}Descending</button></div></div>`;
+        `<div class="msep"></div><div style="padding:var(--space-050) var(--space-075)"><div class="seg" style="width:100%"><button class="${v.sort.dir > 0 ? 'on' : ''}" style="flex:1;justify-content:center" data-a="setSortDir" data-key="${p.key}" data-v="1">${ic('arrow-up', 12)}Ascending</button><button class="${v.sort.dir < 0 ? 'on' : ''}" style="flex:1;justify-content:center" data-a="setSortDir" data-key="${p.key}" data-v="-1">${ic('arrow-down', 12)}Descending</button></div></div>`;
       style = 'width:240px';
       break;
     }
@@ -384,12 +384,12 @@ export function popHtml(p) {
     case 'event': {
       const e = D().events.find(x => x.id === p.id);
       const pr = proj(e.project);
-      inner = `<div style="padding:10px 10px 6px"><div class="row" style="gap:8px;margin-bottom:6px"><span class="pdot" style="--c:${pColor(pr)};border-radius:50%"></span><b style="font-size:14px;font-weight:600">${esc(e.title)}</b></div><div class="muted" style="font-size:12.5px;display:flex;flex-direction:column;gap:4px"><span class="row" style="gap:6px">${ic('calendar', 13)}${fmtDate(e.date, true)} · ${e.time}</span><span class="row" style="gap:6px">${ic('folder', 13)}${esc(pr.name)}</span><span class="row" style="gap:6px">${ic('users', 13)}${avStack(pr.members, 5)}</span></div></div><div class="msep"></div><button class="mi" data-a="go" data-r="project" data-id="${pr.id}" data-tab="overview">${ic('arrow-up-right', 14)}Open project</button>`;
+      inner = `<div style="padding:var(--space-150) var(--space-150) var(--space-075)"><div class="row" style="gap:var(--space-100);margin-bottom:var(--space-075)"><span class="pdot" style="--c:${pColor(pr)};border-radius:50%"></span><b style="font-size:var(--fs);font-weight:600">${esc(e.title)}</b></div><div class="muted" style="font-size:var(--fs-xs);display:flex;flex-direction:column;gap:var(--space-050)"><span class="row" style="gap:var(--space-075)">${ic('calendar', 13)}${fmtDate(e.date, true)} · ${e.time}</span><span class="row" style="gap:var(--space-075)">${ic('folder', 13)}${esc(pr.name)}</span><span class="row" style="gap:var(--space-075)">${ic('users', 13)}${avStack(pr.members, 5)}</span></div></div><div class="msep"></div><button class="mi" data-a="go" data-r="project" data-id="${pr.id}" data-tab="overview">${ic('arrow-up-right', 14)}Open project</button>`;
       style = 'width:270px';
       break;
     }
     case 'emoji':
-      inner = `<div class="row" style="gap:2px;padding:2px">${EMOJIS.map(e => `<button class="ibtn" data-a="react" data-id="${p.id}" data-e="${e}" style="font-size:16px" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
+      inner = `<div class="row" style="gap:var(--space-025);padding:var(--space-025)">${EMOJIS.map(e => `<button class="ibtn" data-a="react" data-id="${p.id}" data-e="${e}" style="font-size:var(--fs-md)" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
       style = 'min-width:0';
       break;
     case 'ctx':
@@ -453,7 +453,7 @@ export function filterBuilder(p) {
       <select class="select" data-in="fOp" data-key="${p.key}" data-i="${i}" aria-label="Operator"><option value="is" ${f.op === 'is' ? 'selected' : ''}>is</option><option value="not" ${f.op === 'not' ? 'selected' : ''}>is not</option></select>
       <button class="valbtn" data-a="fEdit" data-i="${i}" aria-expanded="${open}"><span class="trunc grow">${names.length ? esc(names.join(', ')) : '<span class="faint">Select…</span>'}</span>${ic('chevron-down', 12)}</button>
       <button class="ibtn ibtn-xs" data-a="rmFilter" data-key="${p.key}" data-i="${i}" aria-label="Remove filter">${ic('trash-2', 13)}</button></div>
-      ${open ? `<div style="margin-left:50px;border:1px solid var(--border);border-radius:var(--r);padding:4px;max-height:200px;overflow:auto">${opts.map(o => `<label class="mi" style="cursor:pointer;min-height:28px"><input type="checkbox" class="check" data-a="fToggleVal" data-key="${p.key}" data-i="${i}" data-v="${o.id}" ${f.v.includes(o.id) ? 'checked' : ''}>${o.html || ''}${esc(o.name)}</label>`).join('')}</div>` : ''}`;
+      ${open ? `<div style="margin-left:var(--space-600);border:1px solid var(--border);border-radius:var(--r-lg);padding:var(--space-050);max-height:200px;overflow:auto">${opts.map(o => `<label class="mi" style="cursor:pointer;min-height:28px"><input type="checkbox" class="check" data-a="fToggleVal" data-key="${p.key}" data-i="${i}" data-v="${o.id}" ${f.v.includes(o.id) ? 'checked' : ''}>${o.html || ''}${esc(o.name)}</label>`).join('')}</div>` : ''}`;
     })
     .join('');
   return `<div class="mh fb-h">Filter by${v.filters.length ? `<button class="btn btn-sm btn-ghost" data-a="clearFilters" data-key="${p.key}">Clear all</button>` : ''}</div>

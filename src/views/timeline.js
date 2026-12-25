@@ -144,7 +144,7 @@ export function tlControls(key, p, ts) {
   const open = p ? tasksOf(p.id).filter(t => t.deps.length && t.status !== 'done') : [];
   const undated = undatedIn(ts).length;
   const auto = open.length > 0 && open.every(t => t.auto);
-  return `<div class="seg" style="margin-left:4px">${[
+  return `<div class="seg" style="margin-left:var(--space-050)">${[
     ['week', 'Weeks'],
     ['month', 'Months'],
     ['quarter', 'Quarters'],
@@ -152,7 +152,7 @@ export function tlControls(key, p, ts) {
   ]
     .map(([k, n]) => `<button class="${zoom === k ? 'on' : ''}" data-a="tlZoom" data-key="${key}" data-v="${k}">${n}</button>`)
     .join('')}</div>
-  <select class="select" style="height:26px;width:auto;font-size:12px;margin-left:4px" data-in="tlGroup" data-key="${key}" aria-label="Group by">${[
+  <select class="select" style="height:28px;width:auto;font-size:var(--fs-xs);margin-left:var(--space-050)" data-in="tlGroup" data-key="${key}" aria-label="Group by">${[
     ['status', 'Group: Status'],
     ['assignee', 'Group: Assignee'],
     ...(p ? [] : [['project', 'Group: Project']]),
@@ -164,7 +164,7 @@ export function tlControls(key, p, ts) {
   ${zoom === 'fit' ? '' : `<button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>`}${undated ? flip('tlUndated', 'calendar-off', `${undated} undated`, 'Show open tasks without a due date') : ''}${
     p
       ? `<button class="btn btn-ghost ${auto ? 'on' : ''}" data-a="autoAll" data-project="${p.id}" aria-pressed="${auto}" data-tip="Start every task after its last blocker ends">${ic('calendar-clock', 14)}Auto-schedule</button>${flip('tlCritical', 'route', 'Critical path', 'Tasks that can’t slip without moving the finish')}
-  <select class="select" style="height:26px;width:auto;max-width:200px;font-size:12px" data-in="baseline" data-project="${p.id}" aria-label="Compare with a baseline"><option value="">No baseline</option>${baselinesOf(
+  <select class="select" style="height:28px;width:auto;max-width:200px;font-size:var(--fs-xs)" data-in="baseline" data-project="${p.id}" aria-label="Compare with a baseline"><option value="">No baseline</option>${baselinesOf(
     p.id,
   )
     .map(x => `<option value="${x.id}" ${x === b ? 'selected' : ''}>Compare: ${esc(x.name)}</option>`)
@@ -325,7 +325,7 @@ export function timelineHtml(ts, key, p) {
         return `<div class="tl-row g"><button class="ibtn ibtn-xs" data-a="tlShut" data-gk="${esc(r.gk)}" aria-expanded="${!r.shut}" aria-label="${esc(r.G.name)}">${ic(r.shut ? 'chevron-right' : 'chevron-down', 13)}</button>${r.G.html || ''}<span class="trunc">${esc(r.G.name)}</span><span class="faint" style="font-weight:500">${r.G.tasks.length}</span></div>`;
       const t = r.t;
       const steps = stepsOf(t);
-      return `<div class="tl-row" data-a="openTask" data-id="${t.id}">${stIcon(t.status, 13)}<span class="trunc grow" style="${t.status === 'done' ? 'color:var(--text-3)' : ''}">${esc(t.title)}</span>${isOver(t) ? `<span class="tl-late num">${diffD(TODAY, parse(t.due))}d late</span>` : ''}${steps.total ? `<span class="faint num" style="font-size:11px">${steps.done}/${steps.total}</span>` : ''}${av(t.assignee, 'sm')}</div>`;
+      return `<div class="tl-row" data-a="openTask" data-id="${t.id}">${stIcon(t.status, 13)}<span class="trunc grow" style="${t.status === 'done' ? 'color:var(--text-3)' : ''}">${esc(t.title)}</span>${isOver(t) ? `<span class="tl-late num">${diffD(TODAY, parse(t.due))}d late</span>` : ''}${steps.total ? `<span class="faint num" style="font-size:var(--fs-xs)">${steps.done}/${steps.total}</span>` : ''}${av(t.assignee, 'sm')}</div>`;
     })
     .join('');
   if (!rows.length)

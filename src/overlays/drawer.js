@@ -52,7 +52,7 @@ export function drawerHtml(t) {
   return `<div class="drawer ${u.drawerFull ? 'full' : ''} ${u.fx.drawer ? 'enter' : ''} ${u.fx.tabs ? 'fx-tabs' : ''}" role="dialog" aria-modal="${u.drawerFull}" aria-labelledby="d-h" tabindex="-1">
     <h2 class="sr" id="d-h">${sub ? 'Subtask: ' + esc(sub.title) : 'Task: ' + esc(t.title)}</h2>
     <div class="drawer-h">
-      <button class="pillbtn" data-a="go" data-r="project" data-id="${p.id}" data-tab="board" style="font-size:12.5px"><span class="pdot" style="--c:${pColor(p)}"></span>${esc(p.name)}</button><span class="faint">/</span><span class="mono faint" style="font-size:11.5px;padding:0 6px">${t.key}</span>
+      <button class="pillbtn" data-a="go" data-r="project" data-id="${p.id}" data-tab="board" style="font-size:var(--fs-xs)"><span class="pdot" style="--c:${pColor(p)}"></span>${esc(p.name)}</button><span class="faint">/</span><span class="mono faint" style="font-size:var(--fs-xs);padding:0 var(--space-075)">${t.key}</span>
       <span class="sp"></span>
       <button class="btn btn-sm ${t.status === 'done' ? 'btn-secondary' : 'btn-ghost'}" data-a="toggleDone" data-id="${t.id}" aria-label="${t.status === 'done' ? 'Completed, reopen' : 'Mark complete'}" style="${t.status === 'done' ? 'color:var(--green)' : ''}">${ic(t.status === 'done' ? 'circle-check' : 'circle', 14)}<span class="hide-m">${t.status === 'done' ? 'Completed' : 'Mark complete'}</span></button>
       <button class="ibtn ibtn-sm" data-a="toggleFavTask" data-id="${t.id}" data-tip="${t.fav ? 'Unfavorite' : 'Favorite'}" aria-pressed="${t.fav}" aria-label="Favorite" style="${t.fav ? 'color:var(--amber)' : ''}">${ic('star', 15)}</button>
@@ -66,20 +66,20 @@ export function drawerHtml(t) {
       sub
         ? subtaskHtml(t, sub)
         : `
-      ${t.status === 'done' ? `<div class="alert ok" style="margin-bottom:12px">${ic('circle-check', 15)}<span>Completed ${t.completedAt ? ago(t.completedAt) : ''}. <button class="link" data-a="toggleDone" data-id="${t.id}">Reopen task</button></span></div>` : isOver(t) ? `<div class="alert danger" style="margin-bottom:12px">${ic('clock-alert', 15)}<span>Overdue by ${-diffD(parse(t.due), TODAY)} day${-diffD(parse(t.due), TODAY) > 1 ? 's' : ''}. <button class="link" data-a="pop" data-pop="date" data-field="due" data-id="${t.id}">Reschedule</button></span></div>` : ''}
+      ${t.status === 'done' ? `<div class="alert ok" style="margin-bottom:var(--space-150)">${ic('circle-check', 15)}<span>Completed ${t.completedAt ? ago(t.completedAt) : ''}. <button class="link" data-a="toggleDone" data-id="${t.id}">Reopen task</button></span></div>` : isOver(t) ? `<div class="alert danger" style="margin-bottom:var(--space-150)">${ic('clock-alert', 15)}<span>Overdue by ${-diffD(parse(t.due), TODAY)} day${-diffD(parse(t.due), TODAY) > 1 ? 's' : ''}. <button class="link" data-a="pop" data-pop="date" data-field="due" data-id="${t.id}">Reschedule</button></span></div>` : ''}
       <textarea class="ttl-edit" id="d-title" rows="1" data-autosize data-blur="commitDrawerTitle" data-key-enter="blur" data-id="${t.id}" aria-label="Task title">${esc(t.title)}</textarea>
-      <dl class="kv" style="margin-top:12px;${u.drawerFull ? 'grid-template-columns:112px minmax(0,1fr) 112px minmax(0,1fr)' : ''}">
+      <dl class="kv" style="margin-top:var(--space-150);${u.drawerFull ? 'grid-template-columns:112px minmax(0,1fr) 112px minmax(0,1fr)' : ''}">
         ${prop('circle-dot', 'Status', cellStatus(t))}
         ${prop('signal-high', 'Priority', cellPrio(t))}
         ${prop('user', 'Assignee', cellAssignee(t))}
         ${prop('calendar', 'Due date', cellDue(t))}
         ${prop('calendar-arrow-up', 'Start date', `<button class="pillbtn ${t.start ? '' : 'empty'}" data-a="pop" data-pop="date" data-field="start" data-id="${t.id}">${ic('calendar', 13)}${t.start ? fmtDate(t.start) : 'Set date'}</button>`)}
         ${prop('folder', 'Project', cellProject(t))}
-        ${prop('tag', 'Labels', `<button class="pillbtn ${t.labels.length ? '' : 'empty'}" data-a="pop" data-pop="labels" data-id="${t.id}" style="flex-wrap:wrap;height:auto;min-height:26px;padding:3px 7px">${t.labels.length ? t.labels.map(lbl).join('') : ic('tag', 13) + 'Add labels'}</button>`)}
+        ${prop('tag', 'Labels', `<button class="pillbtn ${t.labels.length ? '' : 'empty'}" data-a="pop" data-pop="labels" data-id="${t.id}" style="flex-wrap:wrap;height:auto;min-height:28px;padding:var(--space-050) var(--space-100)">${t.labels.length ? t.labels.map(lbl).join('') : ic('tag', 13) + 'Add labels'}</button>`)}
         ${phasesOf(p).length ? prop('layers', 'Phase', `<button class="pillbtn ${phaseOf(t) ? '' : 'empty'}" data-a="pop" data-pop="phase" data-id="${t.id}">${ic('layers', 13)}<span class="trunc">${esc(phaseOf(t)?.name || 'None')}</span></button>`) : ''}
         ${prop('repeat', 'Repeat', `<button class="pillbtn ${t.recur ? '' : 'empty'}" data-a="pop" data-pop="recur" data-id="${t.id}">${ic('repeat', 13)}${t.recur || 'Does not repeat'}</button>`)}
         ${prop('timer', 'Estimate', `<button class="pillbtn ${t.estimate ? '' : 'empty'}" data-a="pop" data-pop="estimate" data-id="${t.id}">${ic('timer', 13)}${t.estimate ? esc(t.estimate) : 'Add estimate'}</button>${t.estimate && !est ? `<span class="hint" style="color:var(--amber)">Not counted: write it like 4h, 1.5d or 1w 2d</span>` : ''}`)}
-        ${prop('git-branch', 'Blocked by', `<button class="pillbtn ${t.deps.length ? '' : 'empty'}" data-a="pop" data-pop="deps" data-id="${t.id}" style="height:auto;min-height:26px;flex-wrap:wrap">${t.deps.length ? t.deps.map(d => (task(d) ? `<span class="depchip mono" style="font-size:11px;padding:1px 5px;border-radius:4px;background:var(--surface-3)">${task(d).key}</span><span class="trunc" style="max-width:160px">${esc(task(d).title)}</span>` : '')).join('') : ic('git-branch', 13) + 'None'}</button>`)}
+        ${prop('git-branch', 'Blocked by', `<button class="pillbtn ${t.deps.length ? '' : 'empty'}" data-a="pop" data-pop="deps" data-id="${t.id}" style="height:auto;min-height:28px;flex-wrap:wrap">${t.deps.length ? t.deps.map(d => (task(d) ? `<span class="depchip mono" style="font-size:var(--fs-xs);padding:1px var(--space-075);border-radius:var(--r-sm);background:var(--surface-3)">${task(d).key}</span><span class="trunc" style="max-width:160px">${esc(task(d).title)}</span>` : '')).join('') : ic('git-branch', 13) + 'None'}</button>`)}
         ${
           t.deps.some(task)
             ? prop(
@@ -89,7 +89,7 @@ export function drawerHtml(t) {
                   .filter(task)
                   .map(
                     d =>
-                      `<button class="pillbtn ${t.lags[d] ? '' : 'empty'}" data-a="editLag" data-id="${t.id}" data-v="${d}" data-tip="Working days to wait after ${task(d).key} ends">${t.lags[d] ? `${t.lags[d]}d` : 'None'}<span class="mono faint" style="font-size:11px">after ${task(d).key}</span></button>`,
+                      `<button class="pillbtn ${t.lags[d] ? '' : 'empty'}" data-a="editLag" data-id="${t.id}" data-v="${d}" data-tip="Working days to wait after ${task(d).key} ends">${t.lags[d] ? `${t.lags[d]}d` : 'None'}<span class="mono faint" style="font-size:var(--fs-xs)">after ${task(d).key}</span></button>`,
                   )
                   .join(''),
               )
@@ -103,22 +103,22 @@ export function drawerHtml(t) {
         <div class="rte"><div class="rte-body" id="d-desc" contenteditable="true" data-rte="${t.id}" data-ph="Add a description…" role="textbox" aria-multiline="true" aria-labelledby="d-desc-l">${descHtml(t.desc)}</div></div>
       </div>
 
-      <div class="dsec"><div class="dsec-h"><h3>Subtasks</h3><span class="cnt num">${steps.done}/${steps.total}</span>${steps.total ? `<span style="width:90px;display:flex">${progBar(steps.pct, steps.done === steps.total ? 'green' : '')}</span>` : ''}</div>
+      <div class="dsec"><div class="dsec-h"><h3>Subtasks</h3><span class="cnt num">${steps.done}/${steps.total}</span>${steps.total ? `<span style="width:92px;display:flex">${progBar(steps.pct, steps.done === steps.total ? 'green' : '')}</span>` : ''}</div>
         ${t.subtasks.map(s => `<div class="subt ${s.done ? 'done' : ''}${fxc('added', s.id)}${fxc('done', s.id)}"><input type="checkbox" class="check" ${s.done ? 'checked' : ''} data-a="toggleSub" data-id="${t.id}" data-sid="${s.id}" aria-label="${s.done ? 'Reopen' : 'Complete'} subtask ${esc(s.title)}"><button class="s" data-a="openSub" data-id="${t.id}" data-sid="${s.id}">${esc(s.title)}</button>${s.due ? `<span class="due ${!s.done && diffD(parse(s.due), TODAY) < 0 ? 'over' : ''}">${ic('calendar', 12)}${relDate(s.due)}</span>` : ''}${s.assignee ? av(s.assignee, 'sm') : ''}<button class="ibtn ibtn-xs x" data-a="openSub" data-id="${t.id}" data-sid="${s.id}" aria-label="Open subtask details" tabindex="-1">${ic('chevron-right', 14)}</button></div>`).join('')}
         ${childrenOf(t)
           .map(
             x =>
-              `<div class="subt ${x.status === 'done' ? 'done' : ''}">${stIcon(x.status, 15)}<span class="mono faint" style="font-size:11px">${x.key}</span><button class="s" data-a="openTask" data-id="${x.id}">${esc(x.title)}</button>${x.assignee ? av(x.assignee, 'sm') : ''}</div>`,
+              `<div class="subt ${x.status === 'done' ? 'done' : ''}">${stIcon(x.status, 15)}<span class="mono faint" style="font-size:var(--fs-xs)">${x.key}</span><button class="s" data-a="openTask" data-id="${x.id}">${esc(x.title)}</button>${x.assignee ? av(x.assignee, 'sm') : ''}</div>`,
           )
           .join('')}
-        <div class="subt" style="color:var(--text-3)">${ic('plus', 15)}<input class="inline-in" id="d-sub" data-key-enter="addSub" data-id="${t.id}" placeholder="Add subtask" aria-label="Add subtask" style="font-size:13.5px"></div>
+        <div class="subt" style="color:var(--text-3)">${ic('plus', 15)}<input class="inline-in" id="d-sub" data-key-enter="addSub" data-id="${t.id}" placeholder="Add subtask" aria-label="Add subtask" style="font-size:var(--fs)"></div>
       </div>
 
       ${relationsHtml(t)}
 
       <div class="dsec"><div class="dsec-h"><h3>Attachments</h3><span class="cnt">${t.attachments.length}</span><div class="acts"><label class="btn btn-sm btn-ghost" style="cursor:pointer">${ic('upload', 13)}Upload<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label></div></div>
-        ${ups.map(x => `<div class="upl" style="margin-bottom:6px"><span class="ftype" style="--c:${FT[fileType(x.name)].c}">${ic(FT[fileType(x.name)].i, 14)}</span><div class="grow"><div class="row"><span class="trunc">${esc(x.name)}</span><span class="sp"></span><span class="faint num" id="upct-${x.id}" style="font-size:11px">${x.pct}%</span></div><div class="prog" style="margin-top:5px"><i id="upbar-${x.id}" style="--p:${x.pct / 100}"></i></div></div></div>`).join('')}
-        ${t.attachments.length ? `<div class="att">${t.attachments.map(f => `<div class="attc" data-a="filePreview" data-tid="${t.id}" data-aid="${f.id}" data-mouse>${filePrev(f)}<div class="fi"><div class="trunc" style="font-weight:500" data-a="filePreview" data-tid="${t.id}" data-aid="${f.id}">${esc(f.name)}</div><div class="faint">${FT[f.type]?.n || 'File'} · ${f.size}</div></div><button class="ibtn ibtn-xs x" data-a="rmAttach" data-id="${t.id}" data-aid="${f.id}" aria-label="Remove attachment">${ic('x', 12)}</button></div>`).join('')}</div>` : !ups.length ? `<label class="dropzone" style="padding:12px" data-dropzone-task="${t.id}">${ic('paperclip', 15)}<span>Drop files or click to attach</span><input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label>` : ''}
+        ${ups.map(x => `<div class="upl" style="margin-bottom:var(--space-075)"><span class="ftype" style="--c:${FT[fileType(x.name)].c}">${ic(FT[fileType(x.name)].i, 14)}</span><div class="grow"><div class="row"><span class="trunc">${esc(x.name)}</span><span class="sp"></span><span class="faint num" id="upct-${x.id}" style="font-size:var(--fs-xs)">${x.pct}%</span></div><div class="prog" style="margin-top:var(--space-075)"><i id="upbar-${x.id}" style="--p:${x.pct / 100}"></i></div></div></div>`).join('')}
+        ${t.attachments.length ? `<div class="att">${t.attachments.map(f => `<div class="attc" data-a="filePreview" data-tid="${t.id}" data-aid="${f.id}" data-mouse>${filePrev(f)}<div class="fi"><div class="trunc" style="font-weight:500" data-a="filePreview" data-tid="${t.id}" data-aid="${f.id}">${esc(f.name)}</div><div class="faint">${FT[f.type]?.n || 'File'} · ${f.size}</div></div><button class="ibtn ibtn-xs x" data-a="rmAttach" data-id="${t.id}" data-aid="${f.id}" aria-label="Remove attachment">${ic('x', 12)}</button></div>`).join('')}</div>` : !ups.length ? `<label class="dropzone" style="padding:var(--space-150)" data-dropzone-task="${t.id}">${ic('paperclip', 15)}<span>Drop files or click to attach</span><input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label>` : ''}
       </div>
 
       ${
@@ -126,7 +126,7 @@ export function drawerHtml(t) {
           ? `<div class="dsec"><div class="dsec-h"><h3>Pull requests</h3><span class="cnt num">${t.prs.length}</span></div>${t.prs
               .map(
                 x =>
-                  `<div class="subt">${ic('git-pull-request', 14)}<a class="grow trunc" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a><span class="faint" style="font-size:12px;white-space:nowrap">${esc(x.name)}</span><span class="badge ${{ open: 'green', merged: 'accent', closed: 'gray' }[x.state]}">${{ open: 'Open', merged: 'Merged', closed: 'Closed' }[x.state]}</span></div>`,
+                  `<div class="subt">${ic('git-pull-request', 14)}<a class="grow trunc" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)}</a><span class="faint" style="font-size:var(--fs-xs);white-space:nowrap">${esc(x.name)}</span><span class="badge ${{ open: 'green', merged: 'accent', closed: 'gray' }[x.state]}">${{ open: 'Open', merged: 'Merged', closed: 'Closed' }[x.state]}</span></div>`,
               )
               .join('')}</div>`
           : ''
@@ -136,14 +136,14 @@ export function drawerHtml(t) {
         ${timesOf(t.id)
           .map(
             e =>
-              `<div class="subt">${av(e.by, 'sm')}<b class="num" style="font-weight:600;white-space:nowrap">${fmtMins(e.mins)}</b><span class="grow" style="min-width:0;overflow-wrap:anywhere">${esc(e.note)}</span><span class="faint" style="font-size:12px;white-space:nowrap">${fmtDate(e.date)}</span>${e.by === D().me ? `<button class="ibtn ibtn-xs" data-a="delTime" data-id="${e.id}" aria-label="Delete ${fmtMins(e.mins)} entry">${ic('trash-2', 12)}</button>` : ''}</div>`,
+              `<div class="subt">${av(e.by, 'sm')}<b class="num" style="font-weight:600;white-space:nowrap">${fmtMins(e.mins)}</b><span class="grow" style="min-width:0;overflow-wrap:anywhere">${esc(e.note)}</span><span class="faint" style="font-size:var(--fs-xs);white-space:nowrap">${fmtDate(e.date)}</span>${e.by === D().me ? `<button class="ibtn ibtn-xs" data-a="delTime" data-id="${e.id}" aria-label="Delete ${fmtMins(e.mins)} entry">${ic('trash-2', 12)}</button>` : ''}</div>`,
           )
           .join('')}
-        <form class="row" data-submit="logTime" style="gap:6px;flex-wrap:wrap;margin-top:4px"><input class="input" id="tm-dur" data-id="${t.id}" placeholder="1h 30m" aria-label="Time spent" style="width:86px"><input class="input grow" id="tm-note" placeholder="What did you do? (optional)" aria-label="Note" maxlength="500" style="min-width:140px"><input type="date" class="input" id="tm-date" value="${iso(TODAY)}" aria-label="Date" style="width:136px"><button class="btn btn-secondary" data-a="logTime">Log time</button></form>
+        <form class="row" data-submit="logTime" style="gap:var(--space-075);flex-wrap:wrap;margin-top:var(--space-050)"><input class="input" id="tm-dur" data-id="${t.id}" placeholder="1h 30m" aria-label="Time spent" style="width:88px"><input class="input grow" id="tm-note" placeholder="What did you do? (optional)" aria-label="Note" maxlength="500" style="min-width:140px"><input type="date" class="input" id="tm-date" value="${iso(TODAY)}" aria-label="Date" style="width:136px"><button class="btn btn-secondary" data-a="logTime">Log time</button></form>
       </div>
 
       <div class="dsec">
-        <div class="tabs" style="margin-bottom:6px">${[
+        <div class="tabs" style="margin-bottom:var(--space-075)">${[
           ['comments', `Comments`, cs.length],
           ['activity', 'Activity', acts.length],
         ]
@@ -155,15 +155,15 @@ export function drawerHtml(t) {
         ${
           tab === 'comments'
             ? `
-          ${cs.length ? cs.map(commentHtml).join('') : `<p class="faint" style="font-size:13px;margin:10px 0">No comments yet. Start the conversation.</p>`}
-          <div class="row" style="align-items:flex-start;gap:10px;margin-top:8px">${av(D().me, 'md', false)}<div class="grow" style="position:relative">
+          ${cs.length ? cs.map(commentHtml).join('') : `<p class="faint" style="font-size:var(--fs);margin:var(--space-150) 0">No comments yet. Start the conversation.</p>`}
+          <div class="row" style="align-items:flex-start;gap:var(--space-150);margin-top:var(--space-100)">${av(D().me, 'md', false)}<div class="grow" style="position:relative">
             <div class="cbox"><textarea id="d-cmt" data-in="draft" data-id="${t.id}" data-key-mod-enter="postComment" placeholder="Leave a comment… type @ to mention" aria-label="Comment" rows="2" data-autosize>${esc(u.drafts[t.id] || '')}</textarea>
-            <div class="row"><button class="ibtn ibtn-xs" data-a="insertAt" data-id="${t.id}" data-tip="Mention someone" aria-label="Mention">${ic('at-sign', 14)}</button><label class="ibtn ibtn-xs" data-tip="Attach file" style="cursor:pointer">${ic('paperclip', 14)}<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label><span class="sp"></span><span class="faint hide-m" style="font-size:11px">${MOD}+Enter</span><button class="btn btn-primary btn-sm" data-a="postComment" data-id="${t.id}">Comment</button></div></div>
+            <div class="row"><button class="ibtn ibtn-xs" data-a="insertAt" data-id="${t.id}" data-tip="Mention someone" aria-label="Mention">${ic('at-sign', 14)}</button><label class="ibtn ibtn-xs" data-tip="Attach file" style="cursor:pointer">${ic('paperclip', 14)}<input type="file" multiple hidden data-in="uploadFiles" data-task="${t.id}" data-project="${t.project}"></label><span class="sp"></span><span class="faint hide-m" style="font-size:var(--fs-xs)">${MOD}+Enter</span><button class="btn btn-primary btn-sm" data-a="postComment" data-id="${t.id}">Comment</button></div></div>
             ${ment.length ? `<div class="pop" style="position:absolute;top:auto;bottom:calc(100% + 4px);left:0">${ment.map(m => `<button class="mi" data-a="pickMention" data-id="${t.id}" data-name="${esc(m.name)}">${av(m.id, 'sm', false)}${esc(m.name)}<span class="r">${esc(m.title)}</span></button>`).join('')}</div>` : ''}
           </div></div>`
             : `
-          <div style="padding-top:4px">${acts.map(a => `<div class="act-line"><span class="ico">${av(a.by, 'sm', false)}</span><span class="grow"><b>${esc(mem(a.by)?.id === D().me ? 'You' : mem(a.by)?.name)}</b> ${esc(a.verb.replace(/ of$/, ''))}${a.extra ? ' ' + esc(a.extra) : ''}</span><time class="faint" style="font-size:11.5px">${ago(a.at)}</time></div>`).join('')}
-          <div class="act-line"><span class="ico">${ic('plus', 13)}</span><span class="grow">Task created</span><time class="faint" style="font-size:11.5px">${ago(t.created)}</time></div></div>`
+          <div style="padding-top:var(--space-050)">${acts.map(a => `<div class="act-line"><span class="ico">${av(a.by, 'sm', false)}</span><span class="grow"><b>${esc(mem(a.by)?.id === D().me ? 'You' : mem(a.by)?.name)}</b> ${esc(a.verb.replace(/ of$/, ''))}${a.extra ? ' ' + esc(a.extra) : ''}</span><time class="faint" style="font-size:var(--fs-xs)">${ago(a.at)}</time></div>`).join('')}
+          <div class="act-line"><span class="ico">${ic('plus', 13)}</span><span class="grow">Task created</span><time class="faint" style="font-size:var(--fs-xs)">${ago(t.created)}</time></div></div>`
         }
       </div>`
     }
@@ -173,7 +173,7 @@ export function drawerHtml(t) {
 export function commentHtml(c) {
   const m = mem(c.by);
   const mine = c.by === D().me;
-  return `<div class="cmt">${av(c.by, 'md', false)}<div class="body"><div class="who"><b>${esc(m?.name)}</b><time>${ago(c.at)}${c.edited ? ' · edited' : ''}</time>${mine ? `<span class="sp"></span><button class="ibtn ibtn-xs" data-a="editComment" data-id="${c.id}" aria-label="Edit comment" data-tip="Edit">${ic('pencil', 12)}</button><button class="ibtn ibtn-xs" data-a="delComment" data-id="${c.id}" aria-label="Delete comment" data-tip="Delete">${ic('trash-2', 12)}</button>` : ''}</div>${S.ui.editCmt?.id === c.id ? `<div class="cbox" style="margin-top:4px"><textarea id="cmt-edit" data-in="editComment" data-key-mod-enter="saveComment" aria-label="Edit comment" rows="2" data-autosize>${esc(S.ui.editCmt.text)}</textarea><div class="row"><span class="sp"></span><button class="btn btn-ghost btn-sm" data-a="cancelComment">Cancel</button><button class="btn btn-primary btn-sm" data-a="saveComment">Save</button></div></div>` : `<div class="txt">${fmtComment(c.text)}</div>`}
+  return `<div class="cmt">${av(c.by, 'md', false)}<div class="body"><div class="who"><b>${esc(m?.name)}</b><time>${ago(c.at)}${c.edited ? ' · edited' : ''}</time>${mine ? `<span class="sp"></span><button class="ibtn ibtn-xs" data-a="editComment" data-id="${c.id}" aria-label="Edit comment" data-tip="Edit">${ic('pencil', 12)}</button><button class="ibtn ibtn-xs" data-a="delComment" data-id="${c.id}" aria-label="Delete comment" data-tip="Delete">${ic('trash-2', 12)}</button>` : ''}</div>${S.ui.editCmt?.id === c.id ? `<div class="cbox" style="margin-top:var(--space-050)"><textarea id="cmt-edit" data-in="editComment" data-key-mod-enter="saveComment" aria-label="Edit comment" rows="2" data-autosize>${esc(S.ui.editCmt.text)}</textarea><div class="row"><span class="sp"></span><button class="btn btn-ghost btn-sm" data-a="cancelComment">Cancel</button><button class="btn btn-primary btn-sm" data-a="saveComment">Save</button></div></div>` : `<div class="txt">${fmtComment(c.text)}</div>`}
     <div class="reacts">${Object.entries(c.re || {})
       .filter(([, v]) => v.length)
       .map(

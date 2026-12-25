@@ -9,8 +9,8 @@
 .panel-h {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 14px 10px;
+  gap: var(--space-100);
+  padding: var(--space-150) var(--space-200) var(--space-150);
 }
 .panel-h h2 {
   font-size: var(--fs);
@@ -20,11 +20,11 @@
 .panel-h .acts {
   margin-left: auto;
   display: flex;
-  gap: 4px;
+  gap: var(--space-050);
   align-items: center;
 }
 .panel-b {
-  padding: 0 14px 14px;
+  padding: 0 var(--space-200) var(--space-200);
 }
 .stats {
   display: grid;
@@ -34,10 +34,10 @@
   overflow: hidden;
 }
 .stat {
-  padding: 14px 16px;
+  padding: var(--space-200) var(--space-200);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-075);
   text-align: left;
   transition: background var(--dur);
 }
@@ -49,14 +49,14 @@ button.stat:hover {
   background: var(--surface-2);
 }
 .stat .k {
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   color: var(--text-2);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-075);
 }
 .stat .v {
-  font-size: 22px;
+  font-size: var(--fs-xl);
   font-weight: 600;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -75,13 +75,13 @@ button.stat:hover {
 }
 .grid2 {
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--space-200);
 }
 .stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-200);
 }
 /* Dashboards (Home, project Overview) lay out from their own width, not the viewport,
    so they stay balanced with the sidebar open or collapsed. */
@@ -92,17 +92,17 @@ button.stat:hover {
   width: 100%;
 }
 .dash .stats {
-  margin-bottom: 16px;
+  margin-bottom: var(--space-200);
 }
 .dash .grid2 {
   grid-template-columns: minmax(0, 1fr);
 }
-@container dash (width >= 860px) {
+@container dash (width >= 864px) {
   .dash .grid2 {
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   }
 }
-@container dash (width >= 620px) {
+@container dash (width >= 624px) {
   .dash .stats {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
@@ -113,7 +113,18 @@ button.stat:hover {
     border-top: 0;
   }
 }
-@container dash (width < 620px) {
+@container dash (width < 624px) {
+  /* a panel header with a segmented control wraps it onto its own row, flush with the title */
+  .dash .panel-h:has(.seg) {
+    flex-wrap: wrap;
+  }
+  .dash .panel-h:has(.seg) .acts {
+    margin-left: 0;
+    width: 100%;
+  }
+  .dash .panel-h:has(.seg) .acts .ibtn {
+    margin-left: auto;
+  }
   .dash .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -125,14 +136,14 @@ button.stat:hover {
   }
 }
 .page.ov {
-  padding-top: 22px;
+  padding-top: var(--space-300);
 }
 /* project Overview: description leads the page, then the same stats strip as Home */
 .ov-lead {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: var(--space-150);
+  margin-bottom: var(--space-200);
 }
 .ov-lead .btn {
   margin-left: auto;
@@ -140,33 +151,33 @@ button.stat:hover {
 }
 .ov-bar {
   height: 8px;
-  margin-bottom: 12px;
+  margin-bottom: var(--space-150);
 }
 .ov-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  font-size: var(--fs-sm);
+  gap: var(--space-075) var(--space-200);
+  font-size: var(--fs-xs);
 }
 .ov-legend .row {
-  gap: 5px;
+  gap: var(--space-075);
 }
 .ov-legend b {
   font-weight: 600;
 }
 .ov-phase {
-  padding: 4px 0;
+  padding: var(--space-050) 0;
 }
 .ov-phase-h {
   height: 28px;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--fs);
   text-align: left;
 }
 .ov-phase-p {
-  gap: 8px;
+  gap: var(--space-100);
   width: 100%;
-  padding-left: 17px;
+  padding-left: var(--space-200);
   font-size: var(--fs-xs);
   white-space: nowrap;
 }
@@ -176,7 +187,7 @@ button.stat:hover {
 }
 .prose {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs);
   line-height: 1.6;
   color: var(--text);
   max-width: 70ch;
@@ -193,18 +204,18 @@ button.stat:hover {
   width: 100%;
   min-width: 560px;
   border-collapse: collapse;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 .dtable :where(th, td) {
-  padding: 9px 8px;
+  padding: var(--space-100) var(--space-100);
   border-bottom: 1px solid var(--divider);
   text-align: left;
 }
 .dtable :where(th, td):where(:first-child) {
-  padding-left: 14px;
+  padding-left: var(--space-200);
 }
 .dtable :where(th, td):where(:last-child) {
-  padding-right: 14px;
+  padding-right: var(--space-200);
 }
 .dtable th {
   font-weight: 500;
@@ -222,6 +233,10 @@ button.stat:hover {
 .dtable tr[data-a]:hover {
   background: var(--surface-2);
 }
+/* numbers and dates never break across lines */
+.dtable td.num {
+  white-space: nowrap;
+}
 .dtable .end {
   text-align: right;
 }
@@ -232,8 +247,8 @@ button.stat:hover {
   width: 24%;
 }
 .dtable .pct {
-  font-size: var(--fs-2xs);
-  width: 30px;
+  font-size: var(--fs-xs);
+  width: 32px;
 }
 .dtable .bad {
   color: var(--red);
@@ -253,8 +268,8 @@ button.stat:hover {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 14px;
-    padding: 10px 14px;
+    gap: var(--space-075) var(--space-200);
+    padding: var(--space-150) var(--space-200);
     border-bottom: 1px solid var(--divider);
   }
   .dtable tbody tr:last-child {
@@ -281,13 +296,13 @@ button.stat:hover {
 
 /* Upcoming deadlines on Home: each task is a real button so keyboard users can open it */
 .dl-g + .dl-g {
-  margin-top: 10px;
+  margin-top: var(--space-150);
 }
 .dl-h {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 0 4px;
+  gap: var(--space-075);
+  margin: 0 0 var(--space-050);
   font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-2);
@@ -295,13 +310,13 @@ button.stat:hover {
 .dl-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-100);
   width: calc(100% + 12px);
-  height: 30px;
-  margin: 0 -6px;
-  padding: 0 6px;
-  border-radius: var(--r-sm);
-  font-size: 13px;
+  height: var(--h-md);
+  margin: 0 calc(-1 * var(--space-075));
+  padding: 0 var(--space-075);
+  border-radius: var(--r);
+  font-size: var(--fs);
   text-align: left;
   transition: background var(--dur);
 }
@@ -311,7 +326,7 @@ button.stat:hover {
 .dl-note {
   font-size: var(--fs-xs);
   color: var(--text-3);
-  padding: 2px 0 2px 16px;
+  padding: var(--space-025) 0 var(--space-025) var(--space-200);
 }
 
 /* rows inside a bordered panel draw separators between themselves only, never against the panel edge */
@@ -321,8 +336,8 @@ button.stat:hover {
 .nrow {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 11px 14px;
+  gap: var(--space-150);
+  padding: var(--space-150) var(--space-200);
   cursor: pointer;
 }
 .nrow + .nrow {
@@ -345,12 +360,14 @@ button.stat:hover {
   display: none;
 }
 .inbox-tabs {
-  margin-top: 8px;
+  margin-top: var(--space-100);
   padding: 0 var(--gutter);
-  gap: 16px;
+  gap: var(--space-200);
 }
 .inbox-tabs .tab {
   padding: 0;
+  min-width: var(--h-sm);
+  justify-content: center;
 }
 .inbox-tabs .tab.on::after {
   left: 0;

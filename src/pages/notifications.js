@@ -14,8 +14,8 @@ export function pageNotifications() {
   if (f === 'unread') ns = ns.filter(n => !n.read);
   const buckets = {};
   ns.forEach(n => (buckets[dayBucket(n.at)] ||= []).push(n));
-  return `<div class="page" style="max-width:820px">
-    <div class="ph"><div><h1 class="row" style="gap:10px">Notifications ${unread ? `<span class="badge accent">${unread} unread</span>` : ''}</h1><p>Updates on tasks and projects you follow.</p></div>
+  return `<div class="page" style="max-width:var(--page-narrow)">
+    <div class="ph"><div><h1 class="row" style="gap:var(--space-150)">Notifications ${unread ? `<span class="badge accent">${unread} unread</span>` : ''}</h1><p>Updates on tasks and projects you follow.</p></div>
       <div class="acts"><div class="seg">${[
         ['all', 'All'],
         ['unread', 'Unread'],
@@ -34,8 +34,8 @@ export function pageNotifications() {
                     const t = n.task ? task(n.task) : null;
                     const p = n.project ? proj(n.project) : t ? proj(t.project) : null;
                     return `<div class="nrow ${n.read ? '' : 'unread'}" data-a="openNotif" data-id="${n.id}" data-mouse>
-        ${notifIcon(n)}<div class="grow" style="font-size:13px" data-a="openNotif" data-id="${n.id}"><div>${notifText(n)}</div><div class="muted trunc" style="font-size:12.5px;margin-top:2px">${fmtSnippet(n.snippet)}</div><div class="faint" style="font-size:11.5px;margin-top:4px">${p ? esc(p.name) + ' · ' : ''}${ago(n.at)}</div></div>
-        ${n.read ? '' : '<span style="width:7px;height:7px;border-radius:50%;background:var(--accent);margin-top:8px" role="img" aria-label="Unread"></span>'}
+        ${notifIcon(n)}<div class="grow" style="font-size:var(--fs)" data-a="openNotif" data-id="${n.id}"><div>${notifText(n)}</div><div class="muted trunc" style="font-size:var(--fs-xs);margin-top:var(--space-025)">${fmtSnippet(n.snippet)}</div><div class="faint" style="font-size:var(--fs-xs);margin-top:var(--space-050)">${p ? esc(p.name) + ' · ' : ''}${ago(n.at)}</div></div>
+        ${n.read ? '' : '<span style="width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:var(--space-100)" role="img" aria-label="Unread"></span>'}
         <button class="ibtn ibtn-sm" data-a="toggleRead" data-id="${n.id}" data-tip="${n.read ? 'Mark as unread' : 'Mark as read'}" aria-label="${n.read ? 'Mark as unread' : 'Mark as read'}">${ic(n.read ? 'mail' : 'check', 14)}</button></div>`;
                   })
                   .join('')}</div>`,

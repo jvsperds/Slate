@@ -10,7 +10,7 @@ table.tbl {
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   min-width: 100%;
 }
 .tbl th {
@@ -18,21 +18,21 @@ table.tbl {
   top: 0;
   z-index: 3;
   background: var(--surface);
-  height: 34px;
+  height: 36px;
   text-align: left;
   font-weight: 500;
   color: var(--text-2);
   font-size: var(--fs-xs);
   border-bottom: 1px solid var(--border);
   border-right: 1px solid var(--divider);
-  padding: 0 10px;
+  padding: 0 var(--space-150);
   white-space: nowrap;
   user-select: none;
 }
 .tbl th .thi {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-075);
   cursor: pointer;
   overflow: hidden;
 }
@@ -56,7 +56,7 @@ table.tbl {
   height: 36px;
   border-bottom: 1px solid var(--divider);
   border-right: 1px solid var(--divider);
-  padding: 0 10px;
+  padding: 0 var(--space-150);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -75,7 +75,7 @@ table.tbl {
   background: transparent;
   width: 100%;
   height: 100%;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
 }
 .tbl .sticky {
   position: sticky;
@@ -91,9 +91,9 @@ table.tbl {
 }
 .tbl .cellbtn {
   display: flow-root;
-  height: 35px;
+  height: 36px;
   line-height: 35px;
-  padding: 0 10px;
+  padding: 0 var(--space-150);
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -110,16 +110,16 @@ table.tbl {
   font-weight: 600;
   font-size: var(--fs-xs);
   color: var(--text-2);
-  height: 32px;
+  height: var(--h-md);
 }
 .tbl .depchip {
   font-family: var(--mono);
-  font-size: 11px;
-  padding: 1px 5px;
-  border-radius: 4px;
+  font-size: var(--fs-xs);
+  padding: 1px var(--space-075);
+  border-radius: var(--r-sm);
   background: var(--surface-3);
   color: var(--text-2);
-  margin-right: 4px;
+  margin-right: var(--space-050);
 }
 /* the sticky first column starts on the shared gutter, like the breadcrumb and toolbar above it */
 .tbl th:first-child,
