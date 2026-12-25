@@ -42,7 +42,7 @@
   }
   .print-tl .tl {
     zoom: calc(1 / var(--k));
-    width: calc(975px * var(--k));
+    width: calc(976px * var(--k));
     grid-template-columns: 300px minmax(0, 1fr); /* also when the paper counts as a small screen */
     border: 1px solid var(--border);
   }

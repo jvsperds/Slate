@@ -14,18 +14,18 @@ export function fieldsModal(m, H) {
       .map((f, i) => {
         const what = esc(f.name || 'new field');
         const T = FTYPES[f.type];
-        return `<div><div class="row" style="gap:6px">${ic(T.icon, 15)}<input class="input grow" id="row-${f.id}" data-in="rowName" data-i="${i}" maxlength="40" value="${esc(f.name)}" placeholder="Field name" aria-label="Field name" style="min-width:90px">${
+        return `<div><div class="row" style="gap:var(--space-075)">${ic(T.icon, 15)}<input class="input grow" id="row-${f.id}" data-in="rowName" data-i="${i}" maxlength="40" value="${esc(f.name)}" placeholder="Field name" aria-label="Field name" style="min-width:92px">${
           f.saved
-            ? `<span class="faint" style="font-size:12px;width:132px;flex-shrink:0" title="The type of a field stays as it is">${T.name}</span>`
+            ? `<span class="faint" style="font-size:var(--fs-xs);width:132px;flex-shrink:0" title="The type of a field stays as it is">${T.name}</span>`
             : `<select class="select" data-in="fieldType" data-i="${i}" aria-label="Type of ${what}" style="width:132px;flex-shrink:0">${Object.entries(FTYPES)
                 .map(([k, x]) => `<option value="${k}" ${k === f.type ? 'selected' : ''}>${x.name}</option>`)
                 .join('')}</select>`
         }${rowButtons(i, m.rows.length, what)}</div>${
           T.options
-            ? `<div style="display:grid;gap:6px;margin:6px 0 4px 21px">${f.options
+            ? `<div style="display:grid;gap:var(--space-075);margin:var(--space-075) 0 var(--space-050) var(--space-250)">${f.options
                 .map(
                   (o, j) =>
-                    `<div class="row" style="gap:6px"><input class="input grow" id="opt-${o.id}" data-in="optionName" data-key-enter="addOption" data-i="${i}" data-j="${j}" maxlength="60" value="${esc(o.name)}" placeholder="Option" aria-label="Option of ${what}"><button type="button" class="ibtn ibtn-sm" data-a="delOption" data-i="${i}" data-j="${j}" aria-label="Delete option ${esc(o.name)}">${ic('x', 14)}</button></div>`,
+                    `<div class="row" style="gap:var(--space-075)"><input class="input grow" id="opt-${o.id}" data-in="optionName" data-key-enter="addOption" data-i="${i}" data-j="${j}" maxlength="60" value="${esc(o.name)}" placeholder="Option" aria-label="Option of ${what}"><button type="button" class="ibtn ibtn-sm" data-a="delOption" data-i="${i}" data-j="${j}" aria-label="Delete option ${esc(o.name)}">${ic('x', 14)}</button></div>`,
                 )
                 .join(
                   '',

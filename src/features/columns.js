@@ -21,9 +21,9 @@ export function columnsModal(m, H) {
       .map((c, i) => {
         const what = esc(c.name || 'new column');
         const n = c.saved ? count(c) : 0;
-        return `<div class="row" style="gap:6px">${stIcon(c.status)}<input class="input grow" id="row-${c.id}" data-in="rowName" data-i="${i}" maxlength="40" value="${esc(c.name)}" placeholder="Column name" aria-label="Column name" style="min-width:90px">${
+        return `<div class="row" style="gap:var(--space-075)">${stIcon(c.status)}<input class="input grow" id="row-${c.id}" data-in="rowName" data-i="${i}" maxlength="40" value="${esc(c.name)}" placeholder="Column name" aria-label="Column name" style="min-width:92px">${
           c.saved
-            ? `<span class="faint" style="font-size:12px;width:132px;flex-shrink:0" title="The status of a column stays as it is">${STATUSES.find(s => s.id === c.status).name}${n ? ` · ${n} task${n === 1 ? '' : 's'}` : ''}</span>`
+            ? `<span class="faint" style="font-size:var(--fs-xs);width:132px;flex-shrink:0" title="The status of a column stays as it is">${STATUSES.find(s => s.id === c.status).name}${n ? ` · ${n} task${n === 1 ? '' : 's'}` : ''}</span>`
             : `<select class="select" data-in="colStatus" data-i="${i}" aria-label="Status of ${what}" style="width:132px;flex-shrink:0">${STATUSES.map(s => `<option value="${s.id}" ${s.id === c.status ? 'selected' : ''}>${s.name}</option>`).join('')}</select>`
         }${rowButtons(i, cols.length, what)}</div>`;
       })

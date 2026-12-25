@@ -21,9 +21,9 @@ export function pageActivity() {
   if (who !== 'all') as = as.filter(a => a.by === who);
   const b = {};
   as.forEach(a => (b[dayBucket(a.at)] ||= []).push(a));
-  return `<div class="page" style="max-width:820px">
+  return `<div class="page" style="max-width:var(--page-narrow)">
     <div class="ph"><div><h1>Activity</h1><p>Everything that's changed across the workspace.</p></div></div>
-    <div class="row" style="gap:8px;margin-bottom:6px;flex-wrap:wrap"><div class="seg">${[
+    <div class="row" style="gap:var(--space-100);margin-bottom:var(--space-075);flex-wrap:wrap"><div class="seg">${[
       ['all', 'All'],
       ['status', 'Status changes'],
       ['comments', 'Comments'],
@@ -31,7 +31,7 @@ export function pageActivity() {
     ]
       .map(([k, n]) => `<button class="${f === k ? 'on' : ''}" data-a="set" data-k="actFilter" data-v="${k}">${n}</button>`)
       .join('')}</div>
-    <select class="select" style="height:26px;width:auto;font-size:12px" data-in="actWho" aria-label="Filter by person"><option value="all">Everyone</option>${D()
+    <select class="select" style="height:28px;width:auto;font-size:var(--fs-xs)" data-in="actWho" aria-label="Filter by person"><option value="all">Everyone</option>${D()
       .members.map(m => `<option value="${m.id}" ${who === m.id ? 'selected' : ''}>${esc(m.name)}</option>`)
       .join('')}</select></div>
     ${

@@ -16,10 +16,10 @@ export function mountDocx() {
 function load(id) {
   const el = document.createElement('div');
   const root = el.attachShadow({ mode: 'open' }); // keeps the document's styles away from the app
-  root.innerHTML = '<p style="padding:24px;margin:0">Opening the document…</p>';
+  root.innerHTML = '<p style="padding:var(--space-300);margin:0">Opening the document…</p>';
   fill(id, el, root).catch(e => {
     console.error(e);
-    root.innerHTML = '<p style="padding:24px;margin:0">This document can’t be shown here. Download it to open it in Word.</p>';
+    root.innerHTML = '<p style="padding:var(--space-300);margin:0">This document can’t be shown here. Download it to open it in Word.</p>';
   });
   return el;
 }

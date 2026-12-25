@@ -32,7 +32,7 @@
 .tl-left .tl-head {
   display: flex;
   align-items: flex-end;
-  padding: 0 12px 8px var(--gutter);
+  padding: 0 var(--space-150) var(--space-100) var(--gutter);
   font-size: var(--fs-xs);
   color: var(--text-3);
   font-weight: 500;
@@ -53,10 +53,10 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 12px 0 var(--gutter);
+  gap: var(--space-100);
+  padding: 0 var(--space-150) 0 var(--gutter);
   border-bottom: 1px solid var(--divider);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -71,22 +71,22 @@
   cursor: default;
 }
 .tl-row.g .ibtn {
-  margin-left: -6px;
+  margin-left: calc(-1 * var(--space-075));
   max-height: calc(var(--rh) - 2px);
 }
 .tl-late {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--red);
 }
 .tl-row.sub {
-  padding-left: 34px;
+  padding-left: var(--space-400);
   color: var(--text-2);
   font-size: var(--fs-xs);
 }
 .tl-months,
 .tl-days {
   display: flex;
-  height: 26px;
+  height: 28px;
   position: absolute;
   left: 0;
 }
@@ -101,7 +101,7 @@
   border-left: 1px solid var(--border);
   font-size: var(--fs-xs);
   font-weight: 600;
-  padding: 5px 0;
+  padding: var(--space-075) 0;
   color: var(--text);
   white-space: nowrap;
   flex: none;
@@ -111,13 +111,13 @@
 .tl-months span {
   position: sticky;
   left: 8px;
-  padding: 0 8px;
+  padding: 0 var(--space-100);
 }
 .tl-days div {
   flex: none;
   overflow: clip;
   border-left: 1px solid var(--divider);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   display: grid;
   place-items: center;
@@ -165,13 +165,13 @@
 .bar {
   position: absolute;
   height: var(--bh);
-  font-size: var(--fs-sm) !important;
-  border-radius: 6px;
+  font-size: var(--fs-xs) !important;
+  border-radius: var(--r);
   background: color-mix(in srgb, var(--c) 16%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-075);
   font-size: var(--fs-xs);
   color: var(--text);
   cursor: grab;
@@ -185,24 +185,24 @@
 .bar .pf {
   position: absolute;
   inset: 0;
-  border-radius: 5px;
+  border-radius: var(--r);
   clip-path: inset(0 calc(100% - var(--p)) 0 0);
   background: color-mix(in srgb, var(--c) 26%, transparent);
   z-index: -1;
 }
 /* Padding on the bar itself would keep a one-day bar from being one day wide. */
 .bar > .av {
-  margin-left: 8px;
+  margin-left: var(--space-100);
 }
 .bar > .trunc {
-  margin-right: 8px;
+  margin-right: var(--space-100);
 }
 /* The edges to resize a bar by. They reach outside it, so a one-day bar still has a middle to grab. */
 .bar-h {
   position: absolute;
   top: -1px;
   bottom: -1px;
-  width: calc(5px + min(5px, 25%));
+  width: calc(6px + min(6px, 25%));
   cursor: ew-resize;
   touch-action: none;
 }
@@ -219,7 +219,7 @@
   bottom: 6px;
   left: 6px;
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--c);
   opacity: 0;
 }
@@ -266,14 +266,14 @@
   white-space: nowrap;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-075);
   pointer-events: none;
   z-index: 3;
 }
 .tl-phase {
   position: absolute;
   height: 12px;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: linear-gradient(to right, var(--c) var(--p), color-mix(in srgb, var(--c) 35%, var(--surface)) var(--p));
 }
 .tl-phase[data-phase] {
@@ -333,8 +333,8 @@
 }
 .bar-dot::after {
   content: '';
-  width: 9px;
-  height: 9px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   border: 2px solid var(--accent);
   background: var(--surface);
@@ -371,12 +371,12 @@
   left: 50%;
   transform: translateX(-50%);
   max-width: 90%;
-  padding: 8px 14px;
+  padding: var(--space-100) var(--space-200);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-lg);
   background: var(--surface);
   box-shadow: var(--shadow-drag);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   pointer-events: none;
   z-index: 7;
 }
@@ -386,8 +386,8 @@
 /* Where a baseline had the task. */
 .bar-was {
   position: absolute;
-  height: 3px;
-  border-radius: 3px;
+  height: 4px;
+  border-radius: var(--r-sm);
   background: var(--text-3);
   z-index: 3;
 }

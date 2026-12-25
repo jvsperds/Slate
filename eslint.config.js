@@ -13,4 +13,9 @@ export default [
     files: ['vite.config.js', 'eslint.config.js', 'server/**/*.js'],
     languageOptions: { globals: { ...globals.node } },
   },
+  // design-check runs Node, and passes its audit function into the page
+  {
+    files: ['scripts/**/*.mjs', '.claude/hooks/*.mjs'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
+  },
 ];

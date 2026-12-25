@@ -19,7 +19,7 @@ export function relationsHtml(t) {
     ${list
       .map(
         r =>
-          `<div class="subt"><span class="faint" style="font-size:12px;width:92px;flex-shrink:0">${r.name}</span>${stIcon(r.t.status, 13)}<span class="mono faint" style="font-size:11px">${r.t.key}</span><button class="s trunc" data-a="openTask" data-id="${r.t.id}">${esc(r.t.title)}</button>${
+          `<div class="subt"><span class="faint" style="font-size:var(--fs-xs);width:92px;flex-shrink:0">${r.name}</span>${stIcon(r.t.status, 13)}<span class="mono faint" style="font-size:var(--fs-xs)">${r.t.key}</span><button class="s trunc" data-a="openTask" data-id="${r.t.id}">${esc(r.t.title)}</button>${
             r.on
               ? `<button class="ibtn ibtn-xs" data-a="delRel" data-id="${r.on}" data-v="${r.on === t.id ? r.t.id : t.id}" data-k="${r.type}" aria-label="Remove relation to ${esc(r.t.title)}">${ic('x', 12)}</button>`
               : ''
@@ -36,7 +36,7 @@ export function relationPop(p, popList) {
     .filter(x => x.id !== p.id && `${x.key}  ${x.title}`.toLowerCase().includes(q))
     .sort((a, b) => (b.project === near) - (a.project === near) || b.updated - a.updated)
     .slice(0, 50);
-  return `<div style="padding:4px"><select class="select" id="rel-kind" data-in="relKind" aria-label="Kind of relation">${KINDS.map(([k, n]) => `<option value="${k}" ${(S.ui.relKind || 'relates') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>${popList(
+  return `<div style="padding:var(--space-050)"><select class="select" id="rel-kind" data-in="relKind" aria-label="Kind of relation">${KINDS.map(([k, n]) => `<option value="${k}" ${(S.ui.relKind || 'relates') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>${popList(
     list.map(x => ({ id: x.id, name: `${x.key}  ${x.title}`, html: stIcon(x.status), act: 'addRel' })),
     { search: 'Find a task…' },
   )}`;

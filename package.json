@@ -10,7 +10,9 @@
     "build": "vite build",
     "start": "node server/index.js",
     "test": "node --test --test-force-exit server/server.test.js server/security.test.js server/notify.test.js server/mail.test.js server/connect.test.js server/projects.test.js server/import-kaneo.test.js server/planning.test.js server/planning-files.test.js src/core/diff.test.js src/core/core.test.js src/core/workload.test.js src/core/store.test.js src/views/timeline.test.js",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/lint-tokens.mjs",
+    "lint:tokens": "node scripts/lint-tokens.mjs",
+    "design:check": "vite build && node scripts/design-check.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

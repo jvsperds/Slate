@@ -52,45 +52,58 @@
   --shadow-card: 0 1px 2px rgba(28, 25, 20, 0.04), 0 0 0 1px var(--border);
   --shadow-pop: 0 12px 32px -8px rgba(28, 25, 20, 0.16), 0 2px 6px -2px rgba(28, 25, 20, 0.06), 0 0 0 1px var(--border);
   --shadow-drag: 0 16px 36px -10px rgba(28, 25, 20, 0.28), 0 0 0 1px var(--border-strong);
-  /* radius */
-  --r-xs: 4px;
-  --r-sm: 6px;
-  --r: 8px;
-  --r-lg: 10px;
-  --r-full: 999px;
-  /* spacing (4pt scale) */
-  --s-1: 4px;
-  --s-2: 8px;
-  --s-3: 12px;
-  --s-4: 16px;
-  --s-5: 20px;
-  --s-6: 24px;
-  --s-8: 32px;
-  --s-10: 40px;
-  --s-12: 48px;
-  /* type */
+  /* All sizes follow the Atlassian Design System (see DESIGN.md). Never write a raw px value for
+     spacing, radius, font size or a control height; pick a token. npm run lint:tokens enforces it. */
+  /* radius: atlassian radius.* */
+  --r-xs: 2px; /* badges, checkboxes, keyboard keys */
+  --r-sm: 4px; /* tags, lozenges, tooltips, compact buttons */
+  --r: 6px; /* buttons, inputs, selects, nav items */
+  --r-lg: 8px; /* cards, panels, popovers, dropdowns */
+  --r-xl: 12px; /* modals, board columns, large containers */
+  --r-2xl: 16px; /* media frames */
+  --r-full: 999px; /* avatars, pills */
+  /* spacing: atlassian space.* (8px base, 2/4/6 fine steps for dense UI) */
+  --space-025: 2px;
+  --space-050: 4px;
+  --space-075: 6px;
+  --space-100: 8px;
+  --space-150: 12px;
+  --space-200: 16px;
+  --space-250: 20px;
+  --space-300: 24px;
+  --space-400: 32px;
+  --space-500: 40px;
+  --space-600: 48px;
+  --space-800: 64px;
+  --space-1000: 80px;
+  /* type: atlassian font.* sizes (12 small, 14 body, 16 large, 20/24/28 headings) */
   --font: 'Geist', ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --fs-2xs: 11px;
-  --fs-xs: 12px;
-  --fs-sm: 12.5px;
-  --fs: 13.5px;
-  --fs-md: 14.5px;
-  --fs-lg: 16px;
-  --fs-xl: 19px;
-  --fs-2xl: 23px;
-  /* component sizes */
-  --h-xs: 22px;
-  --h-sm: 26px;
-  --h-md: 30px;
-  --h-lg: 36px;
-  --side-w: 252px;
-  --side-row: 30px;
+  --fs-xs: 12px; /* body.small, heading.xxsmall, labels, meta */
+  --fs: 14px; /* body: the default for UI text */
+  --fs-md: 16px; /* body.large, heading.small */
+  --fs-lg: 20px; /* heading.medium */
+  --fs-xl: 24px; /* heading.large: page titles, metrics */
+  --fs-2xl: 28px; /* heading.xlarge */
+  --lh-xs: 16px;
+  --lh: 20px;
+  --lh-md: 24px;
+  /* component sizes: atlassian button 32 / compact 24, field 40 */
+  --h-xs: 20px; /* chips, inline counters */
+  --h-sm: 24px; /* compact buttons, icon buttons in rows */
+  --h-md: 32px; /* buttons, selects, inputs */
+  --h-lg: 40px; /* large inputs, auth fields */
+  --side-w: 256px;
+  --side-row: 32px;
   --row-h: 40px;
-  --card-pad: 10px;
-  --topbar-h: 46px;
-  /* one horizontal content edge shared by breadcrumb, page headers, toolbars, lists, tables and boards */
-  --gutter: 24px;
+  --card-pad: var(--space-150);
+  --topbar-h: 48px;
+  /* one horizontal content edge shared by breadcrumb, page headers, toolbars, lists, tables and boards.
+     atlassian grid margin: 32px from the m breakpoint (1024px), 16px below it */
+  --gutter: var(--space-400);
+  /* page widths: atlassian fixed-wide 1296px and fixed-narrow 864px, margins included */
+  --page-w: 1296px;
+  --page-narrow: 864px;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
@@ -199,9 +212,9 @@
   --acc-d: #d9d6cf;
 }
 :root[data-side='compact'] {
-  --side-row: 26px;
+  --side-row: var(--h-sm);
 }
 :root[data-density='compact'] {
-  --row-h: 34px;
-  --card-pad: 8px;
+  --row-h: var(--h-md);
+  --card-pad: var(--space-100);
 }

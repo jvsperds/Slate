@@ -7,11 +7,11 @@ import { TEMPLATES } from '../overlays/modals.js';
 import { strengthMeter } from './settings.js';
 
 const badge = (icon, c) =>
-  `<div style="display:flex;justify-content:center"><span class="ftype" style="--c:${c};width:44px;height:44px;border-radius:11px">${ic(icon, 20)}</span></div>`;
+  `<div style="display:flex;justify-content:center"><span class="ftype" style="--c:${c};width:44px;height:44px;border-radius:var(--r-xl)">${ic(icon, 20)}</span></div>`;
 export function authShell(inner, topRight = '') {
   return `<div class="auth"><div class="auth-top"><span class="brand">${LOGO(22)}</span><div class="row">${topRight}<button class="ibtn" data-a="toggleDark" data-tip="Toggle theme" aria-label="Toggle theme">${ic(effectiveDark() ? 'sun' : 'moon', 16)}</button></div></div>
     <div class="auth-c">${inner}</div>
-    <div class="auth-foot" style="padding:18px;font-size:12px">${LOGO(13)}</div></div>`;
+    <div class="auth-foot" style="padding:var(--space-250);font-size:var(--fs-xs)">${LOGO(13)}</div></div>`;
 }
 export const ferr = k => (S.ui.errors[k] ? `<span class="err" id="${k}-err">${ic('circle-alert', 12)}${esc(S.ui.errors[k])}</span>` : '');
 export const icls = k => (S.ui.errors[k] ? 'is-error' : '');
@@ -26,9 +26,9 @@ export function renderAuth() {
     <div style="display:flex;justify-content:center">${LOGO(30)}</div><h1>Welcome back</h1><p class="sub">Sign in to your workspace</p>
     ${e.login ? `<div class="alert danger" role="alert">${ic('circle-alert', 15)}<span>${esc(e.login)}</span></div>` : ''}
     <div class="field"><label class="label" for="l-email">Email</label><input class="input input-lg ${icls('email')}" id="l-email" type="email" value="${esc(f.email)}" autocomplete="email" aria-invalid="${!!e.email}" aria-describedby="email-err">${ferr('email')}</div>
-    <div class="field"><div class="row"><label class="label" for="l-pw">Password</label><span class="sp"></span><button type="button" class="link" style="font-size:12.5px" data-a="auth" data-v="forgot">Forgot password?</button></div>
-      <div class="inwrap"><input class="input input-lg ${icls('pw')}" id="l-pw" type="${S.ui.showPw ? 'text' : 'password'}" autocomplete="current-password" style="padding-right:38px" aria-invalid="${!!e.pw}"><button type="button" class="ibtn ibtn-sm" style="position:absolute;right:5px" data-a="toggleShowPw" aria-label="${S.ui.showPw ? 'Hide' : 'Show'} password">${ic(S.ui.showPw ? 'eye-off' : 'eye', 15)}</button></div>${ferr('pw')}</div>
-    <label class="row" style="font-size:13px;gap:8px;cursor:pointer"><input type="checkbox" class="check" id="l-rem" checked>Remember me for 30 days</label>
+    <div class="field"><div class="row"><label class="label" for="l-pw">Password</label><span class="sp"></span><button type="button" class="link" style="font-size:var(--fs-xs)" data-a="auth" data-v="forgot">Forgot password?</button></div>
+      <div class="inwrap"><input class="input input-lg ${icls('pw')}" id="l-pw" type="${S.ui.showPw ? 'text' : 'password'}" autocomplete="current-password" style="padding-right:var(--space-500)" aria-invalid="${!!e.pw}"><button type="button" class="ibtn ibtn-sm" style="position:absolute;right:5px" data-a="toggleShowPw" aria-label="${S.ui.showPw ? 'Hide' : 'Show'} password">${ic(S.ui.showPw ? 'eye-off' : 'eye', 15)}</button></div>${ferr('pw')}</div>
+    <label class="row" style="font-size:var(--fs);gap:var(--space-100);cursor:pointer"><input type="checkbox" class="check" id="l-rem" checked>Remember me for 30 days</label>
     <button class="btn btn-primary btn-lg btn-block" data-a="doLogin" id="login-btn">Sign in</button>
     </form>`,
     );
@@ -49,10 +49,10 @@ export function renderAuth() {
     if (c.error) return problem("This app can't connect", esc(c.error));
     return authShell(`<div class="auth-card">${badge('plug', 'var(--accent)')}<h1>Connect ${esc(c.name)}?</h1>
     <p class="sub">It will be able to see and change projects and tasks in Slate as you. You will go to <b>${esc(c.host)}</b>. Only continue if you started this yourself.</p>
-    <label class="row" style="font-size:13px;gap:8px;cursor:pointer"><input type="checkbox" class="check" id="oa-ro">Read only: it can't change anything</label>
+    <label class="row" style="font-size:var(--fs);gap:var(--space-100);cursor:pointer"><input type="checkbox" class="check" id="oa-ro">Read only: it can't change anything</label>
     <button class="btn btn-primary btn-lg btn-block" data-a="consentYes" id="oa-yes">Allow</button>
     <button class="btn btn-secondary btn-lg btn-block" data-a="consentNo" id="oa-no">Don't allow</button>
-    <p class="faint" style="font-size:12.5px;text-align:center">You can end this at any time in Settings → API keys & MCP.</p></div>`);
+    <p class="faint" style="font-size:var(--fs-xs);text-align:center">You can end this at any time in Settings → API keys & MCP.</p></div>`);
   }
   if (s === 'offline')
     return problem(
@@ -104,7 +104,7 @@ export function renderOnboarding() {
   const o = S.ui.onbData;
   const N = 6;
   const nav = (next = 'Continue', skip = false) =>
-    `<div class="row" style="margin-top:6px">${st > 0 && st < 5 ? `<button class="btn btn-ghost" data-a="onbBack">${ic('arrow-left', 14)}Back</button>` : ''}<span class="sp"></span>${skip ? `<button class="btn btn-ghost" data-a="onbNext" data-skip="1">Skip for now</button>` : ''}<button class="btn btn-primary btn-lg" data-a="onbNext" id="onb-next">${next}${ic('arrow-right', 15)}</button></div>`;
+    `<div class="row" style="margin-top:var(--space-075)">${st > 0 && st < 5 ? `<button class="btn btn-ghost" data-a="onbBack">${ic('arrow-left', 14)}Back</button>` : ''}<span class="sp"></span>${skip ? `<button class="btn btn-ghost" data-a="onbNext" data-skip="1">Skip for now</button>` : ''}<button class="btn btn-primary btn-lg" data-a="onbNext" id="onb-next">${next}${ic('arrow-right', 15)}</button></div>`;
   const opt = (k, v, icon, n, s) =>
     `<button class="opt ${o[k] === v ? 'on' : ''}" role="radio" aria-checked="${o[k] === v}" data-a="onbSet" data-k="${k}" data-v="${v}">${ic(icon, 18)}<b>${n}</b>${s ? `<span>${s}</span>` : ''}</button>`;
   let body;
@@ -140,10 +140,10 @@ export function renderOnboarding() {
       .map(t => opt('tmpl', t.id, t.icon, t.name, t.tasks.length + ' starter tasks'))
       .join('')}</div>${nav()}`;
   if (st === 4)
-    body = `<h1>Invite your team</h1><p class="sub">${S.ui.canMail ? 'Each person gets an email with a personal link.' : "You'll get a personal invite link for each person to pass on."}</p><div class="col" style="gap:8px">${[0, 1, 2].map(i => `<input class="input input-lg" id="o-inv-${i}" placeholder="teammate@company.com" type="email" value="${esc(o.invites[i] || '')}" data-in="onbInv" data-i="${i}" aria-label="Teammate email ${i + 1}">`).join('')}</div>${nav('Continue', true)}`;
+    body = `<h1>Invite your team</h1><p class="sub">${S.ui.canMail ? 'Each person gets an email with a personal link.' : "You'll get a personal invite link for each person to pass on."}</p><div class="col" style="gap:var(--space-100)">${[0, 1, 2].map(i => `<input class="input input-lg" id="o-inv-${i}" placeholder="teammate@company.com" type="email" value="${esc(o.invites[i] || '')}" data-in="onbInv" data-i="${i}" aria-label="Teammate email ${i + 1}">`).join('')}</div>${nav('Continue', true)}`;
   if (st === 5) {
     const n = o.invites.filter(Boolean).length;
-    body = `<div style="display:flex;justify-content:center"><span class="ftype ready-badge" style="--c:var(--green);width:48px;height:48px;border-radius:12px">${ic('circle-check', 22)}</span></div><h1>Your workspace is ready</h1><p class="sub">Here's what we'll set up for you.</p>
+    body = `<div style="display:flex;justify-content:center"><span class="ftype ready-badge" style="--c:var(--green);width:48px;height:48px;border-radius:var(--r-xl)">${ic('circle-check', 22)}</span></div><h1>Your workspace is ready</h1><p class="sub">Here's what we'll set up for you.</p>
     <div class="panel">${[
       ['building-2', `Workspace “${esc(o.ws || 'My Workspace')}”`, 'You are the owner'],
       [
@@ -159,7 +159,7 @@ export function renderOnboarding() {
     ]
       .map(
         ([i, t, s]) =>
-          `<div class="row ready-row" style="padding:12px 14px;border-top:1px solid var(--divider);gap:12px"><span class="ftype" style="--c:var(--accent)">${ic(i, 14)}</span><div class="grow"><div style="font-weight:500">${t}</div><div class="faint" style="font-size:12px">${s}</div></div><span class="ok" style="color:var(--green);display:inline-flex">${ic('check', 15)}</span></div>`,
+          `<div class="row ready-row" style="padding:var(--space-150) var(--space-200);border-top:1px solid var(--divider);gap:var(--space-150)"><span class="ftype" style="--c:var(--accent)">${ic(i, 14)}</span><div class="grow"><div style="font-weight:500">${t}</div><div class="faint" style="font-size:var(--fs-xs)">${s}</div></div><span class="ok" style="color:var(--green);display:inline-flex">${ic('check', 15)}</span></div>`,
       )
       .join('')}</div>
     <button class="btn btn-primary btn-lg btn-block" data-a="onbFinish">Open workspace${ic('arrow-right', 15)}</button>`;
@@ -167,7 +167,7 @@ export function renderOnboarding() {
   return authShell(
     `<div class="auth-card onb${S.ui.fx.step ? ' fx-step' : ''}" style="max-width:${st === 5 ? 440 : 560}px">
     <div class="steps" aria-label="Step ${st + 1} of ${N}">${Array.from({ length: N }, (_, i) => `<i class="${i <= st ? 'on' : ''} ${i === st ? 'cur' : ''}"></i>`).join('')}</div>
-    <div class="faint" style="text-align:center;font-size:12px">Step ${st + 1} of ${N}</div>
+    <div class="faint" style="text-align:center;font-size:var(--fs-xs)">Step ${st + 1} of ${N}</div>
     ${body}</div>`,
     `<button class="btn btn-ghost btn-sm" data-a="onbExit">Exit setup</button>`,
   );

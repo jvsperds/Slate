@@ -45,15 +45,15 @@ export function pageOverview() {
             const ts = tasksOf(p.id);
             const pr = progressOf(p.id);
             const ov = ts.filter(isOver).length;
-            return `<tr data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" data-mouse><td><span class="row">${pIcon(p, '', 14)}<a class="trunc" href="${hashFor('project', { id: p.id, tab: 'overview' })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" style="font-weight:500">${esc(p.name)}</a></span></td><td><span class="row">${av(p.lead, 'sm')}<span class="muted trunc">${esc(mem(p.lead)?.name.split(' ')[0])}</span></span></td><td>${pStatus(p.status)}</td><td class="c-prog"><span class="row">${progBar(pr, p.status === 'complete' ? 'green' : p.status === 'risk' ? 'red' : '', `${p.name} progress`)}<span class="num faint pct">${pr}%</span></span></td><td class="num num-c" data-label="Open">${ts.filter(t => t.status !== 'done').length}</td><td class="num num-c ${ov ? 'bad' : 'faint'}" data-label="Overdue">${ov}</td><td class="num muted" data-label="Due">${fmtDate(p.due)}</td></tr>`;
+            return `<tr data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" data-mouse><td><span class="row">${pIcon(p, '', 14)}<a href="${hashFor('project', { id: p.id, tab: 'overview' })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" style="font-weight:500">${esc(p.name)}</a></span></td><td><span class="row">${av(p.lead, 'sm')}<span class="muted trunc">${esc(mem(p.lead)?.name.split(' ')[0])}</span></span></td><td>${pStatus(p.status)}</td><td class="c-prog"><span class="row">${progBar(pr, p.status === 'complete' ? 'green' : p.status === 'risk' ? 'red' : '', `${p.name} progress`)}<span class="num faint pct">${pr}%</span></span></td><td class="num num-c" data-label="Open">${ts.filter(t => t.status !== 'done').length}</td><td class="num num-c ${ov ? 'bad' : 'faint'}" data-label="Overdue">${ov}</td><td class="num muted" data-label="Due">${fmtDate(p.due)}</td></tr>`;
           })
           .join('')}
         </tbody></table></div>
       </section>
-      <section class="panel"><div class="panel-h"><h2>Planned hours per week</h2><div class="acts"><span class="faint" style="font-size:11.5px">What is left of the estimates, over 8-hour days</span></div></div>
+      <section class="panel"><div class="panel-h"><h2>Planned hours per week</h2><div class="acts"><span class="faint" style="font-size:var(--fs-xs)">What is left of the estimates, over 8-hour days</span></div></div>
         ${
           planned.length
-            ? `<div style="overflow-x:auto"><table class="perm-t" style="min-width:600px"><thead><tr><th style="padding-left:14px">Person</th>${weeks.map(w => `<th>${MON[parse(w).getMonth()]} ${parse(w).getDate()}</th>`).join('')}<th title="Open tasks without a due date or an estimate that can be read">Unplanned</th></tr></thead><tbody>${planned
+            ? `<div style="overflow-x:auto"><table class="perm-t" style="min-width:600px"><thead><tr><th style="padding-left:var(--space-200)">Person</th>${weeks.map(w => `<th>${MON[parse(w).getMonth()]} ${parse(w).getDate()}</th>`).join('')}<th title="Open tasks without a due date or an estimate that can be read">Unplanned</th></tr></thead><tbody>${planned
                 .map(({ m }) => {
                   const { mins, unplanned } = plan.people.get(m.id);
                   const cell = (n, i) => {
@@ -61,7 +61,7 @@ export function pageOverview() {
                     const what = `${fmtMins(Math.round(n))} planned, ${fmtMins(plan.fits[i])} available`;
                     return `<td class="num" title="${what}" style="${over ? 'color:var(--red);font-weight:600' : n ? '' : 'color:var(--text-3)'}">${n ? `${Math.round(n / 6) / 10}h` : '–'}${over ? '<span class="sr"> overbooked</span>' : ''}</td>`;
                   };
-                  return `<tr><td style="padding-left:14px"><button class="row" data-a="go" data-r="member" data-id="${m.id}">${av(m.id, 'sm', false)}<span class="trunc">${esc(m.name)}</span></button></td>${mins.map(cell).join('')}<td class="num ${unplanned ? '' : 'faint'}">${unplanned}</td></tr>`;
+                  return `<tr><td style="padding-left:var(--space-200)"><button class="row" data-a="go" data-r="member" data-id="${m.id}">${av(m.id, 'sm', false)}<span class="trunc">${esc(m.name)}</span></button></td>${mins.map(cell).join('')}<td class="num ${unplanned ? '' : 'faint'}">${unplanned}</td></tr>`;
                 })
                 .join('')}</tbody></table></div>`
             : '<div class="panel-b faint">No open tasks are assigned</div>'
@@ -70,26 +70,26 @@ export function pageOverview() {
       </div>
       <div class="stack">
         <section class="panel"><div class="panel-h"><h2>Tasks by status</h2></div><div class="panel-b">
-          <div class="stackbar" style="height:10px;margin-bottom:12px">${counts.map(c => `<i style="width:${(c.n / Math.max(all.length, 1)) * 100}%;background:var(--st-${c.s.id})" title="${c.s.name}: ${c.n}"></i>`).join('')}</div>
-          ${counts.map(c => `<div class="row" style="height:28px;font-size:13px">${stIcon(c.s.id)}<span class="grow">${c.s.name}</span><span class="num muted">${c.n}</span><span class="num faint" style="width:36px;text-align:right">${Math.round((c.n / Math.max(all.length, 1)) * 100)}%</span></div>`).join('')}
+          <div class="stackbar" style="height:10px;margin-bottom:var(--space-150)">${counts.map(c => `<i style="width:${(c.n / Math.max(all.length, 1)) * 100}%;background:var(--st-${c.s.id})" title="${c.s.name}: ${c.n}"></i>`).join('')}</div>
+          ${counts.map(c => `<div class="row" style="height:28px;font-size:var(--fs)">${stIcon(c.s.id)}<span class="grow">${c.s.name}</span><span class="num muted">${c.n}</span><span class="num faint" style="width:36px;text-align:right">${Math.round((c.n / Math.max(all.length, 1)) * 100)}%</span></div>`).join('')}
         </div></section>
-        <section class="panel"><div class="panel-h"><h2>Workload</h2><div class="acts"><span class="faint" style="font-size:11.5px">Open tasks per person</span></div></div><div class="panel-b">
+        <section class="panel"><div class="panel-h"><h2>Workload</h2><div class="acts"><span class="faint" style="font-size:var(--fs-xs)">Open tasks per person</span></div></div><div class="panel-b">
           ${load
             .map(
               l =>
-                `<div class="row" style="height:30px;font-size:13px;cursor:pointer" data-a="go" data-r="member" data-id="${l.m.id}">${av(l.m.id, 'sm', false)}<span style="width:96px" class="trunc">${esc(l.m.name.split(' ')[0])}</span><span class="grow" style="display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--surface-3)"><span style="display:flex;width:${(l.ts.length / maxL) * 100}%">${STATUSES.filter(
+                `<div class="row" style="height:var(--h-md);font-size:var(--fs);cursor:pointer" data-a="go" data-r="member" data-id="${l.m.id}">${av(l.m.id, 'sm', false)}<span style="width:96px" class="trunc">${esc(l.m.name.split(' ')[0])}</span><span class="grow" style="display:flex;height:8px;border-radius:var(--r-sm);overflow:hidden;background:var(--surface-3)"><span style="display:flex;width:${(l.ts.length / maxL) * 100}%">${STATUSES.filter(
                   s => s.id !== 'done',
                 )
                   .map(s => {
                     const n = l.ts.filter(t => t.status === s.id).length;
                     return n ? `<i style="display:block;flex:${n};background:var(--st-${s.id})"></i>` : '';
                   })
-                  .join('')}</span></span><span class="num muted" style="width:22px;text-align:right">${l.ts.length}</span></div>`,
+                  .join('')}</span></span><span class="num muted" style="width:24px;text-align:right">${l.ts.length}</span></div>`,
             )
             .join('')}
         </div></section>
         <section class="panel"><div class="panel-h"><h2>Current and next phases</h2></div><div class="panel-b">
-          ${phases.map(m => `<div class="row" style="height:32px;font-size:13px;cursor:pointer" data-a="go" data-r="project" data-id="${m.p.id}" data-tab="timeline"><span class="pdot" style="--c:${pColor(m.p)}"></span><span class="grow trunc">${esc(m.name)} <span class="faint">· ${esc(m.p.name)}</span></span><span class="num muted">${phaseDates(m)}</span></div>`).join('') || '<div class="faint">No current or upcoming phases</div>'}
+          ${phases.map(m => `<div class="row" style="height:var(--h-md);font-size:var(--fs);cursor:pointer" data-a="go" data-r="project" data-id="${m.p.id}" data-tab="timeline"><span class="pdot" style="--c:${pColor(m.p)}"></span><span class="grow trunc">${esc(m.name)} <span class="faint">· ${esc(m.p.name)}</span></span><span class="num muted">${phaseDates(m)}</span></div>`).join('') || '<div class="faint">No current or upcoming phases</div>'}
         </div></section>
       </div>
     </div>

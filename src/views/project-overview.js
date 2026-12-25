@@ -78,7 +78,7 @@ export function projOverview(p) {
           <dt>${ic('user', 14)}Lead</dt><dd><span class="pillbtn">${av(p.lead, 'sm', false)}${esc(mem(p.lead)?.name)}</span></dd>
           <dt>${ic('users', 14)}Team</dt><dd><button class="pillbtn" data-a="go" data-r="team" data-id="${p.team}">${ic(TM[p.team].icon, 13)}${esc(TM[p.team].name)}</button></dd>
           <dt>${ic('calendar', 14)}Start</dt><dd><span class="pillbtn num">${p.start ? fmtDate(p.start, true) : 'Not set'}</span></dd>
-          <dt>${ic('timer', 14)}Estimated</dt><dd><span class="pillbtn num">${fmtMins(sum(ests))}</span>${unread ? `<span class="faint" style="font-size:12px">${unread} open task${unread > 1 ? 's' : ''} without a readable estimate</span>` : ''}</dd>
+          <dt>${ic('timer', 14)}Estimated</dt><dd><span class="pillbtn num">${fmtMins(sum(ests))}</span>${unread ? `<span class="faint" style="font-size:var(--fs-xs)">${unread} open task${unread > 1 ? 's' : ''} without a readable estimate</span>` : ''}</dd>
           <dt>${ic('clock', 14)}Tracked</dt><dd><span class="pillbtn num">${fmtMins(sum(ts.map(t => minsOf(t.id))))}</span></dd>
           <dt>${ic('user-plus', 14)}Members</dt><dd><button class="pillbtn" data-a="share" data-id="${p.id}">${avStack(p.members, 6)}<span class="faint">${p.members.length}</span></button></dd>
         </dl></div>`,
@@ -105,7 +105,7 @@ export function projActivity(p) {
   const all = D().activity.filter(a => a.project === p.id);
   const b = {};
   all.forEach(a => (b[dayBucket(a.at)] ||= []).push(a));
-  return `<div class="page" style="max-width:780px;padding-top:18px">${
+  return `<div class="page" style="max-width:var(--page-narrow);padding-top:var(--space-250)">${
     all.length
       ? Object.entries(b)
           .map(([k, list]) => `<div class="day-h">${k}</div><div class="feed lined">${list.map(a => actHtml(a)).join('')}</div>`)
