@@ -26,7 +26,7 @@ import { fileType, fsize } from '../ui/helpers.js';
 import { effectiveDark } from '../core/theme.js';
 import { mutate, toast } from '../ui/toast.js';
 import { ROUTE_NAMES, autosize, focusKey, fxSet, go, render } from '../shell/render.js';
-import { viewOf } from '../shell/view-engine.js';
+import { projectFilterKey, viewOf } from '../shell/view-engine.js';
 import { tlOf } from '../views/timeline.js';
 import { TEMPLATES, closeModal, openModal } from '../overlays/modals.js';
 import { closePop, openPop, selProject, tgt } from '../overlays/popovers.js';
@@ -47,7 +47,6 @@ export function nextKey(p) {
 }
 export function createTask(f) {
   const p = proj(f.project);
-  const maxO = Math.max(0, ...D().tasks.map(t => t.order));
   const t = Object.assign(
     {
       project: p.id,
@@ -69,7 +68,7 @@ export function createTask(f) {
       estimate: null,
       created: Date.now(),
       updated: Date.now(),
-      order: maxO + 1,
+      order: f.order ?? D().tasks.reduce((max, t) => Math.max(max, t.order), 0) + 1,
       fav: false,
       recur: null,
       custom: {},
@@ -259,15 +258,19 @@ A.goTasks = el => {
   go('tasks');
 };
 A.goFilteredList = el => {
-  const v = viewOf('p:' + el.dataset.id);
-  v.filters = [{ f: 'status', op: 'is', v: [el.dataset.st] }];
-  v.group = 'status';
-  go('project', { id: el.dataset.id, tab: 'list' }, { tab: true });
+  const id = el.dataset.id;
+  viewOf(projectFilterKey(id, 'list')).filters = [{ f: 'status', op: 'is', v: [el.dataset.st] }];
+  viewOf('p:' + id).group = 'status';
+  save();
+  go('project', { id, tab: 'list' }, { tab: true });
 };
 A.goPhase = el => {
-  Object.assign(viewOf('p:' + el.dataset.id), { filters: [], q: '', group: 'phase' });
-  delete S.ui.collapsedGroups[`p:${el.dataset.id}:${el.dataset.v}`];
-  go('project', { id: el.dataset.id, tab: 'list' }, { tab: true });
+  const id = el.dataset.id;
+  Object.assign(viewOf(projectFilterKey(id, 'list')), { filters: [], q: '' });
+  viewOf('p:' + id).group = 'phase';
+  delete S.ui.collapsedGroups[`p:${id}:${el.dataset.v}`];
+  save();
+  go('project', { id, tab: 'list' }, { tab: true });
 };
 
 /* ---------- theme ---------- */
@@ -303,12 +306,12 @@ A.ctxBtn = el => {
   const r = el.getBoundingClientRect();
   const d = el.dataset;
   const p = S.ui.pop;
-  if (p && p.type === 'ctx' && p.id === d.id && p.ctx === d.ctx) {
+  if (p && p.type === 'ctx' && p.id === d.id && p.ctx === d.ctx && p.gk === d.gk) {
     closePop();
     return;
   }
   S.ui.popOpener = focusKey(el);
-  S.ui.pop = { type: 'ctx', ctx: d.ctx, id: d.id, key: d.key, vid: d.vid, x: r.left, y: r.bottom + 4, top: r.top, w: r.width };
+  S.ui.pop = { type: 'ctx', ctx: d.ctx, id: d.id, key: d.key, vid: d.vid, gk: d.gk, x: r.left, y: r.bottom + 4, top: r.top, w: r.width };
   render();
   $('.pop.floating .mi')?.focus({ preventScroll: true });
 };
@@ -738,11 +741,28 @@ A.commitComposer = () => {
     A.cancelComposer();
     return;
   }
-  const f = { title: v, ...c.gb };
+  const titles = el.hasAttribute('data-bulk-lines')
+    ? v
+        .split(/\r\n?|\n/)
+        .map(line => line.trim())
+        .filter(Boolean)
+    : [v];
+  if (titles.some(title => title.length > 500)) {
+    toast('Task titles must be 500 characters or fewer.', { kind: 'err' });
+    return;
+  }
+  // Leave room in the 5 MiB sync request for each task's metadata.
+  if (titles.length > 1 && (titles.length > 5000 || new TextEncoder().encode(JSON.stringify(titles)).length + titles.length * 1024 > 5 * 1024 * 1024)) {
+    toast('This list is too large. Paste it in smaller batches.', { kind: 'err' });
+    return;
+  }
+  const f = { ...c.gb };
   f.project = f.project || projectFromKey(c.ctx) || curProjectId() || visibleProjects()[0]?.id;
   if (!f.project) return A.newTask();
   if (c.ctx === 'mytasks') f.assignee = D().me;
-  mutate(() => createTask(f));
+  const order = D().tasks.reduce((max, t) => Math.max(max, t.order), 0);
+  mutate(() => titles.forEach((title, index) => createTask({ ...f, title, order: order + index + 1 })));
+  if (titles.length > 1) toast(`Created ${titles.length} tasks`);
   setTimeout(() => $('#composer-in')?.focus(), 0);
 };
 KEY.commitTitle = el => DBL._commitTitle(el);
@@ -1104,6 +1124,20 @@ IN.viewQ = el => {
   viewOf(el.dataset.key).q = el.value;
   render();
 };
+IN.boardLane = el => {
+  viewOf(el.dataset.key).boardLane = el.value;
+  S.ui.composer = null;
+  save();
+  render();
+};
+A.toggleBoardField = el => {
+  const v = viewOf(el.dataset.key);
+  const id = el.dataset.v;
+  const fields = v.boardFields || [];
+  v.boardFields = fields.includes(id) ? fields.filter(f => f !== id) : [...fields, id];
+  save();
+  render();
+};
 A.addFilter = el => {
   const v = viewOf(el.dataset.key);
   v.filters.push({ f: el.dataset.f, op: 'is', v: [] });
@@ -1157,14 +1191,15 @@ IN.fOp = el => {
   render();
 };
 A.saveView = el => {
-  const k = 'p:' + el.dataset.id;
-  openModal({ type: 'saveView', pid: el.dataset.id, nf: viewOf(k).filters.length });
+  const key = projectFilterKey(el.dataset.id, S.ui.params.tab);
+  const filters = key ? structuredClone(viewOf(key).filters) : [];
+  openModal({ type: 'saveView', pid: el.dataset.id, filters, nf: filters.length });
 };
 A.saveViewSubmit = () => {
   const m = S.ui.modals[S.ui.modals.length - 1];
   const name = $('#sv-name').value.trim() || 'Untitled view';
   const type = $('#sv-type').value;
-  const sv = { id: uid('v'), project: m.pid, name, type, filters: JSON.parse(JSON.stringify(viewOf('p:' + m.pid).filters)) };
+  const sv = { id: uid('v'), project: m.pid, name, type, filters: m.filters };
   D().savedViews.push(sv);
   save();
   S.ui.modals.pop();
@@ -1198,28 +1233,45 @@ A.delView = el => {
 };
 
 /* board column menu */
+A.boardMove = el => {
+  const p = proj(projectFromKey(S.ui.pop?.key));
+  const column = p && colsOf(p).find(c => c.id === el.dataset.v);
+  const cards = $$('.board [data-a="selRow"]:checked').map(input => task(input.dataset.id));
+  const ts = cards.filter(t => t && t.project === p?.id && !t.archived && colOf(p, t).id !== column?.id);
+  S.ui.pop = null;
+  if (!column || !ts.length) return render();
+  const snap = snapshot();
+  mutate(() => {
+    ts.forEach(t => applyPatch(t, colPatch(p, column)));
+    S.ui.sel.clear();
+  });
+  ($(`.board .board-select[data-id="${CSS.escape(ts[0].id)}"]`) || $('[data-in="boardLane"]'))?.focus({ preventScroll: true });
+  toast(`Moved ${ts.length} task${ts.length === 1 ? '' : 's'} to ${column.name}`, { action: 'Undo', onAction: () => restore(snap) });
+};
 A.toggleCol = el => {
   delete S.ui.collapsedCols[el.dataset.ck];
   render();
 };
 A.colCollapse = el => {
-  S.ui.collapsedCols[S.ui.pop.key + ':' + el.dataset.id] = true;
+  const { key } = S.ui.pop;
+  colTasks(key, el.dataset.id).forEach(t => S.ui.sel.delete(t.id));
+  S.ui.collapsedCols[key + ':' + el.dataset.id] = true;
   S.ui.pop = null;
   render();
 };
 A.colAdd = el => {
-  const key = S.ui.pop.key;
-  const p = proj(projectFromKey(key));
-  const c = colsOf(p).find(x => x.id === el.dataset.id);
-  S.ui.pop = null;
-  A.startComposer({ dataset: { ctx: key, group: c.id, gb: JSON.stringify({ ...colPatch(p, c), ...(p && { project: p.id }) }) } });
+  const { key, gk } = S.ui.pop;
+  const add = $$('[data-a="startComposer"][data-gk]').find(button => button.dataset.ctx === key && button.dataset.gk === (gk || el.dataset.id));
+  if (add) A.startComposer(add);
 };
-export function colTasks(key, id) {
+export function colTasks(key, id, group) {
   const p = proj(projectFromKey(key));
-  return (p ? tasksOf(p.id) : allTasks()).filter(t => colOf(p, t).id === id);
+  const menu = $$('.board [data-ctx="column"]').find(button => button.dataset.key === key && button.dataset.gk === group);
+  const { laneField, laneValue } = menu?.closest('[data-drop-col]')?.dataset || {};
+  return (p ? tasksOf(p.id) : allTasks()).filter(t => colOf(p, t).id === id && (!laneField || (t[laneField] || '') === laneValue));
 }
 A.colDoneAll = el => {
-  const ts = colTasks(S.ui.pop.key, el.dataset.id);
+  const ts = colTasks(S.ui.pop.key, el.dataset.id, S.ui.pop.gk);
   S.ui.pop = null;
   if (!ts.length) {
     render();
@@ -1230,7 +1282,7 @@ A.colDoneAll = el => {
     toast(`Marked ${ts.length} tasks as done`, { action: 'Undo', onAction: () => restore(snap) });
 };
 A.colArchive = el => {
-  const ts = colTasks(S.ui.pop.key, el.dataset.id);
+  const ts = colTasks(S.ui.pop.key, el.dataset.id, S.ui.pop.gk);
   S.ui.pop = null;
   const snap = snapshot();
   if (
@@ -1244,7 +1296,7 @@ A.colArchive = el => {
     toast(`Archived ${ts.length} completed tasks`, { action: 'Undo', onAction: () => restore(snap) });
 };
 A.colSortPrio = el => {
-  const ts = colTasks(S.ui.pop.key, el.dataset.id).sort((a, b) => PR[b.priority].w - PR[a.priority].w);
+  const ts = colTasks(S.ui.pop.key, el.dataset.id, S.ui.pop.gk).sort((a, b) => PR[b.priority].w - PR[a.priority].w);
   const base = Math.min(...ts.map(t => t.order));
   S.ui.pop = null;
   mutate(() => ts.forEach((t, i) => (t.order = base + i * 0.001)));

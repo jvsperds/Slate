@@ -75,6 +75,7 @@ export function hashFor(route, p = {}) {
   return '#' + [route, ...at].filter(Boolean).map(encodeURIComponent).join('/');
 }
 export const task = id => D().tasks.find(t => t.id === id);
+export const openBlockers = t => (t && t.status !== 'done' ? t.deps.map(task).filter(dep => dep && dep.status !== 'done') : []);
 export const label = id => D().labels.find(l => l.id === id);
 export const pColor = p => PCOLORS[p?.color] || PCOLORS.slate;
 export const colOfTask = t => colOf(proj(t.project), t);
@@ -95,6 +96,7 @@ export const fieldVal = (t, f) => fieldValue(f, t.custom[f.id] ?? null) ?? null;
 export function projectFromKey(key) {
   if (!key) return null;
   if (key.startsWith('p:')) return key.slice(2);
+  if (key.startsWith('pf:')) return key.slice(key.indexOf(':', 3) + 1);
   if (key.startsWith('sv:')) return D().savedViews.find(v => v.id === key.slice(3))?.project;
   return null;
 }

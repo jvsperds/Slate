@@ -69,7 +69,11 @@ document.addEventListener('dragover', e => {
     $$('.bcol.over').forEach(x => x !== col && x.classList.remove('over'));
     col.classList.add('over');
     const body = col.querySelector('[data-col-body]');
-    if (!body) return;
+    DRAG.before = null;
+    if (!body || viewOf(col.dataset.key).sort.f !== 'manual') {
+      $('.drop-line')?.remove();
+      return;
+    }
     const cards = [...body.querySelectorAll('.kcard:not(.dragging)')];
     const after = cards.find(c => {
       const r = c.getBoundingClientRect();
@@ -82,8 +86,6 @@ document.addEventListener('dragover', e => {
     }
     const ref = after || body.querySelector('.addcard, .composer');
     if (line.nextSibling !== ref || line.parentNode !== body) body.insertBefore(line, ref);
-    DRAG.col = col.dataset.dropCol;
-    DRAG.key = col.dataset.key;
     DRAG.before = after ? after.dataset.dragCard : null;
   } else if (DRAG.type === 'row') {
     const row = e.target.closest('.trow[data-task-row]');
@@ -136,25 +138,35 @@ document.addEventListener('drop', e => {
   const d = DRAG;
   DRAG = null;
   clearDropMarks();
-  if (d.type === 'card' && d.col) {
+  if (d.type === 'card') {
+    const target = e.target.closest('[data-drop-col]');
+    if (!target) return;
     const t = task(d.id);
-    const p = proj(projectFromKey(d.key));
-    const to = colsOf(p).find(c => c.id === d.col);
+    const { key, dropCol, laneField, laneValue } = target.dataset;
+    const p = proj(projectFromKey(key));
+    const to = colsOf(p).find(c => c.id === dropCol);
+    if (!t || !to) return;
+    const lane = laneValue || null;
+    const moved = colOf(p, t).id !== dropCol;
+    const changedLane = laneField && (t[laneField] || null) !== lane;
+    const manual = viewOf(key).sort.f === 'manual';
+    if (!manual && !moved && !changedLane) return;
     const colTs = D()
-      .tasks.filter(x => (!p || x.project === p.id) && colOf(p, x).id === d.col && x.id !== t.id && !x.archived)
+      .tasks.filter(
+        x => (!p || x.project === p.id) && colOf(p, x).id === dropCol && x.id !== t.id && !x.archived && (!laneField || (x[laneField] || null) === lane),
+      )
       .sort((a, b) => a.order - b.order);
-    let order;
-    if (d.before) {
-      const i = colTs.findIndex(x => x.id === d.before);
+    const i = colTs.findIndex(x => x.id === d.before);
+    let order = colTs.length ? colTs[colTs.length - 1].order + 1 : t.order;
+    if (i >= 0) {
       const prev = colTs[i - 1];
       const nx = colTs[i];
       order = prev ? (prev.order + nx.order) / 2 : nx.order - 1;
-    } else order = colTs.length ? colTs[colTs.length - 1].order + 1 : t.order;
-    const moved = colOf(p, t).id !== d.col;
+    }
     fxSet({ moved: t.id });
     mutate(() => {
-      t.order = order;
-      if (moved) applyPatch(t, colPatch(p, to));
+      if (manual) t.order = order;
+      applyPatch(t, { ...(moved && colPatch(p, to)), ...(changedLane && { [laneField]: lane }) });
     });
     if (moved) toast(`Moved “${t.title}” to ${to.name}`, { ms: 2200 });
   } else if (d.type === 'row' && d.target) {

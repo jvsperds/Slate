@@ -43,7 +43,7 @@ For **Dockge with Nginx Proxy Manager on the same Docker host**, use:
 ```yaml
 services:
   slate:
-    image: ghcr.io/jvsperds/slate:1.7.0
+    image: ghcr.io/jvsperds/slate:1.8.0
     restart: unless-stopped
     environment:
       HOST: '0.0.0.0'
