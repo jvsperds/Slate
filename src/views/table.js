@@ -54,7 +54,7 @@ export function tcell(t, c) {
       return `<td class="cell"><div class="cellbtn" data-a="pop" data-pop="project" data-id="${t.id}"><span class="row" style="gap:var(--space-075)"><span class="pdot" style="--c:${pColor(proj(t.project))}"></span><span class="trunc">${esc(proj(t.project).name)}</span></span></div></td>`;
   }
 }
-export function tableHtml(ts, key, p) {
+export function tableHtml(ts, key, p, filterKey = key) {
   const v = viewOf(key);
   if (p && !v._projHidden) {
     v._projHidden = true;
@@ -69,7 +69,7 @@ export function tableHtml(ts, key, p) {
       'search-x',
       'No results found',
       'No tasks match these filters.',
-      `<button class="btn btn-secondary btn-sm" data-a="clearFilters" data-key="${key}">Clear filters</button>`,
+      `<button class="btn btn-secondary btn-sm" data-a="clearFilters" data-key="${filterKey}">Clear filters</button>`,
     );
   return `<div class="tbl-wrap hide-m" data-keep="tbl:${key}"><table class="tbl" style="width:${totalW}px" aria-label="Tasks table">
     <colgroup>${cols.map(c => `<col data-col="${c[0]}" style="width:${w(c)}px">`).join('')}</colgroup>

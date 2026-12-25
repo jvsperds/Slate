@@ -96,6 +96,14 @@ export const filterFields = p => ({
 /* A filter can outlive its field. It then lets every task through. */
 export const filterField = (p, f) => filterFields(p)[f] || { name: 'Deleted field', icon: 'circle-help', opts: () => [] };
 const customField = (p, key) => key.startsWith('cf:') && p?.fields.find(f => 'cf:' + f.id === key);
+export function projectFilterKey(id, tab = 'board') {
+  if (tab.startsWith('v:')) return 'sv:' + tab.slice(2);
+  // Board keeps the filters from before project tabs had separate filters.
+  if (tab === 'board') return 'p:' + id;
+  if (['list', 'table', 'timeline', 'calendar'].includes(tab)) return `pf:${tab}:${id}`;
+  return null;
+}
+
 export function viewOf(key) {
   if (!S.views[key])
     S.views[key] = {
@@ -136,10 +144,10 @@ export function matchF(t, f, p) {
   } else hit = f.v.includes(t[f.f]);
   return f.op === 'not' ? !hit : hit;
 }
-export function applyView(ts, v, p) {
-  let out = ts.filter(t => v.filters.every(f => matchF(t, f, p)));
-  if (v.q) {
-    const q = v.q.toLowerCase();
+export function applyView(ts, v, p, { filters, q: query } = v) {
+  let out = ts.filter(t => filters.every(f => matchF(t, f, p)));
+  if (query) {
+    const q = query.toLowerCase();
     out = out.filter(t => t.title.toLowerCase().includes(q) || t.key.toLowerCase().includes(q));
   }
   return sortTasks(out, v.sort, p);
@@ -244,6 +252,8 @@ export function filterChips(key) {
 }
 export function viewToolbar(key, opt = {}) {
   const v = viewOf(key);
+  const filterKey = opt.filterKey || key;
+  const { filters, q } = viewOf(filterKey);
   const F = customField(proj(projectFromKey(key)), v.sort.f);
   const sortName =
     {
@@ -261,13 +271,13 @@ export function viewToolbar(key, opt = {}) {
       phase: 'Phase',
     }[F ? '' : v.sort.f] || (F ? esc(F.name) : 'Manual');
   return `<div class="toolbar" role="toolbar">
-    <div class="inwrap">${ic('search', 13)}<input class="input search-sm" id="vq-${key}" data-in="viewQ" data-key="${key}" placeholder="Search tasks" value="${esc(v.q)}" aria-label="Search tasks"></div>
-    <button class="btn btn-ghost ${v.filters.length ? 'on' : ''}" data-a="pop" data-pop="filter" data-key="${key}">${ic('list-filter', 14)}Filter${v.filters.length ? ` <span class="badge accent" style="height:16px;padding:0 var(--space-075)">${v.filters.length}</span>` : ''}</button>
+    <div class="inwrap">${ic('search', 13)}<input class="input search-sm" id="vq-${filterKey}" data-in="viewQ" data-key="${filterKey}" placeholder="Search tasks" value="${esc(q)}" aria-label="Search tasks"></div>
+    <button class="btn btn-ghost ${filters.length ? 'on' : ''}" data-a="pop" data-pop="filter" data-key="${filterKey}">${ic('list-filter', 14)}Filter${filters.length ? ` <span class="badge accent" style="height:16px;padding:0 var(--space-075)">${filters.length}</span>` : ''}</button>
     <button class="btn btn-ghost" data-a="pop" data-pop="sort" data-key="${key}">${ic('arrow-up-down', 14)}<span class="hide-m">Sort:</span> ${sortName}</button>
     ${opt.group !== false ? `<button class="btn btn-ghost" data-a="pop" data-pop="group" data-key="${key}">${ic('rows-3', 14)}<span class="hide-m">Group:</span> ${{ status: 'Status', priority: 'Priority', assignee: 'Assignee', project: 'Project', due: 'Due date', phase: 'Phase', none: 'None' }[v.group]}</button>` : ''}
     ${opt.cols ? `<button class="btn btn-ghost" data-a="pop" data-pop="cols" data-key="${key}">${ic('columns-3', 14)}Columns</button>` : ''}
     ${opt.extra || ''}
     <span class="sp"></span>
     ${opt.right || ''}
-  </div>${filterChips(key)}`;
+  </div>${filterChips(filterKey)}`;
 }

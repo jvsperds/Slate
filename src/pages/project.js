@@ -6,11 +6,11 @@ import { ic } from '../core/icons.js';
 import { PSTAT } from '../core/constants.js';
 import { D, S, canSee, hashFor, proj, tasksOf } from '../core/store.js';
 import { avStack, empty, pIcon } from '../ui/helpers.js';
-import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
+import { applyView, groupTasks, projectFilterKey, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { listHtml } from '../components/task-list.js';
 import { page404, stateDenied } from './errors.js';
 import { projActivity, projOverview } from '../views/project-overview.js';
-import { boardHtml } from '../views/board.js';
+import { boardControls, boardHtml } from '../views/board.js';
 import { tableHtml } from '../views/table.js';
 import { calendarHtml } from '../views/calendar.js';
 import { timelineHtml, tlControls } from '../views/timeline.js';
@@ -53,7 +53,10 @@ export function pageProject() {
   else if (tab === 'pages') body = pagesHtml(p);
   else if (tab === 'files') body = filesHtml(p.id);
   else if (tab === 'activity') body = projActivity(p);
-  else body = taskViewBody(tab, applyView(ts, viewOf(key), p), key, p);
+  else {
+    const filterKey = projectFilterKey(p.id, tab);
+    body = filterKey ? taskViewBody(tab, applyView(ts, viewOf(key), p, viewOf(filterKey)), key, p, filterKey) : page404();
+  }
 
   return `<div class="page flush">
     <div class="proj-h">
@@ -80,7 +83,7 @@ export function pageProject() {
     <div class="pbody${S.ui.fx.tab ? ' fx-tab' : ''}">${body}</div>
   </div>`;
 }
-export function taskViewBody(type, ts, key, p) {
+export function taskViewBody(type, ts, key, p, filterKey = key) {
   const v = viewOf(key);
   const addBtn = `<button class="btn btn-primary btn-sm" data-a="newTask" data-project="${p.id}">${ic('plus', 13)}New task</button>`;
   const noTasks = !tasksOf(p.id).length;
@@ -94,16 +97,17 @@ export function taskViewBody(type, ts, key, p) {
     'search-x',
     'No results found',
     'No tasks match these filters.',
-    `<button class="btn btn-secondary btn-sm" data-a="clearFilters" data-key="${key}">Clear filters</button>`,
+    `<button class="btn btn-secondary btn-sm" data-a="clearFilters" data-key="${filterKey}">Clear filters</button>`,
   );
-  if (type === 'board') return viewToolbar(key, { group: false, right: addBtn }) + (noTasks ? emptyAll : boardHtml(ts, key, { project: p.id }));
+  if (type === 'board')
+    return viewToolbar(key, { filterKey, group: false, right: addBtn, extra: boardControls(ts, key, p) }) + boardHtml(ts, key, { project: p.id });
   if (type === 'list')
     return (
-      viewToolbar(key, { right: addBtn }) +
+      viewToolbar(key, { filterKey, right: addBtn }) +
       `<div class="list-wrap">${noTasks && v.group === 'phase' && p.phases.length ? listHtml(groupTasks(ts, 'phase', p), key, { project: p.id, keepEmpty: true }) : noTasks ? emptyAll : !ts.length ? emptyFilter : listHtml(groupTasks(ts, v.group, p), key, { project: p.id })}</div>`
     );
-  if (type === 'table') return viewToolbar(key, { cols: true, right: addBtn }) + (noTasks ? emptyAll : tableHtml(ts, key, p));
-  if (type === 'calendar') return viewToolbar(key, { group: false, right: addBtn }) + calendarHtml(ts, { key, project: p.id, events: true });
-  if (type === 'timeline') return viewToolbar(key, { group: false, right: addBtn, extra: tlControls(key, p, ts) }) + timelineHtml(ts, key, p);
+  if (type === 'table') return viewToolbar(key, { filterKey, cols: true, right: addBtn }) + (noTasks ? emptyAll : tableHtml(ts, key, p, filterKey));
+  if (type === 'calendar') return viewToolbar(key, { filterKey, group: false, right: addBtn }) + calendarHtml(ts, { key, project: p.id, events: true });
+  if (type === 'timeline') return viewToolbar(key, { filterKey, group: false, right: addBtn, extra: tlControls(key, p, ts) }) + timelineHtml(ts, key, p);
   return page404();
 }

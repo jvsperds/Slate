@@ -2,7 +2,7 @@
 import { ic } from '../core/icons.js';
 import { colsOf } from '../core/constants.js';
 import { esc } from '../core/utils.js';
-import { D, me, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
+import { D, S, me, mem, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
 
 export function ctxMenu(p) {
   const I = (act, icon, label, extra = '', r = '') =>
@@ -63,7 +63,11 @@ export function ctxMenu(p) {
     return (
       `<div class="mh">${esc(c.name)}</div>` +
       I('colAdd', 'plus', 'Add task') +
-      I('colCollapse', 'fold-horizontal', 'Collapse column') +
+      I(
+        'colCollapse',
+        'fold-horizontal',
+        S.views[p.key]?.boardLane && S.views[p.key].boardLane !== 'none' ? 'Collapse column in all swimlanes' : 'Collapse column',
+      ) +
       (c.status !== 'done' ? I('colDoneAll', 'check-check', 'Mark all as done') : I('colArchive', 'archive', 'Archive completed')) +
       I('colSortPrio', 'arrow-down-wide-narrow', 'Sort by priority') +
       (pr ? sep + `<button class="mi" data-a="editColumns" data-id="${pr.id}">${ic('columns-3', 15)}Edit columns…</button>` : '')

@@ -2,7 +2,24 @@
 import { $, MOD, MONL, TODAY, WD, addD, dOff, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { EMOJIS, PRIOS, PSTAT, colsOf } from '../core/constants.js';
-import { D, S, allTasks, canSee, colOfTask, fieldVal, me, mem, phasesOf, phaseOf, pColor, proj, projectFromKey, task, visibleProjects } from '../core/store.js';
+import {
+  D,
+  S,
+  allTasks,
+  canSee,
+  colOfTask,
+  fieldVal,
+  me,
+  mem,
+  openBlockers,
+  phasesOf,
+  phaseOf,
+  pColor,
+  proj,
+  projectFromKey,
+  task,
+  visibleProjects,
+} from '../core/store.js';
 import { av, avStack, labelDot, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { filterField, filterFields, viewOf } from '../shell/view-engine.js';
@@ -399,6 +416,37 @@ export function popHtml(p) {
       inner = colsOf(selProject())
         .map(c => `<button class="mi" data-a="bulkSet" data-f="status" data-v="${c.id}">${stIcon(c.status)}${esc(c.name)}</button>`)
         .join('');
+      break;
+    case 'board-move':
+      inner = colsOf(proj(projectFromKey(p.key)))
+        .map(c => `<button class="mi" data-a="boardMove" data-v="${esc(c.id)}">${stIcon(c.status)}${esc(c.name)}</button>`)
+        .join('');
+      break;
+    case 'board-fields': {
+      const project = proj(projectFromKey(p.key));
+      if (!project) break;
+      const shown = viewOf(p.key).boardFields || [];
+      inner =
+        '<div class="mh">Show on cards</div>' +
+        project.fields
+          .map(
+            f =>
+              `<button class="mi" role="menuitemcheckbox" aria-checked="${shown.includes(f.id)}" data-a="toggleBoardField" data-key="${p.key}" data-v="${esc(f.id)}">${ic(shown.includes(f.id) ? 'check' : 'square', 14)}<span class="trunc">${esc(f.name)}</span></button>`,
+          )
+          .join('') +
+        (project.fields.length ? '<div class="msep"></div>' : '') +
+        `<button class="mi" data-a="editFields" data-id="${project.id}">${ic('list-plus', 14)}Manage custom fields…</button>`;
+      break;
+    }
+    case 'board-blockers':
+      inner =
+        '<div class="mh">Waiting on</div>' +
+        openBlockers(task(p.id))
+          .map(
+            t =>
+              `<button class="mi" data-a="openTask" data-id="${t.id}">${stIcon(t.status, 14)}<span class="mono faint">${esc(t.key)}</span><span class="trunc">${esc(t.title)}</span></button>`,
+          )
+          .join('');
       break;
     case 'bulk-priority':
       inner = PRIOS.map(s => `<button class="mi" data-a="bulkSet" data-f="priority" data-v="${s.id}">${prIcon(s.id)}${s.name}</button>`).join('');
