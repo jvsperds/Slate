@@ -111,8 +111,8 @@ export const rteTools = id =>
             .map(([c, i, n]) => `<button class="ibtn ibtn-xs" data-cmd="${c}" data-tip="${n}" aria-label="${n}">${ic(i, 13)}</button>`)
             .join('')}
         </div>`;
-export function progBar(v, cls = '') {
-  return `<span class="prog ${cls}" role="progressbar" aria-label="Progress" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100"><i style="--p:${v / 100}"></i></span>`;
+export function progBar(v, cls = '', label = 'Progress') {
+  return `<span class="prog ${cls}" role="progressbar" aria-label="${esc(label)}" aria-valuenow="${v}" aria-valuemin="0" aria-valuemax="100"><i style="--p:${v / 100}"></i></span>`;
 }
 export function empty(icon, title, text, btn = '', cls = '', level = 2) {
   return `<div class="empty-state ${cls}"><div class="glyph">${ic(icon, 20)}</div><h${level} class="es-h">${esc(title)}</h${level}><p>${esc(text)}</p>${btn}</div>`;

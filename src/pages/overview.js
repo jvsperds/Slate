@@ -28,9 +28,9 @@ export function pageOverview() {
   const plan = workload(all, { today: iso(TODAY), weeks, off: daysOff(), tracked: id => spent.get(id) || 0 });
   const planned = load.filter(l => plan.people.has(l.m.id));
   const maxL = Math.max(...load.map(l => l.ts.length), 1);
-  return `<div class="page">
+  return `<div class="page dash">
     <div class="ph"><div><h1>Workspace overview</h1><p>Health of every project in ${esc(D().ws.name)}.</p></div><div class="acts"><button class="btn btn-secondary" data-a="go" data-r="timeline">${ic('chart-gantt', 14)}Timeline</button><button class="btn btn-primary" data-a="newProject">${ic('plus', 14)}New project</button></div></div>
-    <div class="stats" style="margin-bottom:16px">
+    <div class="stats">
       <div class="stat"><span class="k">Projects</span><span class="v">${ps.length}</span><span class="d">${ps.filter(p => p.status === 'complete').length} completed</span></div>
       <div class="stat"><span class="k">Tasks</span><span class="v">${all.length}</span><span class="d">${all.length - done} open</span></div>
       <div class="stat"><span class="k">Completion rate</span><span class="v">${Math.round((done / Math.max(all.length, 1)) * 100)}%</span><span class="d">across all projects</span></div>
@@ -38,14 +38,14 @@ export function pageOverview() {
     </div>
     <div class="grid2">
       <div class="stack">
-      <section class="panel"><div class="panel-h"><h2>Portfolio</h2></div>
-        <div style="overflow-x:auto"><table class="perm-t" style="min-width:600px"><thead><tr><th style="padding-left:14px">Project</th><th style="text-align:left">Lead</th><th style="text-align:left">Status</th><th style="text-align:left;width:22%">Progress</th><th>Open</th><th>Overdue</th><th style="text-align:left">Due</th></tr></thead><tbody>
+      <section class="panel" aria-labelledby="h-portfolio"><div class="panel-h"><h2 id="h-portfolio">Portfolio</h2></div>
+        <div class="dtable-wrap" role="region" tabindex="0" aria-labelledby="h-portfolio"><table class="dtable"><thead><tr><th>Project</th><th>Lead</th><th>Status</th><th class="c-prog">Progress</th><th class="num-c">Open</th><th class="num-c">Overdue</th><th>Due</th></tr></thead><tbody>
         ${ps
           .map(p => {
             const ts = tasksOf(p.id);
             const pr = progressOf(p.id);
             const ov = ts.filter(isOver).length;
-            return `<tr style="cursor:pointer" data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" data-mouse><td style="padding-left:14px"><span class="row">${pIcon(p, '', 14)}<a class="trunc" href="${hashFor('project', { id: p.id, tab: 'overview' })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" style="font-weight:500">${esc(p.name)}</a></span></td><td style="text-align:left"><span class="row">${av(p.lead, 'sm')}<span class="muted trunc">${esc(mem(p.lead)?.name.split(' ')[0])}</span></span></td><td style="text-align:left">${pStatus(p.status)}</td><td><span class="row">${progBar(pr, p.status === 'complete' ? 'green' : p.status === 'risk' ? 'red' : '')}<span class="num faint" style="font-size:11.5px;width:30px">${pr}%</span></span></td><td class="num">${ts.filter(t => t.status !== 'done').length}</td><td class="num" style="${ov ? 'color:var(--red)' : 'color:var(--text-3)'}">${ov}</td><td style="text-align:left" class="num muted">${fmtDate(p.due)}</td></tr>`;
+            return `<tr data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" data-mouse><td><span class="row">${pIcon(p, '', 14)}<a class="trunc" href="${hashFor('project', { id: p.id, tab: 'overview' })}" data-a="go" data-r="project" data-id="${p.id}" data-tab="overview" style="font-weight:500">${esc(p.name)}</a></span></td><td><span class="row">${av(p.lead, 'sm')}<span class="muted trunc">${esc(mem(p.lead)?.name.split(' ')[0])}</span></span></td><td>${pStatus(p.status)}</td><td class="c-prog"><span class="row">${progBar(pr, p.status === 'complete' ? 'green' : p.status === 'risk' ? 'red' : '', `${p.name} progress`)}<span class="num faint pct">${pr}%</span></span></td><td class="num num-c" data-label="Open">${ts.filter(t => t.status !== 'done').length}</td><td class="num num-c ${ov ? 'bad' : 'faint'}" data-label="Overdue">${ov}</td><td class="num muted" data-label="Due">${fmtDate(p.due)}</td></tr>`;
           })
           .join('')}
         </tbody></table></div>
