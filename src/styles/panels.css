@@ -87,6 +87,9 @@ button.stat:hover {
    so they stay balanced with the sidebar open or collapsed. */
 .dash {
   container: dash / inline-size;
+  /* A size container has no intrinsic width, so inside a flex parent with auto margins it would
+     shrink to nothing. Fill the parent; .page's max-width still caps it. */
+  width: 100%;
 }
 .dash .stats {
   margin-bottom: 16px;
