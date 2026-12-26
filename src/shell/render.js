@@ -10,6 +10,7 @@ import { PTABS } from '../pages/project.js';
 import { tlAfter } from '../views/timeline.js';
 import { renderLayer } from '../overlays/drawer.js';
 import { placePop } from '../overlays/popovers.js';
+import { hideTip } from '../ui/tooltip.js';
 import { renderAuth } from '../pages/auth.js';
 import { mountDocx } from '../features/docx.js';
 
@@ -191,6 +192,7 @@ export function render() {
     /* not supported here; safe to skip */
   }
   const keep = $$('[data-keep]').map(el => [el.dataset.keep, el.scrollTop, el.scrollLeft]);
+  hideTip();
   $('#app').innerHTML = S.ui.auth ? renderAuth() : renderShell();
   $('#layer').innerHTML = renderLayer();
   mountDocx();

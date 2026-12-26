@@ -524,9 +524,14 @@
   box-shadow: var(--shadow-pop);
   padding: var(--space-050);
   transform-origin: top left;
-  max-height: min(420px, 70vh);
+  /* all of a menu at once: its last items are the ones a scroll hides */
+  max-height: calc(100vh - var(--space-200));
   overflow-y: auto;
   font-size: var(--fs);
+}
+/* a list you search can be long */
+.pop:has(.pin) {
+  max-height: min(420px, 70vh);
 }
 @keyframes popIn {
   from {

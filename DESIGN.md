@@ -136,7 +136,9 @@ Other widths and heights stay on the 4 px grid (2 px below 16 px).
 4. Context (right 5 columns): details, phases, activity.
 
 Use one primary button per view. Show secondary actions as `btn-secondary` or
-ghost buttons, and put rare actions in a menu. Use red and amber only for state
+ghost buttons, and put rare actions in a menu. A view's toolbar holds search, filter, sort and one
+**Options** menu (`optionsBtn`); everything else about the view goes in that menu, and
+its button counts what is switched on. A card shows only what has a value. Use red and amber only for state
 (overdue, at risk), never for decoration.
 
 ## 6. Whitespace
@@ -188,9 +190,14 @@ Run this after every frontend change, before you finish.
 1. Run `npm run lint`. It runs ESLint and the token lint.
 2. Run `npm run design:check`. It builds the app, seeds a demo workspace, renders
    every main page in headless Edge or Chrome at 1440, 768 and 390 px, and saves
-   screenshots and `report.md` in `.design-check/`. Add `--dark` for the dark
+   screenshots and `report.md` in `.design-check/`. It then **uses** the pages: it
+   hovers controls and opens menus (every page at 1440 px, Board and Timeline at all
+   widths), and saves screenshots of the hover, menu and task states. Add `--dark` for the dark
    theme, and `--pages home,project:overview` to limit the pages.
-3. Fix every **error**: horizontal overflow.
+3. Fix every **error**: horizontal overflow, and anything cut off, covered or missing
+   when a control is hovered or a menu is opened (`in use`). A new feature needs seed
+   data in `scripts/design-check.mjs`, and a new menu or hover state an entry in
+   `STATES`; the check can't see what it doesn't render.
 4. Fix every **warning**: off-scale spacing, type or radius; misaligned page
    blocks; touch targets under 24 px; skipped headings.
 5. Open the screenshots of the pages you changed at all three widths, and check:

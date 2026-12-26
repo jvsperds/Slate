@@ -185,3 +185,6 @@ export function filePrev(f) {
   const ext = (f.name.split('.').pop() || '').slice(0, 4);
   return `<div class="fprev">${art}<span class="ext" style="--c:${t.c}">${esc(ext)}</span></div>`;
 }
+/* A setting in a menu that stays open: `kind` is radio (one of a group) or checkbox. */
+export const optRow = (kind, act, name, on, data) =>
+  `<button class="mi" role="menuitem${kind}" aria-checked="${on}" data-a="${act}" ${data}><span class="trunc">${name}</span>${on ? `<span class="ck">${ic('check', 14)}</span>` : ''}</button>`;

@@ -250,6 +250,9 @@ export function filterChips(key) {
     .join('');
   return `<div class="chipsbar">${ic('list-filter', 13)}${chips}<button class="btn btn-sm btn-ghost" data-a="pop" data-pop="filter" data-key="${key}">${ic('plus', 12)}Add</button><span class="sp"></span><button class="btn btn-sm btn-ghost" data-a="clearFilters" data-key="${key}">Clear all</button></div>`;
 }
+/* The menu for what a view can do beyond search, filter and sort. `on` counts the settings that differ from the default. */
+export const optionsBtn = (pop, key, on) =>
+  `<button class="btn btn-ghost ${on ? 'on' : ''}" data-a="pop" data-pop="${pop}" data-key="${key}">${ic('sliders-horizontal', 14)}Options${on ? ` <span class="badge accent" style="height:16px;padding:0 var(--space-075)">${on}</span>` : ''}</button>`;
 export function viewToolbar(key, opt = {}) {
   const v = viewOf(key);
   const filterKey = opt.filterKey || key;

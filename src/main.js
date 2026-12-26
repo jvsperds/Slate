@@ -10,6 +10,7 @@ import './core/store.js';
 import './ui/helpers.js';
 import './core/theme.js';
 import './ui/toast.js';
+import './ui/tooltip.js';
 import './ui/select.js';
 import './shell/render.js';
 import './shell/layout.js';

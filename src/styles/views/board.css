@@ -38,14 +38,14 @@
   gap: var(--space-150);
   align-items: stretch;
 }
-.board-lane-picker .select {
-  width: auto;
-}
 .board-bulk {
   gap: var(--space-075);
 }
-.kcard .board-select {
-  margin-inline-end: var(--space-100);
+/* the whole 24px box around it ticks it; a miss would open the task */
+.kcard .board-select::before {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 .kcard:has(.board-select:checked) {
   box-shadow: 0 0 0 1px var(--accent);
@@ -213,9 +213,14 @@
   padding: 1px;
 }
 .kcard:hover .hacts,
-.kcard:has(:focus-visible) .hacts {
+.kcard:has(:focus-visible) .hacts,
+.kcard:has(.board-select:checked) .hacts {
   opacity: 1;
   pointer-events: auto;
+}
+/* room for the hover actions, so they never cover a label or the title */
+.kcard > :first-child {
+  padding-right: var(--space-600);
 }
 .kcard .labels {
   display: flex;
@@ -225,9 +230,10 @@
 .kcard .meta {
   display: flex;
   align-items: center;
-  gap: var(--space-150);
+  gap: var(--space-100);
   color: var(--text-3);
   font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 .kcard .meta .m {
   display: inline-flex;

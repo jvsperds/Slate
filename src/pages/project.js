@@ -108,6 +108,6 @@ export function taskViewBody(type, ts, key, p, filterKey = key) {
     );
   if (type === 'table') return viewToolbar(key, { filterKey, cols: true, right: addBtn }) + (noTasks ? emptyAll : tableHtml(ts, key, p, filterKey));
   if (type === 'calendar') return viewToolbar(key, { filterKey, group: false, right: addBtn }) + calendarHtml(ts, { key, project: p.id, events: true });
-  if (type === 'timeline') return viewToolbar(key, { filterKey, group: false, right: addBtn, extra: tlControls(key, p, ts) }) + timelineHtml(ts, key, p);
+  if (type === 'timeline') return viewToolbar(key, { filterKey, group: false, right: addBtn, extra: tlControls(key, p) }) + timelineHtml(ts, key, p);
   return page404();
 }

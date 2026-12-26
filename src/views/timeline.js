@@ -3,8 +3,8 @@ import { isWorkday, workdayNo } from '../core/workdays.js';
 import { $, $$, MON, MONL, TODAY, addD, clamp, diffD, esc, fmtDate, iso, parse } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { D, S, allTasks, daysOff, isOver, pColor, phaseProgress, phaseStart, proj, stepsOf, task, taskProg, tasksOf, visibleProjects } from '../core/store.js';
-import { av, empty, stIcon } from '../ui/helpers.js';
-import { applyView, groupTasks, viewOf, viewToolbar } from '../shell/view-engine.js';
+import { av, empty, optRow, stIcon } from '../ui/helpers.js';
+import { applyView, groupTasks, optionsBtn, viewOf, viewToolbar } from '../shell/view-engine.js';
 import { startOfWeek } from './calendar.js';
 import { baselinesOf, changesSince, countChanges, shownBaseline } from '../features/baselines.js';
 
@@ -136,14 +136,10 @@ function tlFrame(key, rows) {
 }
 /* Open tasks the timeline has no place for. */
 const undatedIn = ts => ts.filter(t => !t.due && t.status !== 'done');
-const flip = (k, icon, text, tip) =>
-  `<button class="btn btn-ghost ${S.ui[k] ? 'on' : ''}" data-a="tlFlip" data-k="${k}" aria-pressed="${!!S.ui[k]}" data-tip="${tip}">${ic(icon, 14)}${text}</button>`;
-export function tlControls(key, p, ts) {
+export function tlControls(key, p) {
   const { zoom } = tlOf(key);
   const b = p && shownBaseline(p.id);
-  const open = p ? tasksOf(p.id).filter(t => t.deps.length && t.status !== 'done') : [];
-  const undated = undatedIn(ts).length;
-  const auto = open.length > 0 && open.every(t => t.auto);
+  const on = !!S.ui.tlUndated + (p ? !!S.ui.tlCritical + !!b : 0);
   return `<div class="seg" style="margin-left:var(--space-050)">${[
     ['week', 'Weeks'],
     ['month', 'Months'],
@@ -152,27 +148,35 @@ export function tlControls(key, p, ts) {
   ]
     .map(([k, n]) => `<button class="${zoom === k ? 'on' : ''}" data-a="tlZoom" data-key="${key}" data-v="${k}">${n}</button>`)
     .join('')}</div>
-  <select class="select" style="height:28px;width:auto;font-size:var(--fs-xs);margin-left:var(--space-050)" data-in="tlGroup" data-key="${key}" aria-label="Group by">${[
-    ['status', 'Group: Status'],
-    ['assignee', 'Group: Assignee'],
-    ...(p ? [] : [['project', 'Group: Project']]),
-    ['phase', 'Group: Phase'],
-    ['none', 'No grouping'],
-  ]
-    .map(([k, n]) => `<option value="${k}" ${tlGroupOf(key, p) === k ? 'selected' : ''}>${n}</option>`)
-    .join('')}</select>
-  ${zoom === 'fit' ? '' : `<button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>`}${undated ? flip('tlUndated', 'calendar-off', `${undated} undated`, 'Show open tasks without a due date') : ''}${
-    p
-      ? `<button class="btn btn-ghost ${auto ? 'on' : ''}" data-a="autoAll" data-project="${p.id}" aria-pressed="${auto}" data-tip="Start every task after its last blocker ends">${ic('calendar-clock', 14)}Auto-schedule</button>${flip('tlCritical', 'route', 'Critical path', 'Tasks that can’t slip without moving the finish')}
-  <select class="select" style="height:28px;width:auto;max-width:200px;font-size:var(--fs-xs)" data-in="baseline" data-project="${p.id}" aria-label="Compare with a baseline"><option value="">No baseline</option>${baselinesOf(
-    p.id,
-  )
-    .map(x => `<option value="${x.id}" ${x === b ? 'selected' : ''}>Compare: ${esc(x.name)}</option>`)
-    .join(
-      '',
-    )}<option value="new">Save a baseline…</option></select>${b ? `<button class="btn btn-ghost" data-a="showBaseline" data-id="${b.id}">${ic('git-compare', 14)}${plural(countChanges(changesSince(b)), 'change')}</button>` : ''}`
-      : ''
-  }<button class="ibtn ibtn-sm" data-a="tlPrint" data-tip="Print, or save as PDF" aria-label="Print, or save as PDF">${ic('printer', 14)}</button>`;
+  ${zoom === 'fit' ? '' : `<button class="btn btn-ghost" data-a="tlToday">${ic('crosshair', 14)}Today</button>`}${optionsBtn('tl-opts', key, on)}${b ? `<button class="btn btn-ghost" data-a="showBaseline" data-id="${b.id}">${ic('git-compare', 14)}${plural(countChanges(changesSince(b)), 'change')}</button>` : ''}`;
+}
+/* The Options menu of a timeline. `p` is empty on the timeline of all projects. */
+export function tlOptions(key, p) {
+  const b = p && shownBaseline(p.id);
+  const open = p ? tasksOf(p.id).filter(t => t.deps.length && t.status !== 'done') : [];
+  const group = [['status', 'Status'], ['assignee', 'Assignee'], ...(p ? [] : [['project', 'Project']]), ['phase', 'Phase'], ['none', 'No grouping']];
+  const flip = (k, name) => optRow('checkbox', 'tlFlip', name, !!S.ui[k], `data-k="${k}"`);
+  const line = '<div class="msep"></div>';
+  return (
+    '<div class="mh">Group by</div>' +
+    group.map(([k, n]) => optRow('radio', 'tlGroup', n, tlGroupOf(key, p) === k, `data-key="${key}" data-v="${k}"`)).join('') +
+    line +
+    '<div class="mh">Show</div>' +
+    flip('tlUndated', `Tasks without a due date (${undatedIn(p ? tasksOf(p.id) : allTasks()).length})`) +
+    (p
+      ? flip('tlCritical', 'Critical path') +
+        line +
+        '<div class="mh">Compare with a baseline</div>' +
+        [{ id: '', name: 'None' }, ...baselinesOf(p.id)]
+          .map(x => optRow('radio', 'baseline', esc(x.name), x.id === (b?.id || ''), `data-v="${x.id}"`))
+          .join('') +
+        `<button class="mi" data-a="newBaseline" data-project="${p.id}">${ic('plus', 14)}Save a baseline…</button>` +
+        line +
+        optRow('checkbox', 'autoAll', 'Auto-schedule after blockers', open.length > 0 && open.every(t => t.auto), `data-project="${p.id}"`)
+      : '') +
+    line +
+    `<button class="mi" data-a="tlPrint">${ic('printer', 14)}Print or save as PDF…</button>`
+  );
 }
 /* From a month before the first date to a month after the last, in whole weeks, and always some time around today.
    Just the plan itself when all of it has to fit the page.
@@ -395,5 +399,5 @@ export function pageWsTimeline() {
   const v = viewOf(key);
   const ts = applyView(allTasks(), v);
   return `<div class="page flush"><div class="ph"><div><h1>Timeline</h1><p>Schedules, dependencies, and phases across projects.</p></div></div>
-  ${viewToolbar(key, { group: false, extra: tlControls(key, null, ts) })}${timelineHtml(ts, key, null)}</div>`;
+  ${viewToolbar(key, { group: false, extra: tlControls(key, null) })}${timelineHtml(ts, key, null)}</div>`;
 }

@@ -20,11 +20,12 @@ import {
   task,
   visibleProjects,
 } from '../core/store.js';
-import { av, avStack, labelDot, prIcon, stIcon } from '../ui/helpers.js';
+import { av, avStack, labelDot, optRow, prIcon, stIcon } from '../ui/helpers.js';
 import { focusKey, render } from '../shell/render.js';
 import { filterField, filterFields, viewOf } from '../shell/view-engine.js';
 import { tcols } from '../views/table.js';
 import { startOfWeek } from '../views/calendar.js';
+import { tlOptions } from '../views/timeline.js';
 import { relationPop } from '../features/relations.js';
 import { ctxMenu } from './context-menu.js';
 
@@ -72,8 +73,9 @@ export function placePop() {
     y = p.y;
   if (x + w > innerWidth - 8) x = Math.max(8, (p.right ? p.x : p.x + (p.w || 0)) - w);
   if (y + h > innerHeight - 8) y = Math.max(8, (p.top != null ? p.top - 4 : p.y) - h);
-  el.style.left = x + 'px';
-  el.style.top = y + 'px';
+  // What opened it can itself be half off the screen, such as a card in the last column.
+  el.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + 'px';
+  el.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + 'px';
 }
 export function closePop() {
   if (S.ui.pop) {
@@ -422,22 +424,26 @@ export function popHtml(p) {
         .map(c => `<button class="mi" data-a="boardMove" data-v="${esc(c.id)}">${stIcon(c.status)}${esc(c.name)}</button>`)
         .join('');
       break;
-    case 'board-fields': {
+    case 'board-opts': {
       const project = proj(projectFromKey(p.key));
       if (!project) break;
-      const shown = viewOf(p.key).boardFields || [];
+      const v = viewOf(p.key);
+      const lane = v.boardLane || 'none';
+      const lanes = [['none', 'None'], ['assignee', 'By assignee'], ...(project.phases.length || lane === 'phase' ? [['phase', 'By phase']] : [])]; // prettier-ignore
       inner =
-        '<div class="mh">Show on cards</div>' +
+        '<div class="mh">Swimlanes</div>' +
+        lanes.map(([k, n]) => optRow('radio', 'boardLane', n, lane === k, `data-key="${p.key}" data-v="${k}"`)).join('') +
+        '<div class="msep"></div><div class="mh">Show on cards</div>' +
         project.fields
-          .map(
-            f =>
-              `<button class="mi" role="menuitemcheckbox" aria-checked="${shown.includes(f.id)}" data-a="toggleBoardField" data-key="${p.key}" data-v="${esc(f.id)}">${ic(shown.includes(f.id) ? 'check' : 'square', 14)}<span class="trunc">${esc(f.name)}</span></button>`,
-          )
+          .map(f => optRow('checkbox', 'toggleBoardField', esc(f.name), !!v.boardFields?.includes(f.id), `data-key="${p.key}" data-v="${esc(f.id)}"`))
           .join('') +
-        (project.fields.length ? '<div class="msep"></div>' : '') +
-        `<button class="mi" data-a="editFields" data-id="${project.id}">${ic('list-plus', 14)}Manage custom fields…</button>`;
+        `<button class="mi" data-a="editFields" data-id="${project.id}">${ic('list-plus', 14)}Custom fields…</button>
+        <div class="msep"></div><button class="mi" data-a="editColumns" data-id="${project.id}">${ic('columns-3', 14)}Edit columns…</button>`;
       break;
     }
+    case 'tl-opts':
+      inner = tlOptions(p.key, proj(projectFromKey(p.key)));
+      break;
     case 'board-blockers':
       inner =
         '<div class="mh">Waiting on</div>' +
