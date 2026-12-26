@@ -7,7 +7,7 @@ import { flush } from '../core/sync.js';
 import { mutate, toast } from '../ui/toast.js';
 import { render } from '../shell/render.js';
 import { openModal } from '../overlays/modals.js';
-import { A, IN, restore, snapshot } from './actions.js';
+import { A, restore, snapshot } from './actions.js';
 
 /* The server moves the dates, so Undo also puts back the ones from before. */
 function setAuto(ts, on, msg) {
@@ -36,12 +36,11 @@ A.autoAll = el => {
   setAuto(n, on, on ? `${tasks} now follow${n.length > 1 ? '' : 's'} their blockers` : `${tasks} now scheduled by hand`);
 };
 
-IN.baseline = el => {
-  if (el.value !== 'new') {
-    S.ui.baseline = el.value;
-    return render();
-  }
-  render(); // the menu goes back to what is shown
+A.baseline = el => {
+  S.ui.baseline = el.dataset.v;
+  render();
+};
+A.newBaseline = el =>
   openModal({
     type: 'prompt',
     title: 'Save a baseline',
@@ -57,7 +56,6 @@ IN.baseline = el => {
       toast(`Saved ${b.name}. The timeline now shows what moves.`);
     },
   });
-};
 A.showBaseline = el => openModal({ type: 'baseline', id: el.dataset.id });
 A.delBaseline = el => {
   const b = D().baselines.find(x => x.id === el.dataset.id);

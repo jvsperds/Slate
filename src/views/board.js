@@ -2,10 +2,10 @@
 import { esc, relDate } from '../core/utils.js';
 import { ic } from '../core/icons.js';
 import { PR, colOf, colsOf } from '../core/constants.js';
-import { S, colPatch, commentsOf, mem, openBlockers, pColor, proj, stepsOf } from '../core/store.js';
+import { S, colPatch, commentsOf, fieldVal, mem, openBlockers, pColor, proj, stepsOf } from '../core/store.js';
 import { av, dueHtml, fieldCtl, lbl, prIcon, progBar, stIcon } from '../ui/helpers.js';
 import { fxc } from '../shell/render.js';
-import { groupTasks, viewOf } from '../shell/view-engine.js';
+import { groupTasks, optionsBtn, viewOf } from '../shell/view-engine.js';
 
 export function kcard(t, opt = {}) {
   const cc = commentsOf(t.id).length;
@@ -13,10 +13,10 @@ export function kcard(t, opt = {}) {
   const steps = stepsOf(t);
   const p = proj(t.project);
   const blockers = openBlockers(t);
-  const fields = opt.fields || [];
+  const fields = (opt.fields || []).filter(f => fieldVal(t, f) !== null); // an empty one is set in the task
   return `<div class="kcard ${t.status === 'done' ? 'done' : ''}${fxc('done', t.id)}${fxc('added', t.id)}${fxc('moved', t.id)}" draggable="true" data-drag-card="${t.id}" data-a="openTask" data-id="${t.id}" data-ctx="task" data-mouse>
     ${t.labels.length ? `<div class="labels">${t.labels.map(lbl).join('')}</div>` : ''}
-    <div class="top">${opt.selectable ? `<input type="checkbox" class="check board-select" data-a="selRow" data-id="${t.id}" ${S.ui.sel.has(t.id) ? 'checked' : ''} aria-label="Select ${esc(t.title)}">` : ''}${t.status === 'done' ? `<span class="done-ic" style="margin:var(--space-025) var(--space-100) 0 0;display:inline-flex" aria-label="Done">${stIcon('done', 14)}</span>` : ''}<span class="title" data-a="openTask" data-id="${t.id}">${esc(t.title)}</span></div>
+    <div class="top">${t.status === 'done' ? `<span class="done-ic" style="margin:var(--space-025) var(--space-100) 0 0;display:inline-flex" aria-label="Done">${stIcon('done', 14)}</span>` : ''}<span class="title" data-a="openTask" data-id="${t.id}">${esc(t.title)}</span></div>
     ${steps.total ? `<div class="subp">${ic('list-checks', 12)}<span class="num">${steps.done}/${steps.total}</span>${progBar(steps.pct, steps.done === steps.total ? 'green' : '')}</div>` : ''}
     ${blockers.length ? `<button class="badge board-blocked" data-a="pop" data-pop="board-blockers" data-id="${t.id}" aria-haspopup="true">${ic('circle-alert', 13)}Blocked by ${esc(blockers[0].key)}${blockers.length > 1 ? ` +${blockers.length - 1}` : ''}</button>` : ''}
     ${fields.length ? `<dl class="board-fields">${fields.map(f => `<div><dt class="trunc" title="${esc(f.name)}">${esc(f.name)}</dt><dd>${fieldCtl(t, f, 'pillbtn')}</dd></div>`).join('')}</dl>` : ''}
@@ -30,21 +30,14 @@ export function kcard(t, opt = {}) {
       ${ac ? `<span class="m" aria-label="${ac} attachments">${ic('paperclip', 12)}${ac}</span>` : ''}
       <button class="m" data-a="pop" data-pop="assignee" data-id="${t.id}" style="margin-left:auto" aria-label="Assignee: ${esc(mem(t.assignee)?.name || 'Unassigned')}">${av(t.assignee, 'sm')}</button>
     </div>
-    <div class="hacts"><button class="ibtn ibtn-xs" data-a="toggleDone" data-id="${t.id}" data-tip="${t.status === 'done' ? 'Reopen' : 'Mark complete'}" aria-label="${t.status === 'done' ? 'Reopen' : 'Mark complete'}">${ic(t.status === 'done' ? 'rotate-ccw' : 'check', 13)}</button><button class="ibtn ibtn-xs" data-a="editTask" data-id="${t.id}" data-tip="Quick edit" aria-label="Quick edit">${ic('pencil', 12)}</button><button class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="task" data-id="${t.id}" aria-label="More">${ic('ellipsis', 13)}</button></div>
+    <div class="hacts">${opt.selectable ? `<span class="ibtn ibtn-xs" data-tip="Select"><input type="checkbox" class="check board-select" data-a="selRow" data-id="${t.id}" ${S.ui.sel.has(t.id) ? 'checked' : ''} aria-label="Select ${esc(t.title)}"></span>` : ''}<button class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="task" data-id="${t.id}" data-tip="More actions" aria-label="More actions">${ic('ellipsis', 13)}</button></div>
   </div>`;
 }
 export function boardControls(ts, key, p) {
-  const lane = viewOf(key).boardLane || 'none';
   const n = ts.filter(t => S.ui.sel.has(t.id) && !S.ui.collapsedCols[key + ':' + colOf(p, t).id]).length;
-  return `<span class="board-lane-picker"><select class="select" data-in="boardLane" data-key="${key}" aria-label="Swimlanes">
-    ${[
-      ['none', 'No swimlanes'],
-      ['assignee', 'By assignee'],
-      ['phase', 'By phase'],
-    ]
-      .map(([id, name]) => `<option value="${id}" ${lane === id ? 'selected' : ''}>${name}</option>`)
-      .join('')}
-  </select></span><button class="btn btn-ghost" data-a="pop" data-pop="board-fields" data-key="${key}">${ic('list-plus', 14)}Card fields</button>${
+  const v = viewOf(key);
+  const on = (v.boardLane && v.boardLane !== 'none' ? 1 : 0) + p.fields.filter(f => v.boardFields?.includes(f.id)).length;
+  return `${optionsBtn('board-opts', key, on)}${
     n
       ? `<div class="row board-bulk"><span aria-live="polite">${n} selected</span>
     <button class="btn btn-secondary" data-a="pop" data-pop="board-move" data-key="${key}">Move to column</button>
@@ -73,7 +66,7 @@ export function boardHtml(ts, key, opt = {}) {
         const comp = S.ui.composer && S.ui.composer.ctx === key && S.ui.composer.group === group;
         return `<section class="bcol" data-drop-col="${s.id}" data-key="${key}" ${laneAttrs} aria-label="${name}">
       <div class="bcol-h">${stIcon(s.status)}<span>${name}</span><span class="cnt">${col.length}</span>
-        <span class="acts"><button class="ibtn ibtn-xs" data-a="startComposer" data-ctx="${key}" data-gk="${esc(group)}" data-group="${esc(group)}" data-gb='${gb}' data-tip="Add task" aria-label="Add task to ${name}">${ic('plus', 14)}</button><button class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="column" data-id="${s.id}" data-key="${key}" data-gk="${esc(group)}" aria-label="Column options">${ic('ellipsis', 14)}</button></span></div>
+        <span class="acts"><button class="ibtn ibtn-xs" data-a="startComposer" data-ctx="${key}" data-gk="${esc(group)}" data-group="${esc(group)}" data-gb='${gb}' data-tip="Add task" aria-label="Add task to ${name}">${ic('plus', 14)}</button><button class="ibtn ibtn-xs" data-a="ctxBtn" data-ctx="column" data-id="${s.id}" data-key="${key}" data-gk="${esc(group)}" data-tip="Column options" aria-label="Column options">${ic('ellipsis', 14)}</button></span></div>
       <div class="bcol-b" data-col-body="${s.id}">
         ${col.map(t => kcard(t, { showProj: !p, selectable: !!p, fields })).join('')}
         ${

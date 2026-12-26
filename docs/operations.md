@@ -246,7 +246,7 @@ copied `files` folder back too if the current one is lost.
 ### Scheduling and baselines
 
 - **Scheduling: Automatic** on a task starts it on the first working day after its last blocker ends and
-  keeps its length in working days. It moves again, later or earlier, when a blocker does. Auto-schedule on the timeline
+  keeps its length in working days. It moves again, later or earlier, when a blocker does. Options → Auto-schedule on the timeline
   turns this on for every open task that has a blocker. Picking a start date, or dragging the bar
   or its left edge, turns it off for that task.
 - **Holidays** are set by admins in Settings → Holidays. Working days are Monday to Friday without them. Changing the list moves
@@ -255,19 +255,20 @@ copied `files` folder back too if the current one is lost.
   line on the timeline. In the API it is `lags`, by the key of the blocker: `{"WEB-12": 2}`.
 - **Whole plan** on the timeline fits everything from the first to the last date on one page. Rows get lower to fit too; if a long
   plan still needs scrolling, collapse some groups with their arrows, or all of them with the button next to “Task”.
+- **Options** on the timeline holds the grouping, undated tasks, critical path, baselines, Auto-schedule and printing.
 - **Critical path** highlights the open tasks that can't slip without moving the project's last due date. Point at another bar to
   see how many working days it can slip. Gaps between tasks count as room to slip.
 - **Late marks:** an overdue bar has a red end. A red line means that a blocker ends too late for the next task to start, counting its lag.
-- **Undated** shows open tasks without a due date as empty rows. Click a day in the row to schedule the task there.
+- **Tasks without a due date** shows open tasks without a due date as empty rows. Click a day in the row to schedule the task there.
 - Tasks are in order of their start until you pick a sort.
 - **Timeline bars** move when you drag them, and get longer or shorter when you drag the left edge (start) or the right edge (due).
 - **Blockers on the timeline:** drag the dot next to a bar to the task it blocks, or click the dot and then that task. A middle
   click on the bar works like the dot. `Esc` cancels. Click a line to remove it. Both tasks must be in the same project.
 - **Phases** move when you drag their bar, with the open tasks in them. Automatic tasks with blockers keep following those.
 - Zoom, grouping and collapsed groups are remembered per person, for each project.
-- **Print** (the printer button) puts the whole plan on one landscape page; choose “Save as PDF” in the print window for a file.
+- **Print** (in Options) puts the whole plan on one landscape page; choose “Save as PDF” in the print window for a file.
   A plan of more than about 90 rows runs on to more pages.
-- **Baselines** save the title, status, assignee and dates of every task in a project. Choose one on the timeline to see the
+- **Baselines** save the title, status, assignee and dates of every task in a project. Choose one in the timeline's Options to see the
   old dates under the bars and a list of what changed. A project can have 20.
 
 ### Estimates and workload

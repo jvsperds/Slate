@@ -327,7 +327,7 @@
     top: 8px;
   }
 }
-/* Touch has no hover, so what hover reveals is always there. A card keeps only its More button. */
+/* Touch has no hover, so what hover reveals is always there. */
 @media (hover: none) {
   .rte-tb,
   .subt .x,
@@ -348,12 +348,8 @@
     position: static;
     margin-left: auto;
   }
-  .sitem .sdot,
-  .kcard .hacts .ibtn:not(:last-child) {
+  .sitem .sdot {
     display: none;
-  }
-  .kcard > :first-child {
-    padding-right: var(--space-300);
   }
   .pcard > :first-child {
     padding-right: var(--space-400);

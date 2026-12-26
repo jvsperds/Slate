@@ -162,36 +162,20 @@
 [data-tip] {
   position: relative;
 }
-[data-tip]:hover::after,
-[data-tip]:focus-visible::after,
-.sitem[data-tip]:has(> a:focus-visible)::after {
-  content: attr(data-tip);
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 6px);
-  transform: translateX(-50%);
+.tip {
+  position: fixed;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
   background: var(--text);
   color: var(--text-inv);
   font-size: var(--fs-xs);
   font-weight: 500;
-  line-height: 1;
-  padding: var(--space-075) var(--space-100);
+  line-height: 1.35;
+  padding: var(--space-050) var(--space-100);
   border-radius: var(--r);
-  white-space: nowrap;
   z-index: 200;
   pointer-events: none;
   animation: tipIn 0.12s 0.35s both;
-}
-[data-tip-pos='right']:hover::after,
-[data-tip-pos='right']:focus-visible::after,
-.sitem[data-tip]:has(> a:focus-visible)::after {
-  left: calc(100% + 8px);
-  top: 50%;
-  transform: translateY(-50%);
-}
-[data-tip-pos='top']:hover::after {
-  top: auto;
-  bottom: calc(100% + 6px);
 }
 @keyframes tipIn {
   from {

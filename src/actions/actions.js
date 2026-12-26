@@ -1124,8 +1124,8 @@ IN.viewQ = el => {
   viewOf(el.dataset.key).q = el.value;
   render();
 };
-IN.boardLane = el => {
-  viewOf(el.dataset.key).boardLane = el.value;
+A.boardLane = el => {
+  viewOf(el.dataset.key).boardLane = el.dataset.v;
   S.ui.composer = null;
   save();
   render();
@@ -1245,7 +1245,7 @@ A.boardMove = el => {
     ts.forEach(t => applyPatch(t, colPatch(p, column)));
     S.ui.sel.clear();
   });
-  ($(`.board .board-select[data-id="${CSS.escape(ts[0].id)}"]`) || $('[data-in="boardLane"]'))?.focus({ preventScroll: true });
+  ($(`.board .board-select[data-id="${CSS.escape(ts[0].id)}"]`) || $('[data-pop="board-opts"]'))?.focus({ preventScroll: true });
   toast(`Moved ${ts.length} task${ts.length === 1 ? '' : 's'} to ${column.name}`, { action: 'Undo', onAction: () => restore(snap) });
 };
 A.toggleCol = el => {
@@ -1333,7 +1333,10 @@ A.tlZoom = el => {
   save();
   render();
 };
-A.tlPrint = () => print();
+A.tlPrint = () => {
+  closePop();
+  print();
+};
 /* Puts a task without a due date on the day that was clicked, or on today from the keyboard. */
 A.tlSchedule = (el, e) => {
   const { tlStart, dw } = $('.tl').dataset;
@@ -1342,8 +1345,8 @@ A.tlSchedule = (el, e) => {
   updateTask(id, { start: start && start < day ? start : day, due: day });
   toast(`Scheduled “${title}” for ${fmtDate(day)}`, { action: 'Undo', onAction: () => updateTask(id, { start, due }) });
 };
-IN.tlGroup = el => {
-  tlOf(el.dataset.key).group = el.value;
+A.tlGroup = el => {
+  tlOf(el.dataset.key).group = el.dataset.v;
   save();
   render();
 };

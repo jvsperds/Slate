@@ -43,12 +43,16 @@ page per width (1440, 768 and 390 px by default). Options:
 
 Then:
 
-1. **Fix every ERROR.** Horizontal overflow at any width is an error.
+1. **Fix every ERROR.** Horizontal overflow at any width is an error. So is `in use`:
+   a control, tooltip or menu that is cut off, covered or missing when it is used.
+   If you added a feature, seed it and add its menu or hover state to `STATES` in
+   `scripts/design-check.mjs`, or the check passes without looking at it.
 2. **Fix every WARN.** These are off-scale spacing, type or radius; page blocks
    that start on different left edges; touch targets under 24 px; and skipped
    heading levels. If a warning is a false positive, fix the audit in
    `scripts/design-check.mjs` and say why. Do not ignore it.
-3. **Look at the screenshots** of every page you touched, at all three widths
+3. **Look at the screenshots** of every page you touched, at all three widths, at
+   rest and in use (`-hover-`, `-card-menu-`, `-options-`, `-task-`)
    (use the Read tool on the PNG files). Check:
    - Alignment: blocks share the gutter edge, and rows share center lines.
    - Whitespace: spacing inside a group is smaller than spacing between groups,
